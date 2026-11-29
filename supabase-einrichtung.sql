@@ -102,4 +102,5 @@ begin
   end if;
 end $$;
 
--- Fertig. Weiter mit Schritt 3 der Anleitung (Benutzer anlegen).
+-- Fertig. Danach zusätzlich supabase-erweiterung-01.sql ausführen,
+-- dann weiter mit Schritt 3 der Anleitung (Benutzer anlegen).

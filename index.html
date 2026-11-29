@@ -23,6 +23,7 @@
   --fg:#1b2230; --muted:#5d6676; --accent:#e8710a; --accent-ink:#1b1206;
   --ok:#1f7a4d; --ok-bg:#e1f2e8; --warn:#9a5b00; --warn-bg:#fdf0d8;
   --bad:#b4232f; --bad-bg:#fbe3e5; --na:#6b7280; --na-bg:#eceef1;
+  --sp:#24529c; --sp-bg:#e2eafa;
   --focus:#2463c4;
   --f-head:ui-rounded,-apple-system,"SF Pro Display",system-ui,"Segoe UI",sans-serif;
   --f-body:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Segoe UI",Roboto,sans-serif;
@@ -34,6 +35,7 @@
   --fg:#e6e9ef; --muted:#9aa3b2; --accent:#f08a2c; --accent-ink:#1b1206;
   --ok:#5cc58f; --ok-bg:#163326; --warn:#f0b65a; --warn-bg:#3a2a10;
   --bad:#f0737c; --bad-bg:#3d1a1e; --na:#9aa3b2; --na-bg:#262c36; --focus:#6ea2ff;
+  --sp:#9dbdf5; --sp-bg:#1c2a44;
   color-scheme:dark}}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
@@ -105,6 +107,16 @@ button.link:hover{text-decoration:underline}
 .c-erledigt{background:var(--ok-bg);color:var(--ok)}
 .c-entfaellt{background:var(--na-bg);color:var(--na)}
 .c-geplant{background:var(--surface-2);color:var(--fg)}
+.c-sp{background:var(--sp-bg);color:var(--sp)}
+.c-eigen{background:var(--surface-2);color:var(--muted)}
+.gh-l{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.kc-h{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.kcard .hon{font-size:12px;color:var(--fg);background:var(--surface-2);border-radius:6px;padding:6px 8px;font-variant-numeric:tabular-nums}
+.segf button[aria-pressed="true"]{background:var(--fg);color:var(--bg)}
+.segf .num{opacity:.7;font-size:12px}
+.filters .segf{align-self:stretch}
+.hint{font-size:13px;color:var(--muted);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.hon-ind{margin-top:12px;padding-top:12px;border-top:1px dashed var(--line)}
 .c-abgesagt{background:var(--na-bg);color:var(--na);text-decoration:line-through}
 
 .filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}

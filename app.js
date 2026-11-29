@@ -19,6 +19,14 @@ const SCHULUNGSARTEN = [
 ];
 const ITEMS = {bericht:"Bericht", bescheinigung:"Bescheinigungen", rechnung:"Rechnung", zahlung:"Zahlung"};
 const UEBERFAELLIG_TAGE = 14;
+const BERICHTSARTEN = ["Besuchsbericht","Überwachungsbericht","Audit","Gutachten"];
+const AUFTRAGGEBER = {strober:"Strober und Partner", eigen:"Eigene Kunden"};
+const HON_FELDER = {
+  eigen: [["tagessatz","Tagessatz (€)"],["km","Kilometersatz (€ pro km)"],["seminarunterlagen","Seminarunterlagen (€)"],["uebernachtung","Übernachtungspauschale (€)"],["buerotag","Bürotagessatz Jahresbericht (€)"]],
+  strober: [["tagessatz","Tagessatz (€)"],["stundensatz","Stundensatz (€)"],["km","Kilometersatz (€ pro km)"],["buerotag","Bürotag Jahresbericht (€)"]]
+};
+const HON_KURZ = {tagessatz:"Tagessatz", stundensatz:"Stundensatz", km:"km", seminarunterlagen:"Unterlagen", uebernachtung:"Übernachtung", buerotag:"Bürotag JB"};
+const HON_ALL = ["tagessatz","stundensatz","km","seminarunterlagen","uebernachtung","buerotag"];
 const SNAP_KEY = "kdb_snapshot_v1";
 const CFG_KEY = "kdb_config_v1";
 
@@ -28,7 +36,7 @@ let kunden = new Map(), termine = new Map();
 let loaded = false, offlineMode = false, liveState = "wait";
 let view = "todos";
 let openDialog = null; // {type, id, stamp}
-const ui = {todoFilter:null, q:"", kunde:"", status:"alle", kq:""};
+const ui = {todoFilter:null, q:"", ag:"", kunde:"", status:"alle", kq:"", kag:""};
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -37,29 +45,60 @@ const fmtDate = iso => { if(!iso) return "–"; const [y,m,d] = String(iso).slic
 const daysSince = iso => iso ? Math.round((new Date(todayISO()) - new Date(String(iso).slice(0,10))) / 864e5) : 0;
 const fmtEur = v => (v === "" || v == null || isNaN(+v)) ? "" : (+v).toLocaleString("de-DE",{style:"currency",currency:"EUR"});
 const kName = id => kunden.get(id)?.name || "Unbekannter Kunde";
+const agOf = id => kunden.get(id)?.auftraggeber || "eigen";
+const agChip = ag => `<span class="chip ${ag==="strober"?"c-sp":"c-eigen"}">${ag==="strober"?"Strober und Partner":"Eigener Kunde"}</span>`;
+const fmtKm = v => (v === "" || v == null || isNaN(+v)) ? "" : (+v).toLocaleString("de-DE",{minimumFractionDigits:2, maximumFractionDigits:3}) + " €/km";
+function honSummary(k){
+  if(!k) return "";
+  const parts = (HON_FELDER[k.auftraggeber] || HON_FELDER.eigen)
+    .filter(([key]) => k.hon?.[key] !== "" && k.hon?.[key] != null)
+    .map(([key]) => `${HON_KURZ[key]} ${key==="km" ? fmtKm(k.hon[key]) : fmtEur(k.hon[key])}`);
+  const hi = k.honInd || {};
+  if(hi.betrag !== "" && hi.betrag != null) parts.push(`Individuell ${fmtEur(hi.betrag)}${hi.art==="stunde"?" je Std.":hi.art==="pauschal"?" pauschal":""}`);
+  else if(hi.text) parts.push("Individuell: " + hi.text);
+  return parts.join(" · ");
+}
+function kundeOptions(ag, selected){
+  return [...kunden.values()].filter(k => !ag || (k.auftraggeber||"eigen") === ag)
+    .sort((a,b)=>a.name.localeCompare(b.name,"de"))
+    .map(k => `<option value="${esc(k.id)}" ${selected===k.id?"selected":""}>${esc(k.name)}</option>`).join("");
+}
 const stOf = (t,k) => t?.[k]?.st || "offen";
 const canWrite = () => !offlineMode && !!session;
 
 /* ---------- Umwandlung Datenbankzeile <-> App-Modell ---------- */
 const nz = v => (v === "" || v == null) ? null : v;
 const nint = v => (v === "" || v == null || isNaN(parseInt(v,10))) ? null : parseInt(v,10);
-const nnum = v => (v === "" || v == null || isNaN(parseFloat(String(v).replace(",", ".")))) ? null : parseFloat(String(v).replace(",", "."));
+const deNum = v => { let x = String(v).trim().replace(/\s|€/g, ""); if(x.includes(",")) x = x.replace(/\./g, "").replace(",", "."); return /^-?\d+(\.\d+)?$/.test(x) ? parseFloat(x) : NaN; };
+const nnum = v => (v === "" || v == null || isNaN(deNum(v))) ? null : deNum(v);
+const fmtEdit = v => (v === "" || v == null) ? "" : String(v).replace(".", ",");
 
 function rowToKunde(r){ return {id:r.id, name:r.name, ansprechpartner:r.ansprechpartner||"", telefon:r.telefon||"", email:r.email||"",
-  kundennr:r.kundennr||"", strasse:r.strasse||"", ort:r.ort||"", notizen:r.notizen||"", stamp:r.geaendert_am}; }
-function kundeToRow(k){ return {name:k.name, ansprechpartner:k.ansprechpartner||"", telefon:k.telefon||"", email:k.email||"",
-  kundennr:k.kundennr||"", strasse:k.strasse||"", ort:k.ort||"", notizen:k.notizen||""}; }
+  kundennr:r.kundennr||"", strasse:r.strasse||"", ort:r.ort||"", notizen:r.notizen||"",
+  auftraggeber:r.auftraggeber||"eigen",
+  hon:Object.fromEntries(HON_ALL.map(key => [key, r["hon_"+key] ?? ""])),
+  honInd:{betrag:r.hon_individuell_betrag ?? "", art:r.hon_individuell_art||"", text:r.hon_individuell_text||""},
+  stamp:r.geaendert_am}; }
+function kundeToRow(k){
+  const ag = k.auftraggeber === "strober" ? "strober" : "eigen";
+  const erlaubt = new Set(HON_FELDER[ag].map(x => x[0]));
+  const r = {name:k.name, ansprechpartner:k.ansprechpartner||"", telefon:k.telefon||"", email:k.email||"",
+    kundennr:k.kundennr||"", strasse:k.strasse||"", ort:k.ort||"", notizen:k.notizen||"", auftraggeber:ag,
+    hon_individuell_betrag:nnum(k.honInd?.betrag), hon_individuell_art:k.honInd?.art||"", hon_individuell_text:k.honInd?.text||""};
+  for(const key of HON_ALL) r["hon_"+key] = erlaubt.has(key) ? nnum(k.hon?.[key]) : null;
+  return r;
+}
 function rowToTermin(r){ return {
   id:r.id, kundeId:r.kunde_id, datum:r.datum||"", uhrzeit:r.uhrzeit||"", ort:r.ort||"", teilnehmer:r.teilnehmer ?? "",
   schulungsart:r.schulungsart||"", status:r.status||"geplant", notizen:r.notizen||"",
-  bericht:{st:r.bericht_status||"offen", datum:r.bericht_datum||"", info:r.bericht_info||""},
+  bericht:{st:r.bericht_status||"offen", datum:r.bericht_datum||"", info:r.bericht_info||"", art:r.bericht_art||"", nr:r.bericht_nr||""},
   bescheinigung:{st:r.besch_status||"offen", datum:r.besch_datum||"", anzahl:r.besch_anzahl ?? "", info:r.besch_info||""},
   rechnung:{st:r.rechnung_status||"offen", datum:r.rechnung_datum||"", nummer:r.rechnung_nr||"", betrag:r.rechnung_betrag ?? "", bezahltAm:r.bezahlt_am||""},
   stamp:r.geaendert_am }; }
 function terminToRow(t){ return {
   kunde_id:t.kundeId, datum:t.datum, uhrzeit:t.uhrzeit||"", ort:t.ort||"", teilnehmer:nint(t.teilnehmer),
   schulungsart:t.schulungsart||"", status:t.status||"geplant", notizen:t.notizen||"",
-  bericht_status:t.bericht.st, bericht_datum:nz(t.bericht.datum), bericht_info:t.bericht.info||"",
+  bericht_status:t.bericht.st, bericht_datum:nz(t.bericht.datum), bericht_info:t.bericht.info||"", bericht_art:t.bericht.art||"", bericht_nr:t.bericht.nr||"",
   besch_status:t.bescheinigung.st, besch_datum:nz(t.bescheinigung.datum), besch_anzahl:nint(t.bescheinigung.anzahl), besch_info:t.bescheinigung.info||"",
   rechnung_status:t.rechnung.st, rechnung_datum:nz(t.rechnung.datum), rechnung_nr:t.rechnung.nummer||"", rechnung_betrag:nnum(t.rechnung.betrag), bezahlt_am:nz(t.rechnung.bezahltAm) }; }
 
@@ -76,7 +115,7 @@ function todosFor(t){
 const isOver = t => daysSince(t.datum) > UEBERFAELLIG_TAGE;
 
 /* ---------- Hilfen ---------- */
-function toast(msg){ const el = document.createElement("div"); el.className = "toast"; el.textContent = msg; document.body.appendChild(el); setTimeout(() => el.remove(), 2800); }
+function toast(msg){ document.querySelectorAll(".toast").forEach(x => x.remove()); const el = document.createElement("div"); el.className = "toast"; el.textContent = msg; document.body.appendChild(el); setTimeout(() => el.remove(), 2800); }
 function setStatus(html, bad){ $("#status").innerHTML = html ? `<div class="note ${bad?"bad":""}">${html}</div>` : ""; }
 function setLive(state){
   liveState = state;
@@ -155,7 +194,7 @@ function renderTodos(tList){
     rows.sort((a,b) => (a.t.datum||"").localeCompare(b.t.datum||""));
     const n = rows.reduce((s,r) => s + r.td.length, 0);
     return `<section class="group">
-      <div class="group-h"><button class="link" type="button" data-kunde="${esc(kid)}">${esc(kName(kid))}</button><span class="chip c-offen">${n} offen</span></div>
+      <div class="group-h"><span class="gh-l"><button class="link" type="button" data-kunde="${esc(kid)}">${esc(kName(kid))}</button>${agChip(agOf(kid))}</span><span class="chip c-offen">${n} offen</span></div>
       ${rows.map(({t,td}) => `<div class="trow">
         <div class="when">${fmtDate(t.datum)}<small>${daysSince(t.datum)===0?"heute":"vor "+daysSince(t.datum)+" Tagen"}</small></div>
         <div class="what"><button class="link" type="button" data-termin="${esc(t.id)}"><b>${esc(t.schulungsart||"Termin")}</b></button><br><span>${esc([t.ort, t.teilnehmer!==""?t.teilnehmer+" TN":""].filter(Boolean).join(" · "))}</span></div>
@@ -181,6 +220,10 @@ function renderTodos(tList){
 }
 
 function itemChip(t,k){
+  const extra = k === "bericht" && (t.bericht?.art || t.bericht?.nr) ? `<span class="sub">${esc([t.bericht.art, t.bericht.nr && "Nr. " + t.bericht.nr].filter(Boolean).join(" · "))}</span>` : "";
+  return itemChipCore(t,k) + extra;
+}
+function itemChipCore(t,k){
   const st = stOf(t,k);
   if(st === "erledigt"){
     const d = t[k]?.datum ? fmtDate(t[k].datum) : "erledigt";
@@ -205,6 +248,7 @@ function renderTermine(tList){
   const q = ui.q.trim().toLowerCase();
   const today = todayISO();
   const rows = tList.filter(t => {
+    if(ui.ag && agOf(t.kundeId) !== ui.ag) return false;
     if(ui.kunde && t.kundeId !== ui.kunde) return false;
     const open = todosFor(t).length > 0;
     const past = t.status === "durchgefuehrt" || t.datum <= today;
@@ -212,12 +256,13 @@ function renderTermine(tList){
     if(ui.status === "abgeschlossen" && (open || t.status === "abgesagt" || !past)) return false;
     if(ui.status === "geplant" && (t.status === "abgesagt" || past)) return false;
     if(ui.status === "abgesagt" && t.status !== "abgesagt") return false;
-    if(q){ const hay = [kName(t.kundeId), t.schulungsart, t.ort, t.notizen, t.rechnung?.nummer].join(" ").toLowerCase(); if(!hay.includes(q)) return false; }
+    if(q){ const hay = [kName(t.kundeId), t.schulungsart, t.ort, t.notizen, t.rechnung?.nummer, t.bericht?.nr, t.bericht?.art].join(" ").toLowerCase(); if(!hay.includes(q)) return false; }
     return true;
   }).sort((a,b) => (b.datum||"").localeCompare(a.datum||""));
-  const kOpts = [...kunden.values()].sort((a,b)=>a.name.localeCompare(b.name,"de")).map(k => `<option value="${esc(k.id)}" ${ui.kunde===k.id?"selected":""}>${esc(k.name)}</option>`).join("");
+  const kOpts = kundeOptions(ui.ag, ui.kunde);
   const filters = `<div class="filters">
-    <input type="search" id="fq" placeholder="Suchen: Kunde, Schulungsart, Ort, Rechnungs-Nr." value="${esc(ui.q)}" aria-label="Termine durchsuchen">
+    <input type="search" id="fq" placeholder="Suchen: Kunde, Schulungsart, Ort, Rechnungs- oder Berichts-Nr." value="${esc(ui.q)}" aria-label="Termine durchsuchen">
+    <select id="fa" aria-label="Auftraggeber"><option value="">Alle Auftraggeber</option>${Object.entries(AUFTRAGGEBER).map(([v,l])=>`<option value="${v}" ${ui.ag===v?"selected":""}>${l}</option>`).join("")}</select>
     <select id="fk" aria-label="Kunde"><option value="">Alle Kunden</option>${kOpts}</select>
     <select id="fs" aria-label="Status">${[["alle","Alle Termine"],["offen","Mit offenen ToDos"],["abgeschlossen","Abgeschlossen"],["geplant","Geplant"],["abgesagt","Abgesagt"]].map(([v,l])=>`<option value="${v}" ${ui.status===v?"selected":""}>${l}</option>`).join("")}</select>
   </div>`;
@@ -226,7 +271,7 @@ function renderTermine(tList){
     <thead><tr><th>Datum</th><th>Kunde</th><th>Schulungsart</th><th>TN</th><th>Status</th><th>Bericht</th><th>Bescheinigungen</th><th>Rechnung</th></tr></thead>
     <tbody>${rows.map(t => `<tr data-termin="${esc(t.id)}" tabindex="0">
       <td class="num">${fmtDate(t.datum)}${t.uhrzeit?`<span class="sub">${esc(t.uhrzeit)} Uhr</span>`:""}</td>
-      <td>${esc(kName(t.kundeId))}${t.ort?`<span class="sub">${esc(t.ort)}</span>`:""}</td>
+      <td>${esc(kName(t.kundeId))}<span class="sub">${esc([AUFTRAGGEBER[agOf(t.kundeId)], t.ort].filter(Boolean).join(" · "))}</span></td>
       <td>${esc(t.schulungsart||"–")}</td>
       <td class="num">${t.teilnehmer!==""?esc(t.teilnehmer):"–"}</td>
       <td>${terminStatusChip(t)}</td>
@@ -239,8 +284,12 @@ function renderTermine(tList){
 
 function renderKunden(tList){
   const q = ui.kq.trim().toLowerCase();
-  const list = [...kunden.values()].filter(k => !q || [k.name,k.ansprechpartner,k.ort,k.email,k.kundennr].join(" ").toLowerCase().includes(q)).sort((a,b)=>a.name.localeCompare(b.name,"de"));
-  const filters = `<div class="filters"><input type="search" id="fkq" placeholder="Kunden suchen" value="${esc(ui.kq)}" aria-label="Kunden durchsuchen"></div>`;
+  const list = [...kunden.values()].filter(k => (!ui.kag || (k.auftraggeber||"eigen") === ui.kag) && (!q || [k.name,k.ansprechpartner,k.ort,k.email,k.kundennr].join(" ").toLowerCase().includes(q))).sort((a,b)=>a.name.localeCompare(b.name,"de"));
+  const cnt = ag => [...kunden.values()].filter(k => !ag || (k.auftraggeber||"eigen") === ag).length;
+  const filters = `<div class="filters">
+    <span class="seg segf" role="group" aria-label="Auftraggeber">${[["","Alle"],["strober","Strober und Partner"],["eigen","Eigene Kunden"]].map(([v,l]) => `<button type="button" data-kag="${v}" aria-pressed="${ui.kag===v}">${l} <span class="num">${cnt(v)}</span></button>`).join("")}</span>
+    <input type="search" id="fkq" placeholder="Kunden suchen" value="${esc(ui.kq)}" aria-label="Kunden durchsuchen"></div>`;
+  if(kunden.size && !list.length) return filters + `<div class="empty">Keine Kunden für diesen Filter.</div>`;
   if(!kunden.size) return filters + `<div class="empty"><strong>Noch keine Kunden</strong>Mit „+ Kunde“ legen Sie den ersten Kunden mit Ansprechpartner und Kontaktdaten an.</div>`;
   const today = todayISO();
   return filters + `<div class="cards">${list.map(k => {
@@ -248,8 +297,9 @@ function renderKunden(tList){
     const open = ts.reduce((n,t)=>n+todosFor(t).length,0);
     const next = ts.filter(t => t.datum > today && t.status !== "abgesagt").sort((a,b)=>a.datum.localeCompare(b.datum))[0];
     return `<button type="button" class="kcard" data-kunde="${esc(k.id)}">
-      <h3>${esc(k.name)}</h3>
+      <div class="kc-h"><h3>${esc(k.name)}</h3>${agChip(k.auftraggeber||"eigen")}</div>
       <div class="meta">${k.ansprechpartner?`<span>${esc(k.ansprechpartner)}</span>`:""}${k.telefon?`<span class="mono">${esc(k.telefon)}</span>`:""}${k.email?`<span>${esc(k.email)}</span>`:""}${k.ort?`<span>${esc(k.ort)}</span>`:""}</div>
+      ${honSummary(k) ? `<div class="hon">${esc(honSummary(k))}</div>` : ""}
       <div class="foot"><span class="chip c-geplant">${ts.length} Termin${ts.length===1?"":"e"}</span>${open?`<span class="chip c-offen">${open} ToDo${open===1?"":"s"} offen</span>`:`<span class="chip c-erledigt">nichts offen</span>`}${next?`<span class="chip c-geplant">nächster: ${fmtDate(next.datum)}</span>`:""}</div>
     </button>`;}).join("")}</div>`;
 }
@@ -267,6 +317,8 @@ function bindView(){
   keepFocus("fq","q"); keepFocus("fkq","kq");
   const fk = $("#fk"); if(fk) fk.onchange = () => { ui.kunde = fk.value; render(); };
   const fs = $("#fs"); if(fs) fs.onchange = () => { ui.status = fs.value; render(); };
+  const fa = $("#fa"); if(fa) fa.onchange = () => { ui.ag = fa.value; if(ui.kunde && ui.ag && agOf(ui.kunde) !== ui.ag) ui.kunde = ""; render(); };
+  v.querySelectorAll("[data-kag]").forEach(b => b.onclick = () => { ui.kag = b.dataset.kag; render(); });
 }
 
 /* ---------- Schreiben ---------- */
@@ -341,7 +393,7 @@ function openTermin(id, presetKunde){
       bericht:{st:"offen"}, bescheinigung:{st:"offen", anzahl:""}, rechnung:{st:"offen", betrag:""}} : termine.get(id);
   if(!t) return;
   openDialog = {type:"termin", id, stamp: t.stamp};
-  const kOpts = [...kunden.values()].sort((a,b)=>a.name.localeCompare(b.name,"de")).map(k => `<option value="${esc(k.id)}" ${t.kundeId===k.id?"selected":""}>${esc(k.name)}</option>`).join("");
+  let tAg = t.kundeId ? agOf(t.kundeId) : (ui.ag || "");
   const dis = canWrite() ? "" : "disabled";
   showModal(`
     <div class="modal-h"><h2>${isNew?"Neuer Termin":"Termin bearbeiten"}</h2><button class="x" type="button" data-close aria-label="Schließen">×</button></div>
@@ -349,7 +401,9 @@ function openTermin(id, presetKunde){
       <div class="note" id="remoteNote" hidden>Dieser Termin wurde gerade auf einem anderen Gerät geändert. Beim Speichern werden Sie gefragt, welche Fassung gilt.</div>
       <div id="conflictBox" hidden></div>
       <div class="grid">
-        <div class="field wide"><label for="t_kunde">Kunde</label><select id="t_kunde" required ${dis}><option value="">Kunde wählen …</option>${kOpts}</select></div>
+        <div class="field"><label for="t_ag">Auftraggeber</label><select id="t_ag" ${dis}><option value="">Alle</option>${Object.entries(AUFTRAGGEBER).map(([v,l])=>`<option value="${v}" ${tAg===v?"selected":""}>${l}</option>`).join("")}</select></div>
+        <div class="field" style="grid-column:span 2"><label for="t_kunde">Kunde</label><select id="t_kunde" required ${dis}><option value="">Kunde wählen …</option>${kundeOptions(tAg, t.kundeId)}</select></div>
+        <div class="field wide hint" id="t_hon"></div>
         ${field("t_datum","Datum",t.datum,"date","required")}
         ${field("t_uhrzeit","Uhrzeit",t.uhrzeit,"time")}
         ${field("t_ort","Ort",t.ort)}
@@ -358,13 +412,18 @@ function openTermin(id, presetKunde){
         <div class="field"><label for="t_status">Terminstatus</label><select id="t_status" ${dis}>${[["geplant","geplant"],["durchgefuehrt","durchgeführt"],["abgesagt","abgesagt"]].map(([v,l])=>`<option value="${v}" ${t.status===v?"selected":""}>${l}</option>`).join("")}</select></div>
       </div>
       <fieldset><legend>Bericht ${seg("bericht", stOf(t,"bericht"))}</legend>
-        <div class="grid">${field("b_datum","Bericht erstellt / versandt am",t.bericht?.datum,"date")}${field("b_info","Notiz zum Bericht",t.bericht?.info,"text","",true)}</div>
+        <div class="grid">
+          <div class="field"><label for="b_art">Berichtsart</label><select id="b_art" ${dis}><option value="">– wählen –</option>${BERICHTSARTEN.map(a=>`<option ${t.bericht?.art===a?"selected":""}>${a}</option>`).join("")}${t.bericht?.art && !BERICHTSARTEN.includes(t.bericht.art) ? `<option selected>${esc(t.bericht.art)}</option>` : ""}</select></div>
+          ${field("b_nr","Berichtsnummer",t.bericht?.nr)}
+          ${field("b_datum","Bericht erstellt / versandt am",t.bericht?.datum,"date")}
+          ${field("b_info","Notiz zum Bericht",t.bericht?.info,"text","",true)}
+        </div>
       </fieldset>
       <fieldset><legend>Schulungsbescheinigungen ${seg("bescheinigung", stOf(t,"bescheinigung"))}</legend>
         <div class="grid">${field("s_datum","Ausgestellt / versandt am",t.bescheinigung?.datum,"date")}${field("s_anz","Anzahl",t.bescheinigung?.anzahl,"number",'min="0" inputmode="numeric"')}${field("s_info","Notiz (z. B. Bescheinigungs-Nr.)",t.bescheinigung?.info)}</div>
       </fieldset>
       <fieldset><legend>Rechnungslegung ${seg("rechnung", stOf(t,"rechnung"))}</legend>
-        <div class="grid">${field("r_datum","Rechnungsdatum",t.rechnung?.datum,"date")}${field("r_nr","Rechnungs-Nr.",t.rechnung?.nummer)}${field("r_betrag","Betrag netto (€)",t.rechnung?.betrag,"text",'inputmode="decimal" placeholder="0,00"')}${field("r_bez","Bezahlt am",t.rechnung?.bezahltAm,"date")}</div>
+        <div class="grid">${field("r_datum","Rechnungsdatum",t.rechnung?.datum,"date")}${field("r_nr","Rechnungs-Nr.",t.rechnung?.nummer)}${field("r_betrag","Betrag netto (€)",fmtEdit(t.rechnung?.betrag),"text",'inputmode="decimal" placeholder="0,00"')}${field("r_bez","Bezahlt am",t.rechnung?.bezahltAm,"date")}</div>
       </fieldset>
       <div class="field wide"><label for="t_notiz">Notizen</label><textarea id="t_notiz" ${dis}>${esc(t.notizen||"")}</textarea></div>
     </form>
@@ -373,6 +432,10 @@ function openTermin(id, presetKunde){
       <div class="r"><button class="btn" type="button" data-close>${canWrite()?"Abbrechen":"Schließen"}</button>${canWrite()?`<button class="btn primary" type="button" id="t_save">Speichern</button>`:""}</div>
     </div>`);
 
+  const showHon = () => { const k = kunden.get($("#t_kunde").value); const h = honSummary(k); $("#t_hon").innerHTML = k ? `${agChip(k.auftraggeber||"eigen")} <span>${h ? esc(h) : "Keine Honorarsätze hinterlegt."}</span>` : ""; $("#t_hon").hidden = !k; };
+  $("#t_ag").onchange = () => { tAg = $("#t_ag").value; const cur = $("#t_kunde").value; $("#t_kunde").innerHTML = `<option value="">Kunde wählen …</option>${kundeOptions(tAg, cur)}`; showHon(); };
+  $("#t_kunde").onchange = () => { const k = kunden.get($("#t_kunde").value); if(k && !$("#t_ag").value){ /* Auftraggeber bleibt "Alle" */ } showHon(); };
+  showHon();
   const segState = {bericht: stOf(t,"bericht"), bescheinigung: stOf(t,"bescheinigung"), rechnung: stOf(t,"rechnung")};
   const setSeg = (k,v) => { segState[k] = v; document.querySelectorAll(`[data-seg="${k}"] button`).forEach(b => b.setAttribute("aria-pressed", b.dataset.v === v)); };
   document.querySelectorAll("[data-seg]").forEach(s => s.querySelectorAll("button").forEach(b => b.onclick = () => setSeg(s.dataset.seg, b.dataset.v)));
@@ -396,7 +459,7 @@ function openTermin(id, presetKunde){
       kundeId: kid, datum, uhrzeit: $("#t_uhrzeit").value, ort: $("#t_ort").value.trim(),
       teilnehmer: $("#t_tn").value, schulungsart: $("#t_art").value.trim(), status: $("#t_status").value,
       notizen: $("#t_notiz").value.trim(),
-      bericht: {st: segState.bericht, datum: $("#b_datum").value, info: $("#b_info").value.trim()},
+      bericht: {st: segState.bericht, datum: $("#b_datum").value, info: $("#b_info").value.trim(), art: $("#b_art").value, nr: $("#b_nr").value.trim()},
       bescheinigung: {st: segState.bescheinigung, datum: $("#s_datum").value, anzahl: $("#s_anz").value, info: $("#s_info").value.trim()},
       rechnung: {st: segState.rechnung, datum: $("#r_datum").value, nummer: $("#r_nr").value.trim(), betrag, bezahltAm: $("#r_bez").value}
     };
@@ -410,18 +473,29 @@ function openTermin(id, presetKunde){
   };
 }
 
+function honorFields(ag, hon){
+  return (HON_FELDER[ag] || HON_FELDER.eigen).map(([key,label]) =>
+    field("h_"+key, label, fmtEdit(hon?.[key]), "text", 'inputmode="decimal" placeholder="' + (key==="km" ? "0,30" : "0,00") + '"')).join("");
+}
+
 function openKunde(id){
   const isNew = !id;
-  const k = isNew ? {} : kunden.get(id);
+  const k = isNew ? {auftraggeber: ui.kag || "eigen", hon:{}, honInd:{}} : kunden.get(id);
   if(!k) return;
   openDialog = {type:"kunde", id, stamp: k.stamp};
   const ts = isNew ? [] : [...termine.values()].filter(t => t.kundeId === id).sort((a,b)=>(b.datum||"").localeCompare(a.datum||""));
   const dis = canWrite() ? "" : "disabled";
+  let ag = k.auftraggeber === "strober" ? "strober" : "eigen";
+  const honDraft = {...(k.hon || {})};
+  const hi = k.honInd || {};
   showModal(`
     <div class="modal-h"><h2>${isNew?"Neuer Kunde":esc(k.name)}</h2><button class="x" type="button" data-close aria-label="Schließen">×</button></div>
     <div class="modal-b">
       <div class="note" id="remoteNote" hidden>Dieser Kunde wurde gerade auf einem anderen Gerät geändert.</div>
       <div id="conflictBox" hidden></div>
+      <div class="field"><label>Auftraggeber</label>
+        <span class="seg segf" id="k_ag" role="group" aria-label="Auftraggeber">${Object.entries(AUFTRAGGEBER).map(([v,l]) => `<button type="button" data-v="${v}" aria-pressed="${ag===v}" ${dis}>${l}</button>`).join("")}</span>
+      </div>
       <div class="grid">
         ${field("k_name","Firma / Name",k.name,"text","required",true)}
         ${field("k_ap","Ansprechpartner",k.ansprechpartner)}
@@ -430,12 +504,20 @@ function openKunde(id){
         ${field("k_kdnr","Kunden-Nr.",k.kundennr)}
         ${field("k_str","Straße",k.strasse)}
         ${field("k_ort","PLZ / Ort",k.ort)}
-        <div class="field wide"><label for="k_notiz">Notizen</label><textarea id="k_notiz" ${dis}>${esc(k.notizen||"")}</textarea></div>
       </div>
+      <fieldset><legend id="hon_legend">Honorarsätze · ${AUFTRAGGEBER[ag]}</legend>
+        <div class="grid" id="hon_grid">${honorFields(ag, honDraft)}</div>
+        <div class="grid hon-ind">
+          ${field("hi_betrag","Individuelles Honorar (€)",fmtEdit(hi.betrag),"text",'inputmode="decimal" placeholder="0,00"')}
+          <div class="field"><label for="hi_art">Abrechnung</label><select id="hi_art" ${dis}><option value="">–</option><option value="stunde" ${hi.art==="stunde"?"selected":""}>je Stunde</option><option value="pauschal" ${hi.art==="pauschal"?"selected":""}>Pauschale</option></select></div>
+          ${field("hi_text","Beschreibung (Leistung, Vereinbarung)",hi.text,"text","",true)}
+        </div>
+      </fieldset>
+      <div class="field wide"><label for="k_notiz">Notizen</label><textarea id="k_notiz" ${dis}>${esc(k.notizen||"")}</textarea></div>
       ${isNew ? "" : `<div><div class="sec-h" style="margin-top:4px"><h3>Termine (${ts.length})</h3>${canWrite()?`<button class="btn small" type="button" id="k_newt">+ Termin für diesen Kunden</button>`:""}</div>
         ${ts.length ? `<div class="klist">${ts.map(t => { const td = todosFor(t); return `<div class="trow" data-kt="${esc(t.id)}">
           <div class="when">${fmtDate(t.datum)}</div>
-          <div class="what"><b>${esc(t.schulungsart||"Termin")}</b><br><span>${esc(t.ort||"")}</span></div>
+          <div class="what"><b>${esc(t.schulungsart||"Termin")}</b><br><span>${esc([t.ort, t.bericht?.art, t.bericht?.nr && "Nr. "+t.bericht.nr].filter(Boolean).join(" · "))}</span></div>
           <div class="todos">${td.length ? td.map(x=>`<span class="chip ${isOver(t)?"c-over":"c-offen"}">${ITEMS[x]}</span>`).join("") : terminStatusChip(t)}</div></div>`;}).join("")}</div>`
           : `<div class="empty">Für diesen Kunden sind noch keine Termine eingetragen.</div>`}</div>`}
     </div>
@@ -443,6 +525,17 @@ function openKunde(id){
       ${!isNew && canWrite() ? `<button class="btn danger" type="button" id="k_del">Kunde löschen</button>` : ""}
       <div class="r"><button class="btn" type="button" data-close>${canWrite()?"Abbrechen":"Schließen"}</button>${canWrite()?`<button class="btn primary" type="button" id="k_save">Speichern</button>`:""}</div>
     </div>`);
+
+  // Auftraggeber wechseln: eingegebene Sätze merken, Felder passend zum Auftraggeber zeigen
+  const readHon = () => HON_FELDER[ag].forEach(([key]) => { const el = $("#h_"+key); if(el) honDraft[key] = el.value; });
+  document.querySelectorAll("#k_ag button").forEach(b => b.onclick = () => {
+    if(b.dataset.v === ag) return;
+    readHon(); ag = b.dataset.v;
+    document.querySelectorAll("#k_ag button").forEach(x => x.setAttribute("aria-pressed", x.dataset.v === ag));
+    $("#hon_grid").innerHTML = honorFields(ag, honDraft);
+    $("#hon_legend").textContent = "Honorarsätze · " + AUFTRAGGEBER[ag];
+  });
+
   document.querySelectorAll("[data-kt]").forEach(el => el.onclick = () => openTermin(el.dataset.kt));
   const nt = $("#k_newt"); if(nt) nt.onclick = () => openTermin(null, id);
   const del = $("#k_del");
@@ -457,8 +550,18 @@ function openKunde(id){
   if(sv) sv.onclick = async (ev, force=false) => {
     const name = $("#k_name").value.trim();
     if(!name){ toast("Bitte einen Namen eingeben"); $("#k_name").focus(); return; }
+    readHon();
+    const hon = {};
+    for(const [key,label] of HON_FELDER[ag]){
+      const v = (honDraft[key] ?? "").toString().trim();
+      if(v && nnum(v) === null){ toast(`Bitte bei „${label}“ eine Zahl eingeben, z. B. 950,00`); $("#h_"+key).focus(); return; }
+      hon[key] = v;
+    }
+    const hiBetrag = $("#hi_betrag").value.trim();
+    if(hiBetrag && nnum(hiBetrag) === null){ toast("Bitte beim individuellen Honorar eine Zahl eingeben"); $("#hi_betrag").focus(); return; }
     const model = {name, ansprechpartner: $("#k_ap").value.trim(), telefon: $("#k_tel").value.trim(), email: $("#k_mail").value.trim(),
-      kundennr: $("#k_kdnr").value.trim(), strasse: $("#k_str").value.trim(), ort: $("#k_ort").value.trim(), notizen: $("#k_notiz").value.trim()};
+      kundennr: $("#k_kdnr").value.trim(), strasse: $("#k_str").value.trim(), ort: $("#k_ort").value.trim(), notizen: $("#k_notiz").value.trim(),
+      auftraggeber: ag, hon, honInd: {betrag: hiBetrag, art: $("#hi_art").value, text: $("#hi_text").value.trim()}};
     sv.disabled = true;
     const res = await saveRow("kunden", id, kundeToRow(model), openDialog?.stamp, force);
     sv.disabled = false;
@@ -474,11 +577,11 @@ $("#btnNewKunde").onclick = () => openKunde(null);
 
 /* ---------- CSV-Export (Excel, Semikolon, UTF-8) ---------- */
 $("#btnExport").onclick = async () => {
-  const cols = ["Datum","Uhrzeit","Kunde","Kunden-Nr.","Ort","Schulungsart","Teilnehmer","Terminstatus","Bericht","Bericht Datum","Bescheinigungen","Bescheinigungen Datum","Anzahl","Rechnung","Rechnungsdatum","Rechnungs-Nr.","Betrag","Bezahlt am","Offene ToDos","Notizen"];
+  const cols = ["Datum","Uhrzeit","Kunde","Auftraggeber","Kunden-Nr.","Ort","Schulungsart","Teilnehmer","Terminstatus","Bericht","Bericht Datum","Berichtsart","Berichts-Nr.","Bescheinigungen","Bescheinigungen Datum","Anzahl","Rechnung","Rechnungsdatum","Rechnungs-Nr.","Betrag","Bezahlt am","Offene ToDos","Notizen"];
   const q = v => `"${String(v??"").replace(/"/g,'""')}"`;
   const rows = [...termine.values()].sort((a,b)=>(a.datum||"").localeCompare(b.datum||"")).map(t => [
-    fmtDate(t.datum), t.uhrzeit, kName(t.kundeId), kunden.get(t.kundeId)?.kundennr, t.ort, t.schulungsart, t.teilnehmer, t.status,
-    stOf(t,"bericht"), t.bericht?.datum?fmtDate(t.bericht.datum):"", stOf(t,"bescheinigung"), t.bescheinigung?.datum?fmtDate(t.bescheinigung.datum):"", t.bescheinigung?.anzahl,
+    fmtDate(t.datum), t.uhrzeit, kName(t.kundeId), AUFTRAGGEBER[agOf(t.kundeId)], kunden.get(t.kundeId)?.kundennr, t.ort, t.schulungsart, t.teilnehmer, t.status,
+    stOf(t,"bericht"), t.bericht?.datum?fmtDate(t.bericht.datum):"", t.bericht?.art, t.bericht?.nr, stOf(t,"bescheinigung"), t.bescheinigung?.datum?fmtDate(t.bescheinigung.datum):"", t.bescheinigung?.anzahl,
     stOf(t,"rechnung"), t.rechnung?.datum?fmtDate(t.rechnung.datum):"", t.rechnung?.nummer, t.rechnung?.betrag!==""?String(t.rechnung.betrag).replace(".",","):"", t.rechnung?.bezahltAm?fmtDate(t.rechnung.bezahltAm):"",
     todosFor(t).map(k=>ITEMS[k]).join(", "), t.notizen
   ].map(q).join(";"));
