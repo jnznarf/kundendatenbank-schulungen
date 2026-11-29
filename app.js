@@ -23,8 +23,13 @@ const BERICHTSARTEN = ["Besuchsbericht","Überwachungsbericht","Audit","Gutachte
 const AUFTRAGGEBER = {strober:"Strober und Partner", eigen:"Eigene Kunden"};
 const HON_FELDER = {
   eigen: [["tagessatz","Tagessatz (€)"],["km","Kilometersatz (€ pro km)"],["seminarunterlagen","Seminarunterlagen (€)"],["uebernachtung","Übernachtungspauschale (€)"],["buerotag","Bürotagessatz Jahresbericht (€)"]],
-  strober: [["tagessatz","Tagessatz (€)"],["stundensatz","Stundensatz (€)"],["km","Kilometersatz (€ pro km)"],["buerotag","Bürotag Jahresbericht (€)"]]
+  strober: [["tagessatz","Tagessatz (€)"],["stundensatz","Stundensatz (€)"],["km","Kilometersatz (€ pro km)"],["buerotag","Strober Bürotag (€)"]]
 };
+const STROBER_ART = {gb:"Gb-Kunde", schulung:"Schulungskunde"};
+const STROBER_BUEROTAG = 700;
+// Welche Honorarfelder gelten: bei Strober nur Gb-Kunden haben den Bürotag
+const honFelder = (ag, art) => ag === "strober" ? HON_FELDER.strober.filter(([key]) => key !== "buerotag" || art === "gb") : HON_FELDER.eigen;
+const agLabel = k => k?.auftraggeber === "strober" ? "Strober und Partner" + (STROBER_ART[k.stroberArt] ? " · " + STROBER_ART[k.stroberArt] : "") : "Eigene Kunden";
 const HON_KURZ = {tagessatz:"Tagessatz", stundensatz:"Stundensatz", km:"km", seminarunterlagen:"Unterlagen", uebernachtung:"Übernachtung", buerotag:"Bürotag JB"};
 const HON_ALL = ["tagessatz","stundensatz","km","seminarunterlagen","uebernachtung","buerotag"];
 const SNAP_KEY = "kdb_snapshot_v1";
@@ -46,11 +51,12 @@ const daysSince = iso => iso ? Math.round((new Date(todayISO()) - new Date(Strin
 const fmtEur = v => (v === "" || v == null || isNaN(+v)) ? "" : (+v).toLocaleString("de-DE",{style:"currency",currency:"EUR"});
 const kName = id => kunden.get(id)?.name || "Unbekannter Kunde";
 const agOf = id => kunden.get(id)?.auftraggeber || "eigen";
-const agChip = ag => `<span class="chip ${ag==="strober"?"c-sp":"c-eigen"}">${ag==="strober"?"Strober und Partner":"Eigener Kunde"}</span>`;
+const agChip = (ag, art) => `<span class="chip ${ag==="strober"?"c-sp":"c-eigen"}">${ag==="strober" ? "Strober und Partner" + (STROBER_ART[art] ? " · " + STROBER_ART[art] : "") : "Eigener Kunde"}</span>`;
+const kChip = id => { const k = kunden.get(id); return agChip(k?.auftraggeber || "eigen", k?.stroberArt); };
 const fmtKm = v => (v === "" || v == null || isNaN(+v)) ? "" : (+v).toLocaleString("de-DE",{minimumFractionDigits:2, maximumFractionDigits:3}) + " €/km";
 function honSummary(k){
   if(!k) return "";
-  const parts = (HON_FELDER[k.auftraggeber] || HON_FELDER.eigen)
+  const parts = honFelder(k.auftraggeber, k.stroberArt)
     .filter(([key]) => k.hon?.[key] !== "" && k.hon?.[key] != null)
     .map(([key]) => `${HON_KURZ[key]} ${key==="km" ? fmtKm(k.hon[key]) : fmtEur(k.hon[key])}`);
   const hi = k.honInd || {};
@@ -75,15 +81,16 @@ const fmtEdit = v => (v === "" || v == null) ? "" : String(v).replace(".", ",");
 
 function rowToKunde(r){ return {id:r.id, name:r.name, ansprechpartner:r.ansprechpartner||"", telefon:r.telefon||"", email:r.email||"",
   kundennr:r.kundennr||"", strasse:r.strasse||"", ort:r.ort||"", notizen:r.notizen||"",
-  auftraggeber:r.auftraggeber||"eigen",
+  auftraggeber:r.auftraggeber||"eigen", stroberArt:r.strober_art||"",
   hon:Object.fromEntries(HON_ALL.map(key => [key, r["hon_"+key] ?? ""])),
   honInd:{betrag:r.hon_individuell_betrag ?? "", art:r.hon_individuell_art||"", text:r.hon_individuell_text||""},
   stamp:r.geaendert_am}; }
 function kundeToRow(k){
   const ag = k.auftraggeber === "strober" ? "strober" : "eigen";
-  const erlaubt = new Set(HON_FELDER[ag].map(x => x[0]));
+  const art = ag === "strober" && STROBER_ART[k.stroberArt] ? k.stroberArt : "";
+  const erlaubt = new Set(honFelder(ag, art).map(x => x[0]));
   const r = {name:k.name, ansprechpartner:k.ansprechpartner||"", telefon:k.telefon||"", email:k.email||"",
-    kundennr:k.kundennr||"", strasse:k.strasse||"", ort:k.ort||"", notizen:k.notizen||"", auftraggeber:ag,
+    kundennr:k.kundennr||"", strasse:k.strasse||"", ort:k.ort||"", notizen:k.notizen||"", auftraggeber:ag, strober_art:art,
     hon_individuell_betrag:nnum(k.honInd?.betrag), hon_individuell_art:k.honInd?.art||"", hon_individuell_text:k.honInd?.text||""};
   for(const key of HON_ALL) r["hon_"+key] = erlaubt.has(key) ? nnum(k.hon?.[key]) : null;
   return r;
@@ -109,7 +116,8 @@ function todosFor(t){
   if(!faellig) return [];
   const out = [];
   for(const k of ["bericht","bescheinigung","rechnung"]) if(stOf(t,k) === "offen") out.push(k);
-  if(stOf(t,"rechnung") === "erledigt" && !t.rechnung?.bezahltAm) out.push("zahlung");
+  // Zahlung offen: nur wenn eine Rechnung mit Datum gestellt und noch nicht bezahlt ist
+  if(stOf(t,"rechnung") === "erledigt" && t.rechnung?.datum && !t.rechnung?.bezahltAm) out.push("zahlung");
   return out;
 }
 const isOver = t => daysSince(t.datum) > UEBERFAELLIG_TAGE;
@@ -194,7 +202,7 @@ function renderTodos(tList){
     rows.sort((a,b) => (a.t.datum||"").localeCompare(b.t.datum||""));
     const n = rows.reduce((s,r) => s + r.td.length, 0);
     return `<section class="group">
-      <div class="group-h"><span class="gh-l"><button class="link" type="button" data-kunde="${esc(kid)}">${esc(kName(kid))}</button>${agChip(agOf(kid))}</span><span class="chip c-offen">${n} offen</span></div>
+      <div class="group-h"><span class="gh-l"><button class="link" type="button" data-kunde="${esc(kid)}">${esc(kName(kid))}</button>${kChip(kid)}</span><span class="chip c-offen">${n} offen</span></div>
       ${rows.map(({t,td}) => `<div class="trow">
         <div class="when">${fmtDate(t.datum)}<small>${daysSince(t.datum)===0?"heute":"vor "+daysSince(t.datum)+" Tagen"}</small></div>
         <div class="what"><button class="link" type="button" data-termin="${esc(t.id)}"><b>${esc(t.schulungsart||"Termin")}</b></button><br><span>${esc([t.ort, t.teilnehmer!==""?t.teilnehmer+" TN":""].filter(Boolean).join(" · "))}</span></div>
@@ -229,7 +237,7 @@ function itemChipCore(t,k){
     const d = t[k]?.datum ? fmtDate(t[k].datum) : "erledigt";
     if(k === "rechnung"){
       const paid = t.rechnung?.bezahltAm;
-      return `<span class="chip c-erledigt">${d}</span><span class="sub">${esc(t.rechnung?.nummer||"")} ${fmtEur(t.rechnung?.betrag)}${paid?" · bezahlt":" · Zahlung offen"}</span>`;
+      return `<span class="chip c-erledigt">${d}</span><span class="sub">${esc(t.rechnung?.nummer||"")} ${fmtEur(t.rechnung?.betrag)}${paid?" · bezahlt":t.rechnung?.datum?" · Zahlung offen":""}</span>`;
     }
     return `<span class="chip c-erledigt">${d}</span>${k==="bescheinigung"&&t.bescheinigung?.anzahl!==""?`<span class="sub">${esc(t.bescheinigung.anzahl)} Stück</span>`:""}`;
   }
@@ -271,7 +279,7 @@ function renderTermine(tList){
     <thead><tr><th>Datum</th><th>Kunde</th><th>Schulungsart</th><th>TN</th><th>Status</th><th>Bericht</th><th>Bescheinigungen</th><th>Rechnung</th></tr></thead>
     <tbody>${rows.map(t => `<tr data-termin="${esc(t.id)}" tabindex="0">
       <td class="num">${fmtDate(t.datum)}${t.uhrzeit?`<span class="sub">${esc(t.uhrzeit)} Uhr</span>`:""}</td>
-      <td>${esc(kName(t.kundeId))}<span class="sub">${esc([AUFTRAGGEBER[agOf(t.kundeId)], t.ort].filter(Boolean).join(" · "))}</span></td>
+      <td>${esc(kName(t.kundeId))}<span class="sub">${esc([agLabel(kunden.get(t.kundeId)), t.ort].filter(Boolean).join(" · "))}</span></td>
       <td>${esc(t.schulungsart||"–")}</td>
       <td class="num">${t.teilnehmer!==""?esc(t.teilnehmer):"–"}</td>
       <td>${terminStatusChip(t)}</td>
@@ -297,7 +305,7 @@ function renderKunden(tList){
     const open = ts.reduce((n,t)=>n+todosFor(t).length,0);
     const next = ts.filter(t => t.datum > today && t.status !== "abgesagt").sort((a,b)=>a.datum.localeCompare(b.datum))[0];
     return `<button type="button" class="kcard" data-kunde="${esc(k.id)}">
-      <div class="kc-h"><h3>${esc(k.name)}</h3>${agChip(k.auftraggeber||"eigen")}</div>
+      <div class="kc-h"><h3>${esc(k.name)}</h3>${agChip(k.auftraggeber||"eigen", k.stroberArt)}</div>
       <div class="meta">${k.ansprechpartner?`<span>${esc(k.ansprechpartner)}</span>`:""}${k.telefon?`<span class="mono">${esc(k.telefon)}</span>`:""}${k.email?`<span>${esc(k.email)}</span>`:""}${k.ort?`<span>${esc(k.ort)}</span>`:""}</div>
       ${honSummary(k) ? `<div class="hon">${esc(honSummary(k))}</div>` : ""}
       <div class="foot"><span class="chip c-geplant">${ts.length} Termin${ts.length===1?"":"e"}</span>${open?`<span class="chip c-offen">${open} ToDo${open===1?"":"s"} offen</span>`:`<span class="chip c-erledigt">nichts offen</span>`}${next?`<span class="chip c-geplant">nächster: ${fmtDate(next.datum)}</span>`:""}</div>
@@ -432,7 +440,7 @@ function openTermin(id, presetKunde){
       <div class="r"><button class="btn" type="button" data-close>${canWrite()?"Abbrechen":"Schließen"}</button>${canWrite()?`<button class="btn primary" type="button" id="t_save">Speichern</button>`:""}</div>
     </div>`);
 
-  const showHon = () => { const k = kunden.get($("#t_kunde").value); const h = honSummary(k); $("#t_hon").innerHTML = k ? `${agChip(k.auftraggeber||"eigen")} <span>${h ? esc(h) : "Keine Honorarsätze hinterlegt."}</span>` : ""; $("#t_hon").hidden = !k; };
+  const showHon = () => { const k = kunden.get($("#t_kunde").value); const h = honSummary(k); $("#t_hon").innerHTML = k ? `${agChip(k.auftraggeber||"eigen", k.stroberArt)} <span>${h ? esc(h) : "Keine Honorarsätze hinterlegt."}</span>` : ""; $("#t_hon").hidden = !k; };
   $("#t_ag").onchange = () => { tAg = $("#t_ag").value; const cur = $("#t_kunde").value; $("#t_kunde").innerHTML = `<option value="">Kunde wählen …</option>${kundeOptions(tAg, cur)}`; showHon(); };
   $("#t_kunde").onchange = () => { const k = kunden.get($("#t_kunde").value); if(k && !$("#t_ag").value){ /* Auftraggeber bleibt "Alle" */ } showHon(); };
   showHon();
@@ -473,8 +481,8 @@ function openTermin(id, presetKunde){
   };
 }
 
-function honorFields(ag, hon){
-  return (HON_FELDER[ag] || HON_FELDER.eigen).map(([key,label]) =>
+function honorFields(ag, art, hon){
+  return honFelder(ag, art).map(([key,label]) =>
     field("h_"+key, label, fmtEdit(hon?.[key]), "text", 'inputmode="decimal" placeholder="' + (key==="km" ? "0,30" : "0,00") + '"')).join("");
 }
 
@@ -486,6 +494,7 @@ function openKunde(id){
   const ts = isNew ? [] : [...termine.values()].filter(t => t.kundeId === id).sort((a,b)=>(b.datum||"").localeCompare(a.datum||""));
   const dis = canWrite() ? "" : "disabled";
   let ag = k.auftraggeber === "strober" ? "strober" : "eigen";
+  let art = STROBER_ART[k.stroberArt] ? k.stroberArt : "";
   const honDraft = {...(k.hon || {})};
   const hi = k.honInd || {};
   showModal(`
@@ -495,6 +504,9 @@ function openKunde(id){
       <div id="conflictBox" hidden></div>
       <div class="field"><label>Auftraggeber</label>
         <span class="seg segf" id="k_ag" role="group" aria-label="Auftraggeber">${Object.entries(AUFTRAGGEBER).map(([v,l]) => `<button type="button" data-v="${v}" aria-pressed="${ag===v}" ${dis}>${l}</button>`).join("")}</span>
+      </div>
+      <div class="field" id="k_art_box" ${ag==="strober"?"":"hidden"}><label>Kundenart bei Strober und Partner</label>
+        <span class="seg segf" id="k_art" role="group" aria-label="Kundenart">${Object.entries(STROBER_ART).map(([v,l]) => `<button type="button" data-v="${v}" aria-pressed="${art===v}" ${dis}>${l}</button>`).join("")}</span>
       </div>
       <div class="grid">
         ${field("k_name","Firma / Name",k.name,"text","required",true)}
@@ -506,7 +518,7 @@ function openKunde(id){
         ${field("k_ort","PLZ / Ort",k.ort)}
       </div>
       <fieldset><legend id="hon_legend">Honorarsätze · ${AUFTRAGGEBER[ag]}</legend>
-        <div class="grid" id="hon_grid">${honorFields(ag, honDraft)}</div>
+        <div class="grid" id="hon_grid">${honorFields(ag, art, honDraft)}</div>
         <div class="grid hon-ind">
           ${field("hi_betrag","Individuelles Honorar (€)",fmtEdit(hi.betrag),"text",'inputmode="decimal" placeholder="0,00"')}
           <div class="field"><label for="hi_art">Abrechnung</label><select id="hi_art" ${dis}><option value="">–</option><option value="stunde" ${hi.art==="stunde"?"selected":""}>je Stunde</option><option value="pauschal" ${hi.art==="pauschal"?"selected":""}>Pauschale</option></select></div>
@@ -527,14 +539,27 @@ function openKunde(id){
     </div>`);
 
   // Auftraggeber wechseln: eingegebene Sätze merken, Felder passend zum Auftraggeber zeigen
-  const readHon = () => HON_FELDER[ag].forEach(([key]) => { const el = $("#h_"+key); if(el) honDraft[key] = el.value; });
+  const readHon = () => honFelder(ag, art).forEach(([key]) => { const el = $("#h_"+key); if(el) honDraft[key] = el.value; });
+  const redrawHon = () => {
+    $("#hon_grid").innerHTML = honorFields(ag, art, honDraft);
+    $("#hon_legend").textContent = "Honorarsätze · " + (ag === "strober" ? "Strober und Partner" + (STROBER_ART[art] ? " · " + STROBER_ART[art] : "") : AUFTRAGGEBER[ag]);
+    $("#k_art_box").hidden = ag !== "strober";
+  };
   document.querySelectorAll("#k_ag button").forEach(b => b.onclick = () => {
     if(b.dataset.v === ag) return;
     readHon(); ag = b.dataset.v;
     document.querySelectorAll("#k_ag button").forEach(x => x.setAttribute("aria-pressed", x.dataset.v === ag));
-    $("#hon_grid").innerHTML = honorFields(ag, honDraft);
-    $("#hon_legend").textContent = "Honorarsätze · " + AUFTRAGGEBER[ag];
+    redrawHon();
   });
+  document.querySelectorAll("#k_art button").forEach(b => b.onclick = () => {
+    if(b.dataset.v === art) return;
+    readHon(); art = b.dataset.v;
+    // Gb-Kunde: Strober-Bürotag mit 700 € vorbelegen, wenn noch leer
+    if(art === "gb" && (honDraft.buerotag === "" || honDraft.buerotag == null)) honDraft.buerotag = STROBER_BUEROTAG;
+    document.querySelectorAll("#k_art button").forEach(x => x.setAttribute("aria-pressed", x.dataset.v === art));
+    redrawHon();
+  });
+  redrawHon();
 
   document.querySelectorAll("[data-kt]").forEach(el => el.onclick = () => openTermin(el.dataset.kt));
   const nt = $("#k_newt"); if(nt) nt.onclick = () => openTermin(null, id);
@@ -552,7 +577,8 @@ function openKunde(id){
     if(!name){ toast("Bitte einen Namen eingeben"); $("#k_name").focus(); return; }
     readHon();
     const hon = {};
-    for(const [key,label] of HON_FELDER[ag]){
+    if(ag === "strober" && !art){ toast("Bitte die Kundenart wählen: Gb-Kunde oder Schulungskunde"); return; }
+    for(const [key,label] of honFelder(ag, art)){
       const v = (honDraft[key] ?? "").toString().trim();
       if(v && nnum(v) === null){ toast(`Bitte bei „${label}“ eine Zahl eingeben, z. B. 950,00`); $("#h_"+key).focus(); return; }
       hon[key] = v;
@@ -561,7 +587,7 @@ function openKunde(id){
     if(hiBetrag && nnum(hiBetrag) === null){ toast("Bitte beim individuellen Honorar eine Zahl eingeben"); $("#hi_betrag").focus(); return; }
     const model = {name, ansprechpartner: $("#k_ap").value.trim(), telefon: $("#k_tel").value.trim(), email: $("#k_mail").value.trim(),
       kundennr: $("#k_kdnr").value.trim(), strasse: $("#k_str").value.trim(), ort: $("#k_ort").value.trim(), notizen: $("#k_notiz").value.trim(),
-      auftraggeber: ag, hon, honInd: {betrag: hiBetrag, art: $("#hi_art").value, text: $("#hi_text").value.trim()}};
+      auftraggeber: ag, stroberArt: art, hon, honInd: {betrag: hiBetrag, art: $("#hi_art").value, text: $("#hi_text").value.trim()}};
     sv.disabled = true;
     const res = await saveRow("kunden", id, kundeToRow(model), openDialog?.stamp, force);
     sv.disabled = false;
@@ -580,7 +606,7 @@ $("#btnExport").onclick = async () => {
   const cols = ["Datum","Uhrzeit","Kunde","Auftraggeber","Kunden-Nr.","Ort","Schulungsart","Teilnehmer","Terminstatus","Bericht","Bericht Datum","Berichtsart","Berichts-Nr.","Bescheinigungen","Bescheinigungen Datum","Anzahl","Rechnung","Rechnungsdatum","Rechnungs-Nr.","Betrag","Bezahlt am","Offene ToDos","Notizen"];
   const q = v => `"${String(v??"").replace(/"/g,'""')}"`;
   const rows = [...termine.values()].sort((a,b)=>(a.datum||"").localeCompare(b.datum||"")).map(t => [
-    fmtDate(t.datum), t.uhrzeit, kName(t.kundeId), AUFTRAGGEBER[agOf(t.kundeId)], kunden.get(t.kundeId)?.kundennr, t.ort, t.schulungsart, t.teilnehmer, t.status,
+    fmtDate(t.datum), t.uhrzeit, kName(t.kundeId), agLabel(kunden.get(t.kundeId)), kunden.get(t.kundeId)?.kundennr, t.ort, t.schulungsart, t.teilnehmer, t.status,
     stOf(t,"bericht"), t.bericht?.datum?fmtDate(t.bericht.datum):"", t.bericht?.art, t.bericht?.nr, stOf(t,"bescheinigung"), t.bescheinigung?.datum?fmtDate(t.bescheinigung.datum):"", t.bescheinigung?.anzahl,
     stOf(t,"rechnung"), t.rechnung?.datum?fmtDate(t.rechnung.datum):"", t.rechnung?.nummer, t.rechnung?.betrag!==""?String(t.rechnung.betrag).replace(".",","):"", t.rechnung?.bezahltAm?fmtDate(t.rechnung.bezahltAm):"",
     todosFor(t).map(k=>ITEMS[k]).join(", "), t.notizen
