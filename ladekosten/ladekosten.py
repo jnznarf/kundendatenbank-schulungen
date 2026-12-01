@@ -117,7 +117,18 @@ def verbinden() -> sqlite3.Connection:
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys = ON")
     con.executescript(SCHEMA)
+    spalten = [r[1] for r in con.execute("PRAGMA table_info(fahrzeugkosten)")]
+    if "ust_satz" not in spalten:   # Migration: abziehbare Umsatzsteuer je Kostenposition
+        con.execute("ALTER TABLE fahrzeugkosten ADD COLUMN ust_satz REAL NOT NULL DEFAULT 19")
+        con.commit()
     return con
+
+
+UST_LADEN = 19.0   # Ladestrom in Deutschland: 19 % USt
+
+
+def netto(brutto: float, ust: float = UST_LADEN) -> float:
+    return brutto / (1 + ust / 100)
 
 
 def anbieter_id(con: sqlite3.Connection, name: str) -> int:
@@ -364,16 +375,20 @@ def monat_plus(m: str, n: int) -> str:
     return f"{t // 12:04d}-{t % 12 + 1:02d}"
 
 
-def fahrzeugkosten_je_monat(con, monate) -> dict:
-    """{monat: {kategorie: betrag}} für die angegebenen Monate."""
+def fahrzeugkosten_je_monat(con, monate, als_netto: bool = False) -> dict:
+    """{monat: {kategorie: betrag}} für die angegebenen Monate (brutto oder netto)."""
     erg = {m: defaultdict(float) for m in monate}
     for k in con.execute("SELECT * FROM fahrzeugkosten"):
         if k["intervall"] == "einmalig":
             n = max(1, k["verteilen"] or 1)
             betroffen = [monat_plus(k["von_monat"], i) for i in range(n)]
             anteil = k["betrag_brutto"] / n
+            if als_netto:
+                anteil = netto(anteil, k["ust_satz"])
         else:
             anteil = k["betrag_brutto"] / (12 if k["intervall"] == "jaehrlich" else 1)
+            if als_netto:
+                anteil = netto(anteil, k["ust_satz"])
             betroffen = [m for m in monate if m >= k["von_monat"] and (not k["bis_monat"] or m <= k["bis_monat"])]
         for m in betroffen:
             if m in erg:
@@ -399,10 +414,10 @@ def cmd_kosten(args):
         shutil.copy2(q, ziel)
         datei_rel = str(ziel.relative_to(BASIS))
     kid = con.execute(
-        "INSERT INTO fahrzeugkosten(kategorie, bezeichnung, betrag_brutto, intervall, von_monat, bis_monat, verteilen, datei, notiz)"
-        " VALUES (?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO fahrzeugkosten(kategorie, bezeichnung, betrag_brutto, intervall, von_monat, bis_monat, verteilen,"
+        " datei, notiz, ust_satz) VALUES (?,?,?,?,?,?,?,?,?,?)",
         (args.kategorie, args.bezeichnung, zahl(args.betrag), intervall, monat_pruefen(args.von),
-         monat_pruefen(args.bis) if args.bis else None, args.verteilen, datei_rel, args.notiz),
+         monat_pruefen(args.bis) if args.bis else None, args.verteilen, datei_rel, args.notiz, zahl(args.ust)),
     ).lastrowid
     con.commit()
     print(f"Fahrzeugkosten #{kid}: {args.kategorie} {args.bezeichnung or ''} {eur(zahl(args.betrag))} {intervall} ab "
@@ -415,7 +430,8 @@ def cmd_kosten_liste(_args):
         bis = monat_name(k["bis_monat"]) if k["bis_monat"] else "laufend"
         vert = f", auf {k['verteilen']} Monate verteilt" if k["intervall"] == "einmalig" and k["verteilen"] > 1 else ""
         print(f"#{k['id']:<3} {k['kategorie']:<13} {(k['bezeichnung'] or ''):<28} {eur(k['betrag_brutto']):>11} "
-              f"{k['intervall']:<9} {monat_name(k['von_monat'])} – {bis if k['intervall'] != 'einmalig' else ''}{vert}")
+              f"{k['intervall']:<9} USt {k['ust_satz']:.0f} %  {monat_name(k['von_monat'])} – "
+              f"{bis if k['intervall'] != 'einmalig' else ''}{vert}")
 
 
 def cmd_kosten_loeschen(args):
@@ -530,17 +546,19 @@ def csv_monat(monat: str, datei: str | None):
             w.writerow(["", "", "Gefahrene km", num(g["km"], 0), "kWh/100 km", num(g["kwh_100"], 1),
                         "€/100 km", num(g["eur_100"], 2)])
         fk = fahrzeugkosten_je_monat(con, [monat])[monat]
+        fkn = fahrzeugkosten_je_monat(con, [monat], als_netto=True)[monat]
         if fk:
             w.writerow([])
-            w.writerow(["Tatsächliche Fahrzeugkosten", "", "Kostenart", "Betrag brutto €"])
-            w.writerow(["", "", "Laden (inkl. Gebühren)", num(g["summe"], 2)])
+            w.writerow(["Tatsächliche Fahrzeugkosten", "", "Kostenart", "Brutto €", "Netto €"])
+            w.writerow(["", "", "Laden (inkl. Gebühren)", num(g["summe"], 2), num(netto(g["summe"]), 2)])
             for c in sorted(fk):
-                w.writerow(["", "", c, num(fk[c], 2)])
+                w.writerow(["", "", c, num(fk[c], 2), num(fkn[c], 2)])
             ges = g["summe"] + sum(fk.values())
-            w.writerow(["", "", "GESAMT", num(ges, 2)])
+            ges_n = netto(g["summe"]) + sum(fkn.values())
+            w.writerow(["", "", "GESAMT", num(ges, 2), num(ges_n, 2)])
             if g["km"]:
-                w.writerow(["", "", "Kosten je km", num(ges / g["km"], 3)])
-                w.writerow(["", "", "Kosten je 100 km", num(ges / g["km"] * 100, 2)])
+                w.writerow(["", "", "Kosten je km", num(ges / g["km"], 3), num(ges_n / g["km"], 3)])
+                w.writerow(["", "", "Kosten je 100 km", num(ges / g["km"] * 100, 2), num(ges_n / g["km"] * 100, 2)])
     print(f"CSV geschrieben: {ziel} ({len(lv)} Ladevorgänge, {eur(g['summe'])})")
 
 
@@ -649,11 +667,17 @@ def cmd_bericht(args):
     fk = fahrzeugkosten_je_monat(con, sorted(monate))
     lade_k = {m: kennzahlen(monate[m]) for m in monate}
     gk = gesamtkosten(monate, lade_k, fk, km) if any(fk[m] for m in fk) else None
+    gk_n = None
+    if gk:
+        fk_n = fahrzeugkosten_je_monat(con, sorted(monate), als_netto=True)
+        gk_n = gesamtkosten(monate, {m: {"summe": netto(lade_k[m]["summe"])} for m in monate}, fk_n, km)
 
     print(markdown_bericht(monate, monat_anb, anb_ges, gesamt, km, km_summe, zeitraum))
-    if gk:
-        zeilen, kat, su = gk
-        print("\n## Tatsächliche Fahrzeugkosten\n")
+    for titel, daten in (("Tatsächliche Fahrzeugkosten (brutto)", gk), ("Tatsächliche Fahrzeugkosten (netto)", gk_n)):
+        if not daten:
+            continue
+        zeilen, kat, su = daten
+        print(f"\n## {titel}\n")
         print("| Monat | km | Laden | " + " | ".join(kat) + " | Gesamt | €/km |")
         print("|---|--:|--:|" + "--:|" * len(kat) + "--:|--:|")
         for z in zeilen:
@@ -666,7 +690,7 @@ def cmd_bericht(args):
     ziel = Path(args.html) if args.html else BERICHTE / (
         f"Ladekostenbericht_{args.jahr}.html" if args.jahr else
         f"Ladekostenbericht_{min(monate)}_bis_{max(monate)}.html")
-    ziel.write_text(html_bericht(monate, monat_anb, anb_ges, gesamt, km, km_summe, zeitraum, lv, zk, gk),
+    ziel.write_text(html_bericht(monate, monat_anb, anb_ges, gesamt, km, km_summe, zeitraum, lv, zk, gk, gk_n),
                     encoding="utf-8")
     print(f"\nHTML-Bericht: {ziel}")
 
@@ -703,7 +727,28 @@ def markdown_bericht(monate, monat_anb, anb_ges, gesamt, km, km_summe, zeitraum)
     return "\n".join(z)
 
 
-def html_bericht(monate, monat_anb, anb_ges, gesamt, km, km_summe, zeitraum, lv, zk, gk=None):
+def gk_tabelle(daten, titel, hinweis):
+    e = html.escape
+    zeilen, kat, su = daten
+    kopf = "".join(f"<th>{e(c)}</th>" for c in kat)
+    body = "".join(
+        f"<tr><td>{e(monat_name(z['monat']))}</td><td>{num(z['km'], 0)}</td><td>{eur(z['laden'])}</td>"
+        + "".join(f"<td>{eur(z['fix'][c])}</td>" for c in kat)
+        + f"<td><b>{eur(z['gesamt'])}</b></td><td><b>{eur(z['eur_km'], 3)}</b></td>"
+        f"<td>{eur(z['eur_km'] * 100 if z['eur_km'] else None)}</td></tr>" for z in zeilen)
+    body += (f"<tr class='summe'><td>Gesamt</td><td>{num(su['km'], 0)}</td><td>{eur(su['laden'])}</td>"
+             + "".join(f"<td>{eur(su['fix'][c])}</td>" for c in kat)
+             + f"<td>{eur(su['gesamt'])}</td><td>{eur(su['eur_km'], 3)}</td>"
+             f"<td>{eur(su['eur_km'] * 100 if su['eur_km'] else None)}</td></tr>")
+    return f"""
+<h2>{e(titel)}</h2>
+<div class="tab"><table>
+<thead><tr><th>Monat</th><th>km</th><th>Laden</th>{kopf}<th>Gesamt</th><th>€/km</th><th>€/100 km</th></tr></thead>
+<tbody>{body}</tbody></table></div>
+<p class="hinweis">{hinweis}</p>"""
+
+
+def html_bericht(monate, monat_anb, anb_ges, gesamt, km, km_summe, zeitraum, lv, zk, gk=None, gk_n=None):
     e = html.escape
     g = kennzahlen(gesamt, km_summe)
     max_preis = max((kennzahlen(monate[m])["preis_eff"] or 0) for m in monate) or 1
@@ -721,25 +766,21 @@ def html_bericht(monate, monat_anb, anb_ges, gesamt, km, km_summe, zeitraum, lv,
     if gk:
         zeilen, kat, su = gk
         if su["eur_km"]:
-            kacheln.insert(0, ("Gesamtkosten je km", eur(su["eur_km"], 3)))
+            kacheln.insert(0, ("Kosten je km brutto", eur(su["eur_km"], 3)))
         kacheln.insert(1 if su["eur_km"] else 0, ("Fahrzeugkosten gesamt", eur(su["gesamt"])))
-        kopf = "".join(f"<th>{e(c)}</th>" for c in kat)
-        body = "".join(
-            f"<tr><td>{e(monat_name(z['monat']))}</td><td>{num(z['km'], 0)}</td><td>{eur(z['laden'])}</td>"
-            + "".join(f"<td>{eur(z['fix'][c])}</td>" for c in kat)
-            + f"<td><b>{eur(z['gesamt'])}</b></td><td><b>{eur(z['eur_km'], 3)}</b></td>"
-            f"<td>{eur(z['eur_km'] * 100 if z['eur_km'] else None)}</td></tr>" for z in zeilen)
-        body += (f"<tr class='summe'><td>Gesamt</td><td>{num(su['km'], 0)}</td><td>{eur(su['laden'])}</td>"
-                 + "".join(f"<td>{eur(su['fix'][c])}</td>" for c in kat)
-                 + f"<td>{eur(su['gesamt'])}</td><td>{eur(su['eur_km'], 3)}</td>"
-                 f"<td>{eur(su['eur_km'] * 100 if su['eur_km'] else None)}</td></tr>")
         anteile = " · ".join(f"{e(c)} {su['fix'][c] / su['gesamt'] * 100:.0f} %" for c in kat if su["gesamt"])
-        gk_html = f"""
-<h2>Tatsächliche Fahrzeugkosten</h2>
-<div class="tab"><table>
-<thead><tr><th>Monat</th><th>km</th><th>Laden</th>{kopf}<th>Gesamt</th><th>€/km</th><th>€/100 km</th></tr></thead>
-<tbody>{body}</tbody></table></div>
-<p class="hinweis">Anteile: Laden {su['laden'] / su['gesamt'] * 100:.0f} % · {anteile}. Jahreskosten sind mit 1/12 je Monat angesetzt, einmalige Rechnungen im Monat der Rechnung bzw. über die angegebene Zahl von Monaten verteilt.</p>"""
+        gk_html = gk_tabelle(gk, "Tatsächliche Fahrzeugkosten (brutto)",
+                             f"Anteile: Laden {su['laden'] / su['gesamt'] * 100:.0f} % · {anteile}. Jahreskosten sind mit "
+                             "1/12 je Monat angesetzt, einmalige Rechnungen im Monat der Rechnung bzw. über die "
+                             "angegebene Zahl von Monaten verteilt.")
+        if gk_n:
+            sn = gk_n[2]
+            if sn["eur_km"]:
+                kacheln.insert(1, ("Kosten je km netto", eur(sn["eur_km"], 3)))
+            gk_html += gk_tabelle(gk_n, "Tatsächliche Fahrzeugkosten (netto, ohne Vorsteuer)",
+                                  "Netto = Brutto abzüglich der enthaltenen, als Vorsteuer abziehbaren Umsatzsteuer "
+                                  "(Laden, Leasing, Reifen, Digitale Dienste 19 %). Positionen ohne Umsatzsteuer "
+                                  "(Versicherung, Garagenmiete) bleiben unverändert.")
 
     kachel_html = "".join(f'<div class="kachel"><div class="kl">{e(a)}</div><div class="kw">{e(b)}</div></div>'
                           for a, b in kacheln)
@@ -887,6 +928,7 @@ def main():
     p.add_argument("--bis", help="JJJJ-MM, leer = laufend")
     p.add_argument("--verteilen", type=int, default=1, help="einmalig: auf so viele Monate verteilen")
     p.add_argument("--datei", help="Beleg (PDF) ablegen"); p.add_argument("--notiz")
+    p.add_argument("--ust", default="19", help="enthaltene, abziehbare USt in %% (0 z. B. Versicherung, private Miete)")
     p.set_defaults(f=cmd_kosten)
 
     sp.add_parser("kosten-liste", help="Fahrzeugkosten anzeigen").set_defaults(f=cmd_kosten_liste)
