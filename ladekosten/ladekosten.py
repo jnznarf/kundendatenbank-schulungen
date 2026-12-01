@@ -368,6 +368,8 @@ def cmd_loeschen(args):
 
 
 def cmd_csv(args):
+    if args.monat:
+        return csv_monat(monat_pruefen(args.monat), args.datei)
     con = verbinden()
     ziel = Path(args.datei) if args.datei else BERICHTE / "ladevorgaenge.csv"
     ziel.parent.mkdir(exist_ok=True)
@@ -385,6 +387,45 @@ def cmd_csv(args):
                         num(r["kwh"], 3), num(r["kosten_brutto"], 2), num(r["eur_pro_kwh"], 4),
                         r["rechnungsnummer"] or ""])
     print(f"CSV geschrieben: {ziel} ({len(rows)} Zeilen)")
+
+
+def csv_monat(monat: str, datei: str | None):
+    """Kostenaufstellung eines Monats: Ladevorgänge, Gebühren, Summen je Anbieter."""
+    con = verbinden()
+    lv, zk, km = daten_sammeln(con, monat, monat)
+    if not lv and not zk:
+        raise SystemExit(f"Keine Daten für {monat_name(monat)}.")
+    ziel = Path(datei) if datei else BERICHTE / f"Ladekosten_{monat}.csv"
+    ziel.parent.mkdir(exist_ok=True)
+    _, monat_anb, _, gesamt = auswerten(lv, zk, km)
+    with open(ziel, "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.writer(f, delimiter=";")
+        w.writerow([f"Ladekosten {monat_name(monat)}"])
+        w.writerow([])
+        w.writerow(["Datum", "Uhrzeit", "Anbieter", "Ort / Säulenbetreiber", "Art", "kWh", "Kosten brutto €", "€/kWh"])
+        for v in lv:
+            w.writerow([datetime.fromisoformat(v["datum"]).strftime("%d.%m.%Y"), v["uhrzeit"] or "", v["anbieter"],
+                        v["ort"] or "", v["art"] or "", num(v["kwh"], 3), num(v["kosten_brutto"], 2),
+                        num(v["kosten_brutto"] / v["kwh"], 3)])
+        if zk:
+            w.writerow([])
+            w.writerow(["Gebühren", "", "Anbieter", "Art", "", "", "Betrag brutto €", ""])
+            for z in zk:
+                w.writerow(["", "", z["anbieter"], z["art"], "", "", num(z["betrag_brutto"], 2), ""])
+        w.writerow([])
+        w.writerow(["Zusammenfassung", "", "Anbieter", "Ladevorgänge", "kWh", "Ladekosten €", "Gebühren €",
+                    "Gesamt €", "Ø €/kWh inkl. Gebühren"])
+        for name, a in sorted(monat_anb[monat].items()):
+            k = kennzahlen(a)
+            w.writerow(["", "", name, k["n"], num(k["kwh"], 3), num(k["kosten"], 2), num(k["zusatz"], 2),
+                        num(k["summe"], 2), num(k["preis_eff"], 3)])
+        g = kennzahlen(gesamt, km.get(monat))
+        w.writerow(["", "", "GESAMT", g["n"], num(g["kwh"], 3), num(g["kosten"], 2), num(g["zusatz"], 2),
+                    num(g["summe"], 2), num(g["preis_eff"], 3)])
+        if g["km"]:
+            w.writerow(["", "", "Gefahrene km", num(g["km"], 0), "kWh/100 km", num(g["kwh_100"], 1),
+                        "€/100 km", num(g["eur_100"], 2)])
+    print(f"CSV geschrieben: {ziel} ({len(lv)} Ladevorgänge, {eur(g['summe'])})")
 
 
 # --------------------------------------------------------------------------- #
@@ -691,7 +732,8 @@ def main():
     p.set_defaults(f=cmd_bericht)
 
     p = sp.add_parser("csv", help="Ladevorgänge als CSV exportieren")
-    p.add_argument("--datei"); p.set_defaults(f=cmd_csv)
+    p.add_argument("--datei"); p.add_argument("--monat", help="JJJJ-MM: Kostenaufstellung nur dieses Monats")
+    p.set_defaults(f=cmd_csv)
 
     args = ap.parse_args()
     args.f(args)
