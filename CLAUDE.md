@@ -2,7 +2,10 @@
 
 Dieses Repository enthält zwei getrennte Dinge:
 1. Die Schulungs-Kundendatenbank (PWA, Wurzelverzeichnis).
-2. `ladekosten/` – Ladekosten-Datenbank für das E-Auto (siehe `ladekosten/README.md`).
+2. `ladekosten/` – nur das Programm der Ladekosten-Datenbank (E-Auto).
+
+**Die echten Ladekosten-Daten liegen im privaten Repository `jnznarf/ladekosten-daten`.**
+Rechnungen dort erfassen und nach dessen CLAUDE.md vorgehen – nie in diesem öffentlichen Repository.
 
 ## Ablauf, wenn der Nutzer Lade-Rechnungen (PDF) schickt
 
