@@ -1,2 +1,10 @@
 .DS_Store
 *.zip
+
+# Ladekosten: private Daten nie ins (öffentliche) Repository
+ladekosten/ladekosten.db
+ladekosten/rechnungen/*.pdf
+ladekosten/eingang/*
+!ladekosten/eingang/.gitkeep
+ladekosten/berichte/*
+!ladekosten/berichte/.gitkeep
