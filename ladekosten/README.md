@@ -30,6 +30,8 @@ python3 ladekosten.py loeschen 3
 python3 ladekosten.py bericht --jahr 2026            # oder --von 2026-01 --bis 2026-06
 python3 ladekosten.py csv                            # alle Ladevorgänge für Excel
 python3 ladekosten.py csv --monat 2026-11            # Kostenaufstellung eines Monats
+python3 ladekosten.py kosten --kategorie Leasing --betrag 650 --intervall monatlich --von 2026-10
+python3 ladekosten.py kosten-liste
 ```
 
 ## JSON-Format für den Import
