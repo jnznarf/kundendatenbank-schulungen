@@ -6,6 +6,6 @@ Daten in Supabase (Postgres, Region Frankfurt) mit Echtzeit-Synchronisation
 zwischen Mac, iPhone und iPad.
 
 - Einrichtung: siehe `ANLEITUNG.html` (im Browser öffnen)
-- Datenbank-Schema: `supabase-einrichtung.sql`, danach `supabase-erweiterung-01.sql` bis `supabase-erweiterung-03.sql`
+- Datenbank-Schema: `supabase-einrichtung.sql`, danach `supabase-erweiterung-01.sql` bis `supabase-erweiterung-04.sql`
 - Verbindungsdaten: `config.js`
 - Veröffentlichung: Netlify, automatisch bei jedem Push auf `main`

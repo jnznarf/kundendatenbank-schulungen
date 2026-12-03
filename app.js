@@ -6,7 +6,7 @@
 "use strict";
 
 // Versionsnummer der App – bei jeder Veröffentlichung zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "8";
+const APP_VERSION = "9";
 
 const SCHULUNGSARTEN = [
   "Unterweisung nach Kap. 1.3 ADR/RID",
@@ -25,7 +25,7 @@ const UEBERFAELLIG_TAGE = 14;
 const BERICHTSARTEN = ["Besuchsbericht","Überwachungsbericht","Audit","Gutachten"];
 const AUFTRAGGEBER = {strober:"Strober und Partner", eigen:"Eigene Kunden"};
 const HON_FELDER = {
-  eigen: [["tagessatz","Tagessatz (€)"],["km","Kilometersatz (€ pro km)"],["seminarunterlagen","Seminarunterlagen (€)"],["uebernachtung","Übernachtungspauschale (€)"],["buerotag","Bürotagessatz Jahresbericht (€)"]],
+  eigen: [["tagessatz","Tagessatz (€)"],["km","Kilometersatz (€ pro km)"],["seminarunterlagen","Seminarunterlagen (€)"],["uebernachtung","Übernachtungspauschale (€)"],["buerotag","Bürotagessatz Jahresbericht (€)"],["jahrespauschale","Jahrespauschale (€)"]],
   strober: [["tagessatz","Tagessatz (€)"],["bericht_prozent","Bericht-Zuschlag (% vom Tagessatz)"],["stundensatz","Stundensatz (€)"],["km","Kilometersatz (€ pro km)"],["buerotag","Strober Bürotag (€)"]]
 };
 const STROBER_ART = {gb:"Gb-Kunde", schulung:"Schulungskunde"};
@@ -40,8 +40,8 @@ function gesamtTagessatz(hon){
 }
 const fmtPct = v => (+v).toLocaleString("de-DE", {maximumFractionDigits:2}) + " %";
 const agLabel = k => k?.auftraggeber === "strober" ? "Strober und Partner" + (STROBER_ART[k.stroberArt] ? " · " + STROBER_ART[k.stroberArt] : "") : "Eigene Kunden";
-const HON_KURZ = {tagessatz:"Tagessatz", stundensatz:"Stundensatz", km:"km", seminarunterlagen:"Unterlagen", uebernachtung:"Übernachtung", buerotag:"Bürotag JB", bericht_prozent:"Bericht"};
-const HON_ALL = ["tagessatz","bericht_prozent","stundensatz","km","seminarunterlagen","uebernachtung","buerotag"];
+const HON_KURZ = {tagessatz:"Tagessatz", stundensatz:"Stundensatz", km:"km", seminarunterlagen:"Unterlagen", uebernachtung:"Übernachtung", buerotag:"Bürotag JB", bericht_prozent:"Bericht", jahrespauschale:"Jahrespauschale"};
+const HON_ALL = ["tagessatz","bericht_prozent","stundensatz","km","seminarunterlagen","uebernachtung","buerotag","jahrespauschale"];
 // Vorbelegung für neue Kunden bzw. beim Umstellen (nur leere Felder)
 const HON_STANDARD = {eigen:{km:0.70}, strober:{km:0.65}, gb:{tagessatz:700, bericht_prozent:25, buerotag:700}, schulung:{tagessatz:800}};
 const SNAP_KEY = "kdb_snapshot_v1";
