@@ -5,6 +5,9 @@
 (() => {
 "use strict";
 
+// Versionsnummer der App – bei jeder Veröffentlichung zusammen mit VERSION in sw.js erhöhen
+const APP_VERSION = "8";
+
 const SCHULUNGSARTEN = [
   "Unterweisung nach Kap. 1.3 ADR/RID",
   "ADR-Fahrerschulung Basiskurs",
@@ -418,7 +421,7 @@ function showConflict(onForce, onReload){
 }
 
 /* ---------- Dialoge ---------- */
-function closeModal(){ $("#modalRoot").innerHTML = ""; openDialog = null; document.removeEventListener("keydown", escClose); }
+function closeModal(){ $("#modalRoot").innerHTML = ""; openDialog = null; document.removeEventListener("keydown", escClose); if(updateWartet) neuLaden(); }
 function escClose(e){ if(e.key === "Escape") closeModal(); }
 function showModal(html){
   $("#modalRoot").innerHTML = `<div class="overlay" id="ov"><div class="modal" role="dialog" aria-modal="true">${html}</div></div>`;
@@ -922,8 +925,39 @@ function boot(){
     setStatus("Offline: Sie sehen die zuletzt gespeicherte Lesekopie."); setView(location.hash.slice(1) || "todos", false); } }, 1500);
 }
 
-if("serviceWorker" in navigator && location.protocol === "https:"){
-  window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+/* ---------- Automatische Aktualisierung ----------
+ * Der Service Worker (sw.js) ändert sich bei jeder Veröffentlichung. Die App sucht beim Start,
+ * beim Zurückkehren in den Vordergrund und alle 30 Minuten nach einer neuen Version. Wird eine
+ * gefunden, lädt sie sich neu – aber nie, während ein Kunde oder Termin geöffnet ist.
+ */
+let updateWartet = false;
+function neuLaden(){
+  if(openDialog || document.querySelector("#modalRoot .overlay")){
+    updateWartet = true;
+    setStatus("Eine neue Version der App ist verfügbar. Sie wird geladen, sobald Sie dieses Fenster schließen.");
+    return;
+  }
+  toast("Neue Version wird geladen …");
+  setTimeout(() => location.reload(), 700);
+}
+$("#appVersion").textContent = "Version " + APP_VERSION;
+if("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")){
+  let bisher = navigator.serviceWorker.controller;
+  let neuGeladen = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    const vorher = bisher; bisher = navigator.serviceWorker.controller;
+    // Beim allerersten Installieren nicht neu laden, nur bei einem echten Update
+    if(!vorher || neuGeladen) return;
+    neuGeladen = true; neuLaden();
+  });
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js").then(reg => {
+      const pruefen = () => reg.update().catch(() => {});
+      document.addEventListener("visibilitychange", () => { if(!document.hidden) pruefen(); });
+      window.addEventListener("online", pruefen);
+      setInterval(pruefen, 30 * 60 * 1000);
+    }).catch(() => {});
+  });
 }
 boot();
 })();

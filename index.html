@@ -59,6 +59,7 @@ input,select,textarea{font-size:16px} /* verhindert Zoom auf dem iPhone */
 .brand p{margin:0;color:var(--muted);font-size:13px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--na);display:inline-block}
 .dot.live{background:var(--ok)} .dot.wait{background:var(--warn)} .dot.off{background:var(--bad)}
+.ver{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 .linkbtn{background:none;border:0;padding:0;color:var(--muted);text-decoration:underline;cursor:pointer;font-size:13px}
 .actions{display:flex;flex-wrap:wrap;gap:8px}
 .btn{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 13px;cursor:pointer;font-weight:550;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;min-height:38px}
@@ -237,7 +238,7 @@ legend{font-family:var(--f-head);font-weight:650;font-size:15px;padding:0 6px;di
     <div class="brand">
       <div class="plate" aria-hidden="true"><span></span><i></i></div>
       <div><h1>Kundendatenbank Schulungen</h1>
-        <p><span class="dot" id="syncDot"></span><span id="syncText">Verbinde …</span> · <span id="userMail"></span> · <button class="linkbtn" type="button" id="logoutBtn">Abmelden</button></p></div>
+        <p><span class="dot" id="syncDot"></span><span id="syncText">Verbinde …</span> · <span id="userMail"></span> · <button class="linkbtn" type="button" id="logoutBtn">Abmelden</button> · <span id="appVersion" class="ver"></span></p></div>
     </div>
     <div class="actions">
       <button class="btn" id="btnExport" type="button">CSV-Export</button>
