@@ -76,6 +76,20 @@ function honSummary(k){
   else if(hi.text) parts.push("Individuell: " + hi.text);
   return parts.join(" · ");
 }
+const ANREDEN = ["Herr","Frau","Divers"];
+const tnText = p => [p.anrede, p.vorname, p.name].filter(Boolean).join(" ");
+// Eine Zeile wie "Herr Max Mustermann", "Mustermann, Max" oder "Frau Dr. Anna Beispiel" zerlegen
+function parseTeilnehmer(zeile){
+  let z = zeile.replace(/[\t;]+/g, " ").replace(/\s+/g, " ").trim(); if(!z) return null;
+  let anrede = "";
+  const m = z.match(/^(Herr|Hr\.?|Frau|Fr\.?|Divers)\s+/i);
+  if(m){ const a = m[1].toLowerCase(); anrede = a.startsWith("h") ? "Herr" : a.startsWith("f") ? "Frau" : "Divers"; z = z.slice(m[0].length); }
+  if(z.includes(",")){ const [n, ...v] = z.split(","); return {anrede, vorname: v.join(",").trim(), name: n.trim()}; }
+  const teile = z.split(" "); let name = teile.pop() || "";
+  // Namenszusätze (von, van, de, zu …) gehören zum Nachnamen
+  while(teile.length > 1 && /^(von|van|vom|zu|zum|zur|de|der|den|di|da|du|le|la|ten|ter)$/.test(teile[teile.length-1])) name = teile.pop() + " " + name;
+  return {anrede, vorname: teile.join(" "), name};
+}
 function kundeOptions(ag, selected){
   return [...kunden.values()].filter(k => !ag || (k.auftraggeber||"eigen") === ag)
     .sort((a,b)=>a.name.localeCompare(b.name,"de"))
@@ -91,7 +105,7 @@ const deNum = v => { let x = String(v).trim().replace(/\s|€/g, ""); if(x.inclu
 const nnum = v => (v === "" || v == null || isNaN(deNum(v))) ? null : deNum(v);
 const fmtEdit = v => (v === "" || v == null) ? "" : String(v).replace(".", ",");
 
-function rowToKunde(r){ return {id:r.id, name:r.name, ansprechpartner:r.ansprechpartner||"", telefon:r.telefon||"", email:r.email||"",
+function rowToKunde(r){ return {id:r.id, name:r.name, ansprechpartner:r.ansprechpartner||"", telefon:r.telefon||"", mobil:r.mobil||"", email:r.email||"",
   kundennr:r.kundennr||"", strasse:r.strasse||"", ort:r.ort||"", notizen:r.notizen||"",
   auftraggeber:r.auftraggeber||"eigen", stroberArt:r.strober_art||"",
   hon:Object.fromEntries(HON_ALL.map(key => [key, r["hon_"+key] ?? ""])),
@@ -101,7 +115,7 @@ function kundeToRow(k){
   const ag = k.auftraggeber === "strober" ? "strober" : "eigen";
   const art = ag === "strober" && STROBER_ART[k.stroberArt] ? k.stroberArt : "";
   const erlaubt = new Set(honFelder(ag, art).map(x => x[0]));
-  const r = {name:k.name, ansprechpartner:k.ansprechpartner||"", telefon:k.telefon||"", email:k.email||"",
+  const r = {name:k.name, ansprechpartner:k.ansprechpartner||"", telefon:k.telefon||"", mobil:k.mobil||"", email:k.email||"",
     kundennr:k.kundennr||"", strasse:k.strasse||"", ort:k.ort||"", notizen:k.notizen||"", auftraggeber:ag, strober_art:art,
     hon_individuell_betrag:nnum(k.honInd?.betrag), hon_individuell_art:k.honInd?.art||"", hon_individuell_text:k.honInd?.text||""};
   for(const key of HON_ALL) r["hon_"+key] = erlaubt.has(key) ? nnum(k.hon?.[key]) : null;
@@ -114,6 +128,7 @@ function rowToTermin(r){ return {
   bescheinigung:{st:r.besch_status||"offen", datum:r.besch_datum||"", anzahl:r.besch_anzahl ?? "", info:r.besch_info||""},
   rechnung:{st:r.rechnung_status||"offen", datum:r.rechnung_datum||"", nummer:r.rechnung_nr||"", betrag:r.rechnung_betrag ?? "", bezahltAm:r.bezahlt_am||""},
   km:r.km ?? "", strecke:r.strecke||"", univelop:{st:r.univelop_status||"offen", datum:r.univelop_datum||""},
+  schulungsinhalte:r.schulungsinhalte||"", teilnehmerListe:Array.isArray(r.teilnehmer_liste) ? r.teilnehmer_liste : [],
   stamp:r.geaendert_am }; }
 function terminToRow(t){ return {
   kunde_id:t.kundeId, datum:t.datum, uhrzeit:t.uhrzeit||"", ort:t.ort||"", teilnehmer:nint(t.teilnehmer),
@@ -121,7 +136,9 @@ function terminToRow(t){ return {
   bericht_status:t.bericht.st, bericht_datum:nz(t.bericht.datum), bericht_info:t.bericht.info||"", bericht_art:t.bericht.art||"", bericht_nr:t.bericht.nr||"",
   besch_status:t.bescheinigung.st, besch_datum:nz(t.bescheinigung.datum), besch_anzahl:nint(t.bescheinigung.anzahl), besch_info:t.bescheinigung.info||"",
   rechnung_status:t.rechnung.st, rechnung_datum:nz(t.rechnung.datum), rechnung_nr:t.rechnung.nummer||"", rechnung_betrag:nnum(t.rechnung.betrag), bezahlt_am:nz(t.rechnung.bezahltAm),
-  km:nnum(t.km), strecke:t.strecke||"", univelop_status:t.univelop?.st||"offen", univelop_datum:nz(t.univelop?.datum) }; }
+  km:nnum(t.km), strecke:t.strecke||"", univelop_status:t.univelop?.st||"offen", univelop_datum:nz(t.univelop?.datum),
+  schulungsinhalte:t.schulungsinhalte||"",
+  teilnehmer_liste:(t.teilnehmerListe||[]).map(p => ({anrede:p.anrede||"", vorname:(p.vorname||"").trim(), name:(p.name||"").trim()})).filter(p => p.vorname || p.name) }; }
 
 /* ---------- Fachlogik ---------- */
 function todosFor(t){
@@ -279,7 +296,7 @@ function renderTermine(tList){
     if(ui.status === "abgeschlossen" && (open || t.status === "abgesagt" || !past)) return false;
     if(ui.status === "geplant" && (t.status === "abgesagt" || past)) return false;
     if(ui.status === "abgesagt" && t.status !== "abgesagt") return false;
-    if(q){ const hay = [kName(t.kundeId), t.schulungsart, t.ort, t.notizen, t.rechnung?.nummer, t.bericht?.nr, t.bericht?.art, t.strecke].join(" ").toLowerCase(); if(!hay.includes(q)) return false; }
+    if(q){ const hay = [kName(t.kundeId), t.schulungsart, t.ort, t.notizen, t.rechnung?.nummer, t.bericht?.nr, t.bericht?.art, t.strecke, t.schulungsinhalte, (t.teilnehmerListe||[]).map(tnText).join(" ")].join(" ").toLowerCase(); if(!hay.includes(q)) return false; }
     return true;
   }).sort((a,b) => (b.datum||"").localeCompare(a.datum||""));
   const kOpts = kundeOptions(ui.ag, ui.kunde);
@@ -309,7 +326,7 @@ function renderTermine(tList){
 
 function renderKunden(tList){
   const q = ui.kq.trim().toLowerCase();
-  const list = [...kunden.values()].filter(k => (!ui.kag || (k.auftraggeber||"eigen") === ui.kag) && (!q || [k.name,k.ansprechpartner,k.ort,k.email,k.kundennr].join(" ").toLowerCase().includes(q))).sort((a,b)=>a.name.localeCompare(b.name,"de"));
+  const list = [...kunden.values()].filter(k => (!ui.kag || (k.auftraggeber||"eigen") === ui.kag) && (!q || [k.name,k.ansprechpartner,k.ort,k.email,k.kundennr,k.telefon,k.mobil].join(" ").toLowerCase().includes(q))).sort((a,b)=>a.name.localeCompare(b.name,"de"));
   const cnt = ag => [...kunden.values()].filter(k => !ag || (k.auftraggeber||"eigen") === ag).length;
   const filters = `<div class="filters">
     <span class="seg segf" role="group" aria-label="Auftraggeber">${[["","Alle"],["strober","Strober und Partner"],["eigen","Eigene Kunden"]].map(([v,l]) => `<button type="button" data-kag="${v}" aria-pressed="${ui.kag===v}">${l} <span class="num">${cnt(v)}</span></button>`).join("")}</span>
@@ -323,7 +340,7 @@ function renderKunden(tList){
     const next = ts.filter(t => t.datum > today && t.status !== "abgesagt").sort((a,b)=>a.datum.localeCompare(b.datum))[0];
     return `<button type="button" class="kcard" data-kunde="${esc(k.id)}">
       <div class="kc-h"><h3>${esc(k.name)}</h3>${agChip(k.auftraggeber||"eigen", k.stroberArt)}</div>
-      <div class="meta">${k.ansprechpartner?`<span>${esc(k.ansprechpartner)}</span>`:""}${k.telefon?`<span class="mono">${esc(k.telefon)}</span>`:""}${k.email?`<span>${esc(k.email)}</span>`:""}${k.ort?`<span>${esc(k.ort)}</span>`:""}</div>
+      <div class="meta">${k.ansprechpartner?`<span>${esc(k.ansprechpartner)}</span>`:""}${k.telefon?`<span class="mono">${esc(k.telefon)}</span>`:""}${k.mobil?`<span class="mono">${esc(k.mobil)} <small>(mobil)</small></span>`:""}${k.email?`<span>${esc(k.email)}</span>`:""}${k.ort?`<span>${esc(k.ort)}</span>`:""}</div>
       ${honSummary(k) ? `<div class="hon">${esc(honSummary(k))}</div>` : ""}
       <div class="foot"><span class="chip c-geplant">${ts.length} Termin${ts.length===1?"":"e"}</span>${open?`<span class="chip c-offen">${open} ToDo${open===1?"":"s"} offen</span>`:`<span class="chip c-erledigt">nichts offen</span>`}${next?`<span class="chip c-geplant">nächster: ${fmtDate(next.datum)}</span>`:""}</div>
     </button>`;}).join("")}</div>`;
@@ -433,7 +450,6 @@ function openTermin(id, presetKunde){
         ${field("t_datum","Datum",t.datum,"date","required")}
         ${field("t_uhrzeit","Uhrzeit",t.uhrzeit,"time")}
         ${field("t_ort","Ort",t.ort)}
-        ${field("t_tn","Teilnehmer",t.teilnehmer,"number",'min="0" inputmode="numeric"')}
         ${field("t_km","Gefahrene Kilometer",fmtEdit(t.km),"text",'inputmode="decimal" placeholder="z. B. 420"')}
         <div class="field" style="grid-column:span 2"><label for="t_strecke">Strecke</label><input id="t_strecke" type="text" value="${esc(t.strecke||"")}" placeholder="z. B. Koblenz – Waldkraiburg und zurück" ${dis}></div>
         <div class="field wide"><label for="t_art">Schulungsart</label><input id="t_art" list="arten" value="${esc(t.schulungsart||"")}" placeholder="Auswählen oder frei eingeben" ${dis}><datalist id="arten">${SCHULUNGSARTEN.map(a=>`<option value="${esc(a)}">`).join("")}</datalist></div>
@@ -448,7 +464,22 @@ function openTermin(id, presetKunde){
         </div>
       </fieldset>
       <fieldset><legend>Schulungsbescheinigungen ${seg("bescheinigung", stOf(t,"bescheinigung"))}</legend>
-        <div class="grid">${field("s_datum","Ausgestellt / versandt am",t.bescheinigung?.datum,"date")}${field("s_anz","Anzahl",t.bescheinigung?.anzahl,"number",'min="0" inputmode="numeric"')}${field("s_info","Notiz (z. B. Bescheinigungs-Nr.)",t.bescheinigung?.info)}</div>
+        <div class="grid">${field("s_datum","Ausgestellt / versandt am",t.bescheinigung?.datum,"date")}${field("s_anz","Anzahl Bescheinigungen",t.bescheinigung?.anzahl,"number",'min="0" inputmode="numeric"')}${field("s_info","Notiz (z. B. Bescheinigungs-Nr.)",t.bescheinigung?.info)}</div>
+        <div class="field wide" style="margin-top:10px"><label for="s_inhalte">Schulungsinhalte</label><textarea id="s_inhalte" placeholder="z. B. Unterweisung nach Kap. 1.3 ADR: Klassifizierung, Verpackung, Kennzeichnung, Dokumentation, Notfallmaßnahmen" ${dis}>${esc(t.schulungsinhalte||"")}</textarea></div>
+        <div class="tn-head">
+          <span class="tn-title">Teilnehmer</span>
+          <div class="field tn-count"><label for="t_tn">Teilnehmeranzahl</label><input id="t_tn" type="number" min="0" inputmode="numeric" value="${esc(t.teilnehmer ?? "")}" ${dis}></div>
+        </div>
+        <div id="tn_list" class="tn-list"></div>
+        ${canWrite() ? `<div class="tn-actions">
+          <button class="btn small" type="button" id="tn_add">+ Teilnehmer</button>
+          <button class="btn small" type="button" id="tn_paste">Liste einfügen</button>
+        </div>
+        <div id="tn_bulk_box" class="tn-bulk" hidden>
+          <label for="tn_bulk">Eine Person je Zeile, z. B. „Herr Max Mustermann“ oder „Mustermann, Max“</label>
+          <textarea id="tn_bulk" placeholder="Herr Max Mustermann&#10;Frau Erika Beispiel&#10;Schmidt, Peter"></textarea>
+          <div class="tn-actions"><button class="btn small primary" type="button" id="tn_bulk_ok">Übernehmen</button><button class="btn small" type="button" id="tn_bulk_cancel">Abbrechen</button></div>
+        </div>` : ""}
       </fieldset>
       <fieldset><legend>Rechnungslegung ${seg("rechnung", stOf(t,"rechnung"))}</legend>
         <div class="grid">${field("r_datum","Rechnungsdatum",t.rechnung?.datum,"date")}${field("r_nr","Rechnungs-Nr.",t.rechnung?.nummer)}${field("r_betrag","Betrag netto (€)",fmtEdit(t.rechnung?.betrag),"text",'inputmode="decimal" placeholder="0,00"')}${field("r_bez","Bezahlt am",t.rechnung?.bezahltAm,"date")}</div>
@@ -475,6 +506,35 @@ function openTermin(id, presetKunde){
   $("#t_ag").onchange = () => { tAg = $("#t_ag").value; const cur = $("#t_kunde").value; $("#t_kunde").innerHTML = `<option value="">Kunde wählen …</option>${kundeOptions(tAg, cur)}`; showHon(); };
   $("#t_kunde").onchange = () => { const k = kunden.get($("#t_kunde").value); if(k && !$("#t_ag").value){ /* Auftraggeber bleibt "Alle" */ } showHon(); };
   showHon();
+  // ---- Teilnehmerliste ----
+  let tnListe = (t.teilnehmerListe || []).map(p => ({...p}));
+  const tnLesen = () => { document.querySelectorAll("#tn_list .tn-row").forEach((row, i) => { if(!tnListe[i]) return;
+    tnListe[i] = {anrede: row.querySelector(".tn-anrede").value, vorname: row.querySelector(".tn-vorname").value, name: row.querySelector(".tn-name").value}; }); };
+  const tnZaehlen = () => { const n = tnListe.filter(p => (p.vorname||"").trim() || (p.name||"").trim()).length; if(n > 0) $("#t_tn").value = n; };
+  const tnZeichnen = () => {
+    $("#tn_list").innerHTML = tnListe.length ? tnListe.map((p, i) => `<div class="tn-row">
+        <span class="tn-nr num">${i + 1}.</span>
+        <select class="tn-anrede" aria-label="Anrede" ${dis}><option value="">–</option>${ANREDEN.map(a => `<option ${p.anrede===a?"selected":""}>${a}</option>`).join("")}</select>
+        <input class="tn-vorname" type="text" placeholder="Vorname" aria-label="Vorname" value="${esc(p.vorname||"")}" ${dis}>
+        <input class="tn-name" type="text" placeholder="Name" aria-label="Name" value="${esc(p.name||"")}" ${dis}>
+        ${canWrite() ? `<button class="tn-del" type="button" data-i="${i}" aria-label="Teilnehmer entfernen" title="Entfernen">×</button>` : ""}
+      </div>`).join("") : `<div class="tn-empty">Noch keine Teilnehmer eingetragen.</div>`;
+    document.querySelectorAll("#tn_list input, #tn_list select").forEach(el => el.addEventListener("input", () => { tnLesen(); tnZaehlen(); }));
+    document.querySelectorAll("#tn_list .tn-del").forEach(b => b.onclick = () => { tnLesen(); tnListe.splice(+b.dataset.i, 1); tnZeichnen(); tnZaehlen(); });
+  };
+  tnZeichnen();
+  if($("#tn_add")){
+    $("#tn_add").onclick = () => { tnLesen(); tnListe.push({anrede:"", vorname:"", name:""}); tnZeichnen(); const rows = document.querySelectorAll("#tn_list .tn-row"); rows[rows.length-1]?.querySelector(".tn-anrede").focus(); };
+    $("#tn_paste").onclick = () => { $("#tn_bulk_box").hidden = false; $("#tn_bulk").focus(); };
+    $("#tn_bulk_cancel").onclick = () => { $("#tn_bulk").value = ""; $("#tn_bulk_box").hidden = true; };
+    $("#tn_bulk_ok").onclick = () => {
+      tnLesen();
+      const neu = $("#tn_bulk").value.split(/\r?\n/).map(parseTeilnehmer).filter(Boolean);
+      tnListe = tnListe.filter(p => (p.vorname||"").trim() || (p.name||"").trim()).concat(neu);
+      $("#tn_bulk").value = ""; $("#tn_bulk_box").hidden = true; tnZeichnen(); tnZaehlen();
+      toast(`${neu.length} Teilnehmer übernommen`);
+    };
+  }
   const segState = {bericht: stOf(t,"bericht"), bescheinigung: stOf(t,"bescheinigung"), rechnung: stOf(t,"rechnung"), univelop: stOf(t,"univelop")};
   const setSeg = (k,v) => { segState[k] = v; document.querySelectorAll(`[data-seg="${k}"] button`).forEach(b => b.setAttribute("aria-pressed", b.dataset.v === v)); };
   document.querySelectorAll("[data-seg]").forEach(s => s.querySelectorAll("button").forEach(b => b.onclick = () => setSeg(s.dataset.seg, b.dataset.v)));
@@ -504,6 +564,8 @@ function openTermin(id, presetKunde){
       bescheinigung: {st: segState.bescheinigung, datum: $("#s_datum").value, anzahl: $("#s_anz").value, info: $("#s_info").value.trim()},
       rechnung: {st: segState.rechnung, datum: $("#r_datum").value, nummer: $("#r_nr").value.trim(), betrag, bezahltAm: $("#r_bez").value},
       km: kmWert, strecke: $("#t_strecke").value.trim(),
+      schulungsinhalte: $("#s_inhalte").value.trim(),
+      teilnehmerListe: (tnLesen(), tnListe),
       univelop: {st: segState.univelop, datum: $("#u_datum").value}
     };
     sv.disabled = true;
@@ -551,6 +613,7 @@ function openKunde(id){
         ${field("k_name","Firma / Name",k.name,"text","required",true)}
         ${field("k_ap","Ansprechpartner",k.ansprechpartner)}
         ${field("k_tel","Telefon",k.telefon,"tel")}
+        ${field("k_mobil","Telefon mobil",k.mobil,"tel")}
         ${field("k_mail","E-Mail",k.email,"email")}
         ${field("k_kdnr","Kunden-Nr.",k.kundennr)}
         ${field("k_str","Straße",k.strasse)}
@@ -632,7 +695,7 @@ function openKunde(id){
     }
     const hiBetrag = $("#hi_betrag").value.trim();
     if(hiBetrag && nnum(hiBetrag) === null){ toast("Bitte beim individuellen Honorar eine Zahl eingeben"); $("#hi_betrag").focus(); return; }
-    const model = {name, ansprechpartner: $("#k_ap").value.trim(), telefon: $("#k_tel").value.trim(), email: $("#k_mail").value.trim(),
+    const model = {name, ansprechpartner: $("#k_ap").value.trim(), telefon: $("#k_tel").value.trim(), mobil: $("#k_mobil").value.trim(), email: $("#k_mail").value.trim(),
       kundennr: $("#k_kdnr").value.trim(), strasse: $("#k_str").value.trim(), ort: $("#k_ort").value.trim(), notizen: $("#k_notiz").value.trim(),
       auftraggeber: ag, stroberArt: art, hon, honInd: {betrag: hiBetrag, art: $("#hi_art").value, text: $("#hi_text").value.trim()}};
     sv.disabled = true;
@@ -650,7 +713,7 @@ $("#btnNewKunde").onclick = () => openKunde(null);
 
 /* ---------- CSV-Export (Excel, Semikolon, UTF-8) ---------- */
 $("#btnExport").onclick = async () => {
-  const cols = ["Datum","Uhrzeit","Kunde","Auftraggeber","Kunden-Nr.","Ort","Schulungsart","Teilnehmer","Terminstatus","Bericht","Bericht Datum","Berichtsart","Berichts-Nr.","Bescheinigungen","Bescheinigungen Datum","Anzahl","Rechnung","Rechnungsdatum","Rechnungs-Nr.","Betrag","Bezahlt am","Kilometer","Strecke","Kilometersatz","Fahrtkosten","UNIVELOP","UNIVELOP Datum","Offene ToDos","Notizen"];
+  const cols = ["Datum","Uhrzeit","Kunde","Auftraggeber","Kunden-Nr.","Ort","Schulungsart","Teilnehmer","Terminstatus","Bericht","Bericht Datum","Berichtsart","Berichts-Nr.","Bescheinigungen","Bescheinigungen Datum","Anzahl","Rechnung","Rechnungsdatum","Rechnungs-Nr.","Betrag","Bezahlt am","Kilometer","Strecke","Kilometersatz","Fahrtkosten","UNIVELOP","UNIVELOP Datum","Schulungsinhalte","Teilnehmernamen","Offene ToDos","Notizen"];
   const q = v => `"${String(v??"").replace(/"/g,'""')}"`;
   const rows = [...termine.values()].sort((a,b)=>(a.datum||"").localeCompare(b.datum||"")).map(t => [
     fmtDate(t.datum), t.uhrzeit, kName(t.kundeId), agLabel(kunden.get(t.kundeId)), kunden.get(t.kundeId)?.kundennr, t.ort, t.schulungsart, t.teilnehmer, t.status,
@@ -659,6 +722,7 @@ $("#btnExport").onclick = async () => {
     fmtEdit(t.km), t.strecke, fmtEdit(kunden.get(t.kundeId)?.hon?.km),
     (nnum(t.km) !== null && nnum(kunden.get(t.kundeId)?.hon?.km) !== null) ? fmtEdit((nnum(t.km) * nnum(kunden.get(t.kundeId).hon.km)).toFixed(2)) : "",
     isGb(t.kundeId) ? stOf(t,"univelop") : "", t.univelop?.datum ? fmtDate(t.univelop.datum) : "",
+    t.schulungsinhalte, (t.teilnehmerListe||[]).map(tnText).join("; "),
     todosFor(t).map(k=>ITEMS[k]).join(", "), t.notizen
   ].map(q).join(";"));
   const csv = "﻿" + [cols.map(q).join(";"), ...rows].join("\r\n");
