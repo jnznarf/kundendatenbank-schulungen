@@ -76,6 +76,13 @@ function honSummary(k){
   else if(hi.text) parts.push("Individuell: " + hi.text);
   return parts.join(" · ");
 }
+// Schulungsinhalte als Liste: ein Punkt je Zeile, gespeichert als "• Punkt"
+const PUNKT = "• ";
+const inhaltPunkte = text => String(text||"").split(/\r?\n/)
+  .map(z => z.replace(/^\s*(?:[-–—•*·▪●◦]\s*|\d+[.)]\s+)/, "").trim()).filter(Boolean);
+const inhaltListe = text => inhaltPunkte(text).map(x => PUNKT + x).join("\n");
+// Fließtext an Komma/Semikolon in Punkte zerlegen (Kommas in Klammern bleiben erhalten)
+const inhaltZerlegen = text => inhaltPunkte(text).flatMap(z => z.split(/[;,](?![^()]*\))/)).map(x => x.trim()).filter(Boolean).map(x => PUNKT + x).join("\n");
 const ANREDEN = ["Herr","Frau","Divers"];
 const tnText = p => [p.anrede, p.vorname, p.name].filter(Boolean).join(" ");
 // Eine Zeile wie "Herr Max Mustermann", "Mustermann, Max" oder "Frau Dr. Anna Beispiel" zerlegen
@@ -465,7 +472,10 @@ function openTermin(id, presetKunde){
       </fieldset>
       <fieldset><legend>Schulungsbescheinigungen ${seg("bescheinigung", stOf(t,"bescheinigung"))}</legend>
         <div class="grid">${field("s_datum","Ausgestellt / versandt am",t.bescheinigung?.datum,"date")}${field("s_anz","Anzahl Bescheinigungen",t.bescheinigung?.anzahl,"number",'min="0" inputmode="numeric"')}${field("s_info","Notiz (z. B. Bescheinigungs-Nr.)",t.bescheinigung?.info)}</div>
-        <div class="field wide" style="margin-top:10px"><label for="s_inhalte">Schulungsinhalte</label><textarea id="s_inhalte" placeholder="z. B. Unterweisung nach Kap. 1.3 ADR: Klassifizierung, Verpackung, Kennzeichnung, Dokumentation, Notfallmaßnahmen" ${dis}>${esc(t.schulungsinhalte||"")}</textarea></div>
+        <div class="field wide inhalte" style="margin-top:10px">
+          <div class="inhalte-h"><label for="s_inhalte">Schulungsinhalte <span class="sub-l">· ein Punkt je Zeile</span></label>${canWrite() ? `<button class="btn small" type="button" id="s_inhalte_liste" title="Fließtext an Kommas und Semikolons in einzelne Punkte aufteilen">In Liste umwandeln</button>` : ""}</div>
+          <textarea id="s_inhalte" class="inhalte-liste" rows="3" placeholder="• Klassifizierung gefährlicher Güter&#10;• Verpackung und Kennzeichnung&#10;• Beförderungspapiere&#10;• Notfallmaßnahmen" ${dis}>${esc(t.schulungsinhalte||"")}</textarea>
+        </div>
         <div class="tn-head">
           <span class="tn-title">Teilnehmer</span>
           <div class="field tn-count"><label for="t_tn">Teilnehmeranzahl</label><input id="t_tn" type="number" min="0" inputmode="numeric" value="${esc(t.teilnehmer ?? "")}" ${dis}></div>
@@ -524,6 +534,24 @@ function openTermin(id, presetKunde){
     document.querySelectorAll("#tn_list .tn-del").forEach(b => b.onclick = () => { tnLesen(); tnListe.splice(+b.dataset.i, 1); tnZeichnen(); tnZaehlen(); });
   };
   tnZeichnen();
+  // ---- Schulungsinhalte als Liste bearbeiten ----
+  const inh = $("#s_inhalte");
+  const inhGroesse = () => { inh.style.height = "auto"; inh.style.height = Math.max(inh.scrollHeight + 2, 70) + "px"; };
+  inh.addEventListener("input", inhGroesse);
+  inh.addEventListener("focus", () => { if(!inh.value.trim() && canWrite()){ inh.value = PUNKT; inh.setSelectionRange(inh.value.length, inh.value.length); } });
+  inh.addEventListener("blur", () => { if(inh.value.trim() === PUNKT.trim()) inh.value = ""; });
+  inh.addEventListener("keydown", e => {
+    if(e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+    e.preventDefault();
+    const a = inh.selectionStart, b = inh.selectionEnd, v = inh.value;
+    const zeileStart = v.lastIndexOf("\n", a - 1) + 1, zeile = v.slice(zeileStart, a);
+    // Enter in einer leeren Aufzählungszeile beendet den Punkt
+    if(zeile.trim() === PUNKT.trim()){ inh.value = v.slice(0, zeileStart) + v.slice(b); inh.setSelectionRange(zeileStart, zeileStart); inhGroesse(); return; }
+    const neu = "\n" + PUNKT; inh.value = v.slice(0, a) + neu + v.slice(b); inh.setSelectionRange(a + neu.length, a + neu.length); inhGroesse();
+  });
+  const inhBtn = $("#s_inhalte_liste");
+  if(inhBtn) inhBtn.onclick = () => { inh.value = inhaltZerlegen(inh.value); inhGroesse(); toast(`${inhaltPunkte(inh.value).length} Punkte`); };
+  setTimeout(inhGroesse, 0);
   // Teilnehmerliste als CSV (eine Zeile je Person) – z. B. für Bescheinigungen per Serienbrief in Numbers
   $("#tn_csv").onclick = async () => {
     tnLesen();
@@ -531,7 +559,7 @@ function openTermin(id, presetKunde){
     if(!liste.length){ toast("Keine Teilnehmer eingetragen"); return; }
     const k = kunden.get($("#t_kunde").value);
     const datum = $("#t_datum").value;
-    const inhalte = $("#s_inhalte").value.split(/\r?\n/).map(x => x.trim()).filter(Boolean).join(", ");
+    const inhalte = inhaltListe($("#s_inhalte").value);
     const kopf = ["Nr.","Anrede","Vorname","Name","Firma","Schulungsdatum","Schulungsart","Schulungsinhalte","Ort"];
     const zeilen = [kopf.map(csvQ).join(";"), ...liste.map((p, i) => [
       i + 1, p.anrede || "", (p.vorname||"").trim(), (p.name||"").trim(), k?.name || "",
@@ -580,7 +608,7 @@ function openTermin(id, presetKunde){
       bescheinigung: {st: segState.bescheinigung, datum: $("#s_datum").value, anzahl: $("#s_anz").value, info: $("#s_info").value.trim()},
       rechnung: {st: segState.rechnung, datum: $("#r_datum").value, nummer: $("#r_nr").value.trim(), betrag, bezahltAm: $("#r_bez").value},
       km: kmWert, strecke: $("#t_strecke").value.trim(),
-      schulungsinhalte: $("#s_inhalte").value.trim(),
+      schulungsinhalte: inhaltListe($("#s_inhalte").value),
       teilnehmerListe: (tnLesen(), tnListe),
       univelop: {st: segState.univelop, datum: $("#u_datum").value}
     };
@@ -751,7 +779,7 @@ $("#btnExport").onclick = async () => {
     fmtEdit(t.km), t.strecke, fmtEdit(kunden.get(t.kundeId)?.hon?.km),
     (nnum(t.km) !== null && nnum(kunden.get(t.kundeId)?.hon?.km) !== null) ? fmtEdit((nnum(t.km) * nnum(kunden.get(t.kundeId).hon.km)).toFixed(2)) : "",
     isGb(t.kundeId) ? stOf(t,"univelop") : "", t.univelop?.datum ? fmtDate(t.univelop.datum) : "",
-    t.schulungsinhalte, (t.teilnehmerListe||[]).map(tnText).join("; "),
+    inhaltListe(t.schulungsinhalte), (t.teilnehmerListe||[]).map(tnText).join("; "),
     todosFor(t).map(k=>ITEMS[k]).join(", "), t.notizen
   ].map(q).join(";"));
   await csvSpeichern(`Schulungstermine_${todayISO()}.csv`, [cols.map(q).join(";"), ...rows]);
