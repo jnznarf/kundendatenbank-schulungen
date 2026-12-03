@@ -471,11 +471,12 @@ function openTermin(id, presetKunde){
           <div class="field tn-count"><label for="t_tn">Teilnehmeranzahl</label><input id="t_tn" type="number" min="0" inputmode="numeric" value="${esc(t.teilnehmer ?? "")}" ${dis}></div>
         </div>
         <div id="tn_list" class="tn-list"></div>
-        ${canWrite() ? `<div class="tn-actions">
-          <button class="btn small" type="button" id="tn_add">+ Teilnehmer</button>
-          <button class="btn small" type="button" id="tn_paste">Liste einfügen</button>
+        <div class="tn-actions">
+          ${canWrite() ? `<button class="btn small" type="button" id="tn_add">+ Teilnehmer</button>
+          <button class="btn small" type="button" id="tn_paste">Liste einfügen</button>` : ""}
+          <button class="btn small tn-csv" type="button" id="tn_csv" title="Teilnehmerliste als CSV-Datei für Numbers oder Excel">⤓ Teilnehmer als CSV</button>
         </div>
-        <div id="tn_bulk_box" class="tn-bulk" hidden>
+        ${canWrite() ? `<div id="tn_bulk_box" class="tn-bulk" hidden>
           <label for="tn_bulk">Eine Person je Zeile, z. B. „Herr Max Mustermann“ oder „Mustermann, Max“</label>
           <textarea id="tn_bulk" placeholder="Herr Max Mustermann&#10;Frau Erika Beispiel&#10;Schmidt, Peter"></textarea>
           <div class="tn-actions"><button class="btn small primary" type="button" id="tn_bulk_ok">Übernehmen</button><button class="btn small" type="button" id="tn_bulk_cancel">Abbrechen</button></div>
@@ -523,6 +524,21 @@ function openTermin(id, presetKunde){
     document.querySelectorAll("#tn_list .tn-del").forEach(b => b.onclick = () => { tnLesen(); tnListe.splice(+b.dataset.i, 1); tnZeichnen(); tnZaehlen(); });
   };
   tnZeichnen();
+  // Teilnehmerliste als CSV (eine Zeile je Person) – z. B. für Bescheinigungen per Serienbrief in Numbers
+  $("#tn_csv").onclick = async () => {
+    tnLesen();
+    const liste = tnListe.filter(p => (p.vorname||"").trim() || (p.name||"").trim());
+    if(!liste.length){ toast("Keine Teilnehmer eingetragen"); return; }
+    const k = kunden.get($("#t_kunde").value);
+    const datum = $("#t_datum").value;
+    const inhalte = $("#s_inhalte").value.split(/\r?\n/).map(x => x.trim()).filter(Boolean).join(", ");
+    const kopf = ["Nr.","Anrede","Vorname","Name","Firma","Schulungsdatum","Schulungsart","Schulungsinhalte","Ort"];
+    const zeilen = [kopf.map(csvQ).join(";"), ...liste.map((p, i) => [
+      i + 1, p.anrede || "", (p.vorname||"").trim(), (p.name||"").trim(), k?.name || "",
+      datum ? fmtDate(datum) : "", $("#t_art").value.trim(), inhalte, $("#t_ort").value.trim()
+    ].map(csvQ).join(";"))];
+    await csvSpeichern(`Teilnehmer_${dateiName(k?.name || "Termin")}_${datum || todayISO()}.csv`, zeilen);
+  };
   if($("#tn_add")){
     $("#tn_add").onclick = () => { tnLesen(); tnListe.push({anrede:"", vorname:"", name:""}); tnZeichnen(); const rows = document.querySelectorAll("#tn_list .tn-row"); rows[rows.length-1]?.querySelector(".tn-anrede").focus(); };
     $("#tn_paste").onclick = () => { $("#tn_bulk_box").hidden = false; $("#tn_bulk").focus(); };
@@ -711,10 +727,23 @@ function openKunde(id){
 $("#btnNewTermin").onclick = () => openTermin(null);
 $("#btnNewKunde").onclick = () => openKunde(null);
 
-/* ---------- CSV-Export (Excel, Semikolon, UTF-8) ---------- */
+/* ---------- CSV-Export (Excel/Numbers, Semikolon, UTF-8) ---------- */
+const csvQ = v => `"${String(v??"").replace(/"/g,'""')}"`;
+const dateiName = s => String(s||"").replace(/[äöüÄÖÜß]/g, c => ({ä:"ae",ö:"oe",ü:"ue",Ä:"Ae",Ö:"Oe",Ü:"Ue",ß:"ss"}[c]))
+  .normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9.-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 60) || "Termin";
+// Datei an den Nutzer geben: auf iPhone/iPad über "Teilen" (Sichern in Dateien, AirDrop, Numbers), sonst als Download
+async function csvSpeichern(name, zeilen){
+  const csv = "\ufeff" + zeilen.join("\r\n") + "\r\n";
+  const file = new File([csv], name, {type:"text/csv"});
+  if(navigator.canShare && navigator.canShare({files:[file]}) && /iPhone|iPad|Macintosh/.test(navigator.userAgent) && "ontouchend" in document){
+    try { await navigator.share({files:[file], title:name}); return; } catch(e){ if(e.name === "AbortError") return; }
+  }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
 $("#btnExport").onclick = async () => {
   const cols = ["Datum","Uhrzeit","Kunde","Auftraggeber","Kunden-Nr.","Ort","Schulungsart","Teilnehmer","Terminstatus","Bericht","Bericht Datum","Berichtsart","Berichts-Nr.","Bescheinigungen","Bescheinigungen Datum","Anzahl","Rechnung","Rechnungsdatum","Rechnungs-Nr.","Betrag","Bezahlt am","Kilometer","Strecke","Kilometersatz","Fahrtkosten","UNIVELOP","UNIVELOP Datum","Schulungsinhalte","Teilnehmernamen","Offene ToDos","Notizen"];
-  const q = v => `"${String(v??"").replace(/"/g,'""')}"`;
+  const q = csvQ;
   const rows = [...termine.values()].sort((a,b)=>(a.datum||"").localeCompare(b.datum||"")).map(t => [
     fmtDate(t.datum), t.uhrzeit, kName(t.kundeId), agLabel(kunden.get(t.kundeId)), kunden.get(t.kundeId)?.kundennr, t.ort, t.schulungsart, t.teilnehmer, t.status,
     stOf(t,"bericht"), t.bericht?.datum?fmtDate(t.bericht.datum):"", t.bericht?.art, t.bericht?.nr, stOf(t,"bescheinigung"), t.bescheinigung?.datum?fmtDate(t.bescheinigung.datum):"", t.bescheinigung?.anzahl,
@@ -725,14 +754,7 @@ $("#btnExport").onclick = async () => {
     t.schulungsinhalte, (t.teilnehmerListe||[]).map(tnText).join("; "),
     todosFor(t).map(k=>ITEMS[k]).join(", "), t.notizen
   ].map(q).join(";"));
-  const csv = "﻿" + [cols.map(q).join(";"), ...rows].join("\r\n");
-  const name = `Schulungstermine_${todayISO()}.csv`;
-  const file = new File([csv], name, {type:"text/csv"});
-  if(navigator.canShare && navigator.canShare({files:[file]}) && /iPhone|iPad|Macintosh/.test(navigator.userAgent) && "ontouchend" in document){
-    try { await navigator.share({files:[file], title:name}); return; } catch(e){ if(e.name === "AbortError") return; }
-  }
-  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name;
-  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  await csvSpeichern(`Schulungstermine_${todayISO()}.csv`, [cols.map(q).join(";"), ...rows]);
 };
 
 /* ---------- Laden & Echtzeit ---------- */
