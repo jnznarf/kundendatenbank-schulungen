@@ -54,6 +54,8 @@ input,select,textarea{font-size:16px} /* verhindert Zoom auf dem iPhone */
 
 .top{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;justify-content:space-between}
 .brand{display:flex;align-items:center;gap:12px;min-width:0}
+.brand-logo{height:46px;width:auto;flex:none;display:block;box-sizing:content-box;padding:3px 6px;background:#fff;border-radius:11px;box-shadow:0 0 0 1px var(--line)}
+.gate-card .brand-logo{height:52px}
 .plate{width:44px;height:30px;background:var(--accent);border:3px solid #111;border-radius:4px;display:grid;grid-template-rows:1fr 1fr;flex:none}
 .plate span{border-bottom:2px solid #111}
 .brand p{margin:0;color:var(--muted);font-size:13px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
@@ -212,7 +214,7 @@ legend{font-family:var(--f-head);font-weight:650;font-size:15px;padding:0 6px;di
 <!-- Einrichtung (nur wenn config.js leer ist) -->
 <section class="gate" id="setup" hidden>
   <form class="gate-card" id="setupForm">
-    <div class="brand"><div class="plate" aria-hidden="true"><span></span><i></i></div><h1>Einrichtung</h1></div>
+    <div class="brand"><img class="brand-logo" src="icons/logo.png" alt="" width="62" height="48"><h1>Einrichtung</h1></div>
     <p>Die Verbindung zur Datenbank ist noch nicht eingetragen. Tragen Sie die Werte am besten in <b>config.js</b> ein (siehe Anleitung, Schritt 4). Alternativ hier nur für dieses Gerät:</p>
     <div class="field"><label for="su_url">Project URL</label><input id="su_url" type="url" placeholder="https://xxxx.supabase.co" required autocomplete="off"></div>
     <div class="field"><label for="su_key">anon public Key</label><input id="su_key" type="text" placeholder="eyJ…" required autocomplete="off"></div>
@@ -223,7 +225,7 @@ legend{font-family:var(--f-head);font-weight:650;font-size:15px;padding:0 6px;di
 <!-- Anmeldung -->
 <section class="gate" id="login" hidden>
   <form class="gate-card" id="loginForm">
-    <div class="brand"><div class="plate" aria-hidden="true"><span></span><i></i></div><h1>Kundendatenbank Schulungen</h1></div>
+    <div class="brand"><img class="brand-logo" src="icons/logo.png" alt="" width="62" height="48"><h1>Kundendatenbank Schulungen</h1></div>
     <p id="loginMsg">Bitte melden Sie sich an.</p>
     <div class="field"><label for="li_mail">E-Mail</label><input id="li_mail" type="email" autocomplete="username" required></div>
     <div class="field" id="pwField"><label for="li_pw">Passwort</label><input id="li_pw" type="password" autocomplete="current-password" required></div>
@@ -235,7 +237,7 @@ legend{font-family:var(--f-head);font-weight:650;font-size:15px;padding:0 6px;di
 <!-- Neues Passwort setzen (nach Link aus E-Mail) -->
 <section class="gate" id="newpw" hidden>
   <form class="gate-card" id="newpwForm">
-    <div class="brand"><div class="plate" aria-hidden="true"><span></span><i></i></div><h1>Neues Passwort</h1></div>
+    <div class="brand"><img class="brand-logo" src="icons/logo.png" alt="" width="62" height="48"><h1>Neues Passwort</h1></div>
     <p>Bitte vergeben Sie ein neues Passwort (mindestens 8 Zeichen).</p>
     <div class="field"><label for="np_pw">Neues Passwort</label><input id="np_pw" type="password" autocomplete="new-password" minlength="8" required></div>
     <button class="btn primary" type="submit">Passwort speichern</button>
@@ -246,7 +248,7 @@ legend{font-family:var(--f-head);font-weight:650;font-size:15px;padding:0 6px;di
 <div class="wrap" id="app" hidden>
   <header class="top">
     <div class="brand">
-      <div class="plate" aria-hidden="true"><span></span><i></i></div>
+      <img class="brand-logo" src="icons/logo.png" alt="" width="62" height="48">
       <div><h1>Kundendatenbank Schulungen</h1>
         <p><span class="dot" id="syncDot"></span><span id="syncText">Verbinde …</span> · <span id="userMail"></span> · <button class="linkbtn" type="button" id="logoutBtn">Abmelden</button> · <span id="appVersion" class="ver"></span></p></div>
     </div>

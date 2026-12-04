@@ -1,12 +1,12 @@
 // Service Worker: hält die App-Dateien auf dem Gerät vor, damit die App schnell
 // startet und auch ohne Netz geöffnet werden kann. Daten aus Supabase werden hier
 // NICHT zwischengespeichert (das macht die App selbst als Lesekopie).
-const VERSION = "v11";
+const VERSION = "v12";
 const CACHE = "kundendatenbank-" + VERSION;
 const SHELL = [
   "./", "./index.html", "./app.js", "./config.js", "./manifest.webmanifest",
   "./vendor/supabase.js",
-  "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png", "./icons/favicon.png"
+  "./icons/logo.png", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png", "./icons/favicon.png"
 ];
 
 self.addEventListener("install", e => {

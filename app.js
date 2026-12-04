@@ -6,7 +6,7 @@
 "use strict";
 
 // Versionsnummer der App – bei jeder Veröffentlichung zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "11";
+const APP_VERSION = "12";
 
 const SCHULUNGSARTEN = [
   "Unterweisung nach Kap. 1.3 ADR/RID",
