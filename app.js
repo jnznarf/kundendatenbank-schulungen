@@ -6,7 +6,7 @@
 "use strict";
 
 // Versionsnummer der App – bei jeder Veröffentlichung zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "9";
+const APP_VERSION = "10";
 
 const SCHULUNGSARTEN = [
   "Unterweisung nach Kap. 1.3 ADR/RID",
@@ -134,7 +134,7 @@ function kundeToRow(k){
 function rowToTermin(r){ return {
   id:r.id, kundeId:r.kunde_id, datum:r.datum||"", uhrzeit:r.uhrzeit||"", ort:r.ort||"", teilnehmer:r.teilnehmer ?? "",
   schulungsart:r.schulungsart||"", status:r.status||"geplant", notizen:r.notizen||"",
-  bericht:{st:r.bericht_status||"offen", datum:r.bericht_datum||"", info:r.bericht_info||"", art:r.bericht_art||"", nr:r.bericht_nr||""},
+  bericht:{st:r.bericht_status||"offen", datum:r.bericht_datum||"", info:r.bericht_info||"", art:r.bericht_art||"", nr:r.bericht_nr||"", entwurf:r.bericht_entwurf_datum||""},
   bescheinigung:{st:r.besch_status||"offen", datum:r.besch_datum||"", anzahl:r.besch_anzahl ?? "", info:r.besch_info||""},
   rechnung:{st:r.rechnung_status||"offen", datum:r.rechnung_datum||"", nummer:r.rechnung_nr||"", betrag:r.rechnung_betrag ?? "", bezahltAm:r.bezahlt_am||""},
   km:r.km ?? "", strecke:r.strecke||"", univelop:{st:r.univelop_status||"offen", datum:r.univelop_datum||""},
@@ -143,7 +143,7 @@ function rowToTermin(r){ return {
 function terminToRow(t){ return {
   kunde_id:t.kundeId, datum:t.datum, uhrzeit:t.uhrzeit||"", ort:t.ort||"", teilnehmer:nint(t.teilnehmer),
   schulungsart:t.schulungsart||"", status:t.status||"geplant", notizen:t.notizen||"",
-  bericht_status:t.bericht.st, bericht_datum:nz(t.bericht.datum), bericht_info:t.bericht.info||"", bericht_art:t.bericht.art||"", bericht_nr:t.bericht.nr||"",
+  bericht_status:t.bericht.st, bericht_datum:nz(t.bericht.datum), bericht_info:t.bericht.info||"", bericht_art:t.bericht.art||"", bericht_nr:t.bericht.nr||"", bericht_entwurf_datum:nz(t.bericht.entwurf),
   besch_status:t.bescheinigung.st, besch_datum:nz(t.bescheinigung.datum), besch_anzahl:nint(t.bescheinigung.anzahl), besch_info:t.bescheinigung.info||"",
   rechnung_status:t.rechnung.st, rechnung_datum:nz(t.rechnung.datum), rechnung_nr:t.rechnung.nummer||"", rechnung_betrag:nnum(t.rechnung.betrag), bezahlt_am:nz(t.rechnung.bezahltAm),
   km:nnum(t.km), strecke:t.strecke||"", univelop_status:t.univelop?.st||"offen", univelop_datum:nz(t.univelop?.datum),
@@ -216,20 +216,27 @@ function render(){
   window.scrollTo(0, y);
 }
 
+// Offener Bericht, für den schon ein Entwurf erstellt wurde
+const istEntwurf = t => stOf(t,"bericht") === "offen" && !!t.bericht?.entwurf;
+const ALARM = `<span class="alarm" aria-label="Achtung">!</span>`;
 function todoChip(t,k){
   const over = isOver(t);
-  return `<span class="todo ${over?"over":""}">${ITEMS[k]}${over?" überfällig":""}${canWrite()?` <button type="button" data-done="${esc(t.id)}" data-k="${k}" title="Als erledigt markieren (heute)" aria-label="${ITEMS[k]} erledigt">✓</button>`:""}</span>`;
+  const entwurf = k === "bericht" && istEntwurf(t);
+  return `<span class="todo ${over?"over":""} ${entwurf?"entwurf":""}">${entwurf?ALARM:""}${ITEMS[k]}${entwurf?" · Entwurf":""}${over?" überfällig":""}${canWrite()?` <button type="button" data-done="${esc(t.id)}" data-k="${k}" title="Als erledigt markieren (heute)" aria-label="${ITEMS[k]} erledigt">✓</button>`:""}</span>`;
 }
 
 function renderTodos(tList){
   if(!kunden.size && !tList.length) return `<div class="empty"><strong>Noch keine Kunden angelegt</strong>Legen Sie über „+ Kunde“ den ersten Kunden an und tragen Sie dann mit „+ Termin“ die Schulungstermine ein.</div>`;
   const counts = Object.fromEntries(Object.keys(ITEMS).map(k => [k, [0,0]]));
   tList.forEach(t => todosFor(t).forEach(k => { counts[k][0]++; if(isOver(t)) counts[k][1]++; }));
+  const entwuerfe = tList.filter(t => todosFor(t).includes("bericht") && istEntwurf(t)).length;
   const stats = Object.keys(ITEMS).map(k => `
-    <button type="button" class="stat" data-filter="${k}" aria-pressed="${ui.todoFilter===k}">
+    <button type="button" class="stat ${k==="bericht"&&entwuerfe?"has-alarm":""}" data-filter="${k}" aria-pressed="${ui.todoFilter===k}">
+      ${k==="bericht"&&entwuerfe ? `<span class="stat-alarm" title="${entwuerfe} Bericht(e) im Entwurf erstellt">!</span>` : ""}
       <span class="n">${counts[k][0]}</span>
       <span class="l">${k==="zahlung"?"Zahlungseingänge offen":k==="univelop"?"UNIVELOP-Abschlüsse offen":ITEMS[k]+" offen"}</span>
       <span class="od">${counts[k][1] ? counts[k][1]+" überfällig (> "+UEBERFAELLIG_TAGE+" Tage)" : "&nbsp;"}</span>
+      ${k==="bericht" && entwuerfe ? `<span class="od">davon ${entwuerfe} im Entwurf erstellt</span>` : ""}
     </button>`).join("");
 
   const byK = new Map();
@@ -274,6 +281,7 @@ function itemChip(t,k){
   return itemChipCore(t,k) + extra;
 }
 function itemChipCore(t,k){
+  if(k === "bericht" && istEntwurf(t)) return `<span class="chip c-entwurf">! Entwurf ${fmtDate(t.bericht.entwurf)}</span>`;
   const st = stOf(t,k);
   if(st === "erledigt"){
     const d = t[k]?.datum ? fmtDate(t[k].datum) : "erledigt";
@@ -470,7 +478,20 @@ function openTermin(id, presetKunde){
           <div class="field"><label for="b_art">Berichtsart</label><select id="b_art" ${dis}><option value="">– wählen –</option>${BERICHTSARTEN.map(a=>`<option ${t.bericht?.art===a?"selected":""}>${a}</option>`).join("")}${t.bericht?.art && !BERICHTSARTEN.includes(t.bericht.art) ? `<option selected>${esc(t.bericht.art)}</option>` : ""}</select></div>
           ${field("b_nr","Berichtsnummer",t.bericht?.nr)}
           ${field("b_datum","Bericht erstellt / versandt am",t.bericht?.datum,"date")}
+          ${field("b_entwurf","Bericht im Entwurf erstellt am",t.bericht?.entwurf,"date")}
           ${field("b_info","Notiz zum Bericht",t.bericht?.info,"text","",true)}
+        </div>
+        <div class="erinnerung">
+          <button class="btn small" type="button" id="er_open">📅 Erinnerung im Kalender</button>
+          <div class="er-box" id="er_box" hidden>
+            <div class="grid">
+              ${field("er_datum","Erinnerung am","", "date")}
+              ${field("er_zeit","Uhrzeit","09:00","time")}
+              ${field("er_wer","Zuständig (Name)","","text",'placeholder="z. B. Frau Müller"')}
+            </div>
+            <p class="er-hint">Erstellt einen Termin mit Erinnerungsalarm für den Apple-Kalender. Zum Zuweisen tippen Sie den Termin im Kalender an und fügen unter „Teilnehmer“ die Person hinzu.</p>
+            <div class="tn-actions"><button class="btn small primary" type="button" id="er_ok">Kalendereintrag erstellen</button><button class="btn small" type="button" id="er_cancel">Abbrechen</button></div>
+          </div>
         </div>
       </fieldset>
       <fieldset><legend>Schulungsbescheinigungen ${seg("bescheinigung", stOf(t,"bescheinigung"))}</legend>
@@ -555,6 +576,32 @@ function openTermin(id, presetKunde){
   const inhBtn = $("#s_inhalte_liste");
   if(inhBtn) inhBtn.onclick = () => { inh.value = inhaltZerlegen(inh.value); inhGroesse(); toast(`${inhaltPunkte(inh.value).length} Punkte`); };
   setTimeout(inhGroesse, 0);
+  // ---- Erinnerung im Kalender (ICS) ----
+  const plusTage = (iso, n) => { const d = new Date((iso || todayISO()) + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0,10); };
+  $("#er_open").onclick = () => {
+    const basis = $("#b_entwurf").value || $("#t_datum").value;
+    const vorschlag = plusTage(basis && basis > todayISO() ? basis : todayISO(), 7);
+    if(!$("#er_datum").value) $("#er_datum").value = vorschlag;
+    $("#er_box").hidden = false; $("#er_open").hidden = true;
+  };
+  $("#er_cancel").onclick = () => { $("#er_box").hidden = true; $("#er_open").hidden = false; };
+  $("#er_ok").onclick = async () => {
+    const datum = $("#er_datum").value, zeit = $("#er_zeit").value || "09:00";
+    if(!datum){ toast("Bitte ein Datum für die Erinnerung wählen"); $("#er_datum").focus(); return; }
+    const k = kunden.get($("#t_kunde").value);
+    const art = [$("#b_art").value, $("#b_nr").value.trim() && "Nr. " + $("#b_nr").value.trim()].filter(Boolean).join(" ");
+    const wer = $("#er_wer").value.trim();
+    const titel = `Bericht fertigstellen: ${k?.name || "Kunde"}${art ? " – " + art : ""}`;
+    const notiz = [
+      `Kunde: ${k?.name || "–"}`,
+      `Termin: ${$("#t_datum").value ? fmtDate($("#t_datum").value) : "–"}${$("#t_art").value.trim() ? " · " + $("#t_art").value.trim() : ""}`,
+      $("#b_entwurf").value ? `Entwurf erstellt am: ${fmtDate($("#b_entwurf").value)}` : "",
+      wer ? `Zuständig: ${wer}` : "",
+      `Kundendatenbank: ${location.origin + location.pathname}`
+    ].filter(Boolean).join("\n");
+    await kalenderEintrag({titel: wer ? `${titel} (${wer})` : titel, datum, zeit, notiz, uid: (id || "neu") + "-bericht-" + datum});
+    $("#er_box").hidden = true; $("#er_open").hidden = false;
+  };
   // Teilnehmerliste als CSV (eine Zeile je Person) – z. B. für Bescheinigungen per Serienbrief in Numbers
   $("#tn_csv").onclick = async () => {
     tnLesen();
@@ -607,7 +654,7 @@ function openTermin(id, presetKunde){
       kundeId: kid, datum, uhrzeit: $("#t_uhrzeit").value, ort: $("#t_ort").value.trim(),
       teilnehmer: $("#t_tn").value, schulungsart: $("#t_art").value.trim(), status: $("#t_status").value,
       notizen: $("#t_notiz").value.trim(),
-      bericht: {st: segState.bericht, datum: $("#b_datum").value, info: $("#b_info").value.trim(), art: $("#b_art").value, nr: $("#b_nr").value.trim()},
+      bericht: {st: segState.bericht, datum: $("#b_datum").value, info: $("#b_info").value.trim(), art: $("#b_art").value, nr: $("#b_nr").value.trim(), entwurf: $("#b_entwurf").value},
       bescheinigung: {st: segState.bescheinigung, datum: $("#s_datum").value, anzahl: $("#s_anz").value, info: $("#s_info").value.trim()},
       rechnung: {st: segState.rechnung, datum: $("#r_datum").value, nummer: $("#r_nr").value.trim(), betrag, bezahltAm: $("#r_bez").value},
       km: kmWert, strecke: $("#t_strecke").value.trim(),
@@ -772,12 +819,39 @@ async function csvSpeichern(name, zeilen){
   const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
+// Kalendereintrag (.ics) mit Erinnerungsalarm – öffnet sich im Apple-Kalender
+async function kalenderEintrag({titel, datum, zeit, notiz, uid}){
+  const esc_ = v => String(v||"").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+  const [h, m] = (zeit || "09:00").split(":").map(Number);
+  const start = datum.replace(/-/g, "") + "T" + String(h).padStart(2,"0") + String(m||0).padStart(2,"0") + "00";
+  const endD = new Date(datum + "T00:00:00"); endD.setHours(h, (m||0) + 30);
+  const pad = n => String(n).padStart(2, "0");
+  const ende = `${endD.getFullYear()}${pad(endD.getMonth()+1)}${pad(endD.getDate())}T${pad(endD.getHours())}${pad(endD.getMinutes())}00`;
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+  // Zeilen über 75 Zeichen nach RFC 5545 falten
+  const falten = z => { const out = []; let rest = z; while(rest.length > 74){ out.push(rest.slice(0, 74)); rest = " " + rest.slice(74); } out.push(rest); return out.join("\r\n"); };
+  const ics = ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Kundendatenbank Schulungen//DE","CALSCALE:GREGORIAN","METHOD:PUBLISH",
+    "BEGIN:VEVENT", `UID:${uid}@kundendatenbank`, `DTSTAMP:${stamp}`, `DTSTART:${start}`, `DTEND:${ende}`,
+    `SUMMARY:${esc_(titel)}`, `DESCRIPTION:${esc_(notiz)}`,
+    "BEGIN:VALARM","ACTION:DISPLAY",`DESCRIPTION:${esc_(titel)}`,"TRIGGER:PT0M","END:VALARM",
+    "END:VEVENT","END:VCALENDAR"].map(falten).join("\r\n") + "\r\n";
+  const name = `Erinnerung_${dateiName(titel)}_${datum}.ics`;
+  const file = new File([ics], name, {type:"text/calendar"});
+  // iPhone/iPad: Teilen-Menü (Kalender oder "In Dateien sichern") – die App bleibt dabei geöffnet
+  if(navigator.canShare && navigator.canShare({files:[file]}) && /iPhone|iPad|Macintosh/.test(navigator.userAgent) && "ontouchend" in document){
+    try { await navigator.share({files:[file], title:titel}); return; } catch(e){ if(e.name === "AbortError") return; }
+  }
+  // Mac/PC: Datei herunterladen, Doppelklick öffnet den Kalender
+  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  toast("Kalendereintrag erstellt – Datei öffnen, um ihn in den Kalender zu übernehmen");
+}
 $("#btnExport").onclick = async () => {
-  const cols = ["Datum","Uhrzeit","Kunde","Auftraggeber","Kunden-Nr.","Ort","Schulungsart","Teilnehmer","Terminstatus","Bericht","Bericht Datum","Berichtsart","Berichts-Nr.","Bescheinigungen","Bescheinigungen Datum","Anzahl","Rechnung","Rechnungsdatum","Rechnungs-Nr.","Betrag","Bezahlt am","Kilometer","Strecke","Kilometersatz","Fahrtkosten","UNIVELOP","UNIVELOP Datum","Schulungsinhalte","Teilnehmernamen","Offene ToDos","Notizen"];
+  const cols = ["Datum","Uhrzeit","Kunde","Auftraggeber","Kunden-Nr.","Ort","Schulungsart","Teilnehmer","Terminstatus","Bericht","Bericht Datum","Bericht Entwurf","Berichtsart","Berichts-Nr.","Bescheinigungen","Bescheinigungen Datum","Anzahl","Rechnung","Rechnungsdatum","Rechnungs-Nr.","Betrag","Bezahlt am","Kilometer","Strecke","Kilometersatz","Fahrtkosten","UNIVELOP","UNIVELOP Datum","Schulungsinhalte","Teilnehmernamen","Offene ToDos","Notizen"];
   const q = csvQ;
   const rows = [...termine.values()].sort((a,b)=>(a.datum||"").localeCompare(b.datum||"")).map(t => [
     fmtDate(t.datum), t.uhrzeit, kName(t.kundeId), agLabel(kunden.get(t.kundeId)), kunden.get(t.kundeId)?.kundennr, t.ort, t.schulungsart, t.teilnehmer, t.status,
-    stOf(t,"bericht"), t.bericht?.datum?fmtDate(t.bericht.datum):"", t.bericht?.art, t.bericht?.nr, stOf(t,"bescheinigung"), t.bescheinigung?.datum?fmtDate(t.bescheinigung.datum):"", t.bescheinigung?.anzahl,
+    stOf(t,"bericht"), t.bericht?.datum?fmtDate(t.bericht.datum):"", t.bericht?.entwurf?fmtDate(t.bericht.entwurf):"", t.bericht?.art, t.bericht?.nr, stOf(t,"bescheinigung"), t.bescheinigung?.datum?fmtDate(t.bescheinigung.datum):"", t.bescheinigung?.anzahl,
     stOf(t,"rechnung"), t.rechnung?.datum?fmtDate(t.rechnung.datum):"", t.rechnung?.nummer, t.rechnung?.betrag!==""?String(t.rechnung.betrag).replace(".",","):"", t.rechnung?.bezahltAm?fmtDate(t.rechnung.bezahltAm):"",
     fmtEdit(t.km), t.strecke, fmtEdit(kunden.get(t.kundeId)?.hon?.km),
     (nnum(t.km) !== null && nnum(kunden.get(t.kundeId)?.hon?.km) !== null) ? fmtEdit((nnum(t.km) * nnum(kunden.get(t.kundeId).hon.km)).toFixed(2)) : "",
