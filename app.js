@@ -6,7 +6,7 @@
 "use strict";
 
 // Versionsnummer der App – bei jeder Veröffentlichung zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "10";
+const APP_VERSION = "11";
 
 const SCHULUNGSARTEN = [
   "Unterweisung nach Kap. 1.3 ADR/RID",
@@ -154,7 +154,8 @@ function terminToRow(t){ return {
 function todosFor(t){
   if(!t || t.status === "abgesagt") return [];
   const faellig = t.status === "durchgefuehrt" || (t.datum && t.datum <= todayISO());
-  if(!faellig) return [];
+  // Ein Bericht im Entwurf ist immer ein offener Punkt – auch vor dem Termindatum
+  if(!faellig) return istEntwurf(t) ? ["bericht"] : [];
   const out = [];
   for(const k of ["bericht","bescheinigung","rechnung"]) if(stOf(t,k) === "offen") out.push(k);
   // Zahlung offen: nur wenn eine Rechnung mit Datum gestellt und noch nicht bezahlt ist
@@ -632,6 +633,8 @@ function openTermin(id, presetKunde){
   const segState = {bericht: stOf(t,"bericht"), bescheinigung: stOf(t,"bescheinigung"), rechnung: stOf(t,"rechnung"), univelop: stOf(t,"univelop")};
   const setSeg = (k,v) => { segState[k] = v; document.querySelectorAll(`[data-seg="${k}"] button`).forEach(b => b.setAttribute("aria-pressed", b.dataset.v === v)); };
   document.querySelectorAll("[data-seg]").forEach(s => s.querySelectorAll("button").forEach(b => b.onclick = () => setSeg(s.dataset.seg, b.dataset.v)));
+  // Entwurf eingetragen und noch kein Versanddatum: Bericht ist offen
+  $("#b_entwurf").addEventListener("change", () => { if($("#b_entwurf").value && !$("#b_datum").value && segState.bericht !== "offen") setSeg("bericht", "offen"); });
   [["b_datum","bericht"],["s_datum","bescheinigung"],["r_datum","rechnung"],["u_datum","univelop"]].forEach(([f,k]) => { const el = $("#"+f); el.addEventListener("change", () => { if(el.value && segState[k] === "offen") setSeg(k,"erledigt"); }); });
 
   const del = $("#t_del");
