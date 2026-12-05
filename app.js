@@ -7,7 +7,7 @@
 
 // Versionsnummer der App: Jahr.Version.Update (z. B. 26.12.01) – bei jeder Veröffentlichung
 // zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "26.12.01";
+const APP_VERSION = "26.12.02";
 
 const SCHULUNGSARTEN = [
   "Unterweisung nach Kap. 1.3 ADR/RID",
@@ -146,7 +146,7 @@ function rowToTermin(r){ return {
   rechnung:{st:r.rechnung_status||"offen", datum:r.rechnung_datum||"", nummer:r.rechnung_nr||"", betrag:r.rechnung_betrag ?? "", bezahltAm:r.bezahlt_am||""},
   km:r.km ?? "", strecke:r.strecke||"", univelop:{st:r.univelop_status||"offen", datum:r.univelop_datum||""},
   schulungsinhalte:r.schulungsinhalte||"", teilnehmerListe:Array.isArray(r.teilnehmer_liste) ? r.teilnehmer_liste : [],
-  hotelNoetig:!!r.hotel_noetig,
+  hotelNoetig:!!r.hotel_noetig, hotelErinnert:r.hotel_erinnert_am || "",
   stamp:r.geaendert_am }; }
 function terminToRow(t){ return {
   kunde_id:t.kundeId, datum:t.datum, uhrzeit:t.uhrzeit||"", ort:t.ort||"", teilnehmer:nint(t.teilnehmer),
@@ -274,7 +274,7 @@ const ALARM = `<span class="alarm" aria-label="Achtung">!</span>`;
 function todoChip(t,k){
   if(k === "hotel"){
     const n = tageBis(t.datum);
-    return `<span class="todo hotel ${n <= 14 ? "over" : ""}">🏨 Hotel buchen · noch ${n} Tage <button type="button" data-hotelmail="${esc(t.id)}" title="Erinnerung per E-Mail" aria-label="Erinnerung per E-Mail">✉</button>${canWrite() ? `<button type="button" data-hotelneu="${esc(t.id)}" title="Hotelbuchung eintragen" aria-label="Hotelbuchung eintragen">+</button>` : ""}</span>`;
+    return `<span class="todo hotel ${n <= 14 ? "over" : ""}">🏨 Hotel buchen · noch ${n} Tage${t.hotelErinnert ? ` · ✉ ${fmtDate(t.hotelErinnert.slice(0,10))}` : ""} <button type="button" data-hotelmail="${esc(t.id)}" title="Erinnerung per E-Mail" aria-label="Erinnerung per E-Mail">✉</button>${canWrite() ? `<button type="button" data-hotelneu="${esc(t.id)}" title="Hotelbuchung eintragen" aria-label="Hotelbuchung eintragen">+</button>` : ""}</span>`;
   }
   const over = isOver(t);
   const entwurf = k === "bericht" && istEntwurf(t);
@@ -1059,7 +1059,7 @@ function renderHotels(tList){
       return `<div class="trow">
         <div class="when">${fmtDate(t.datum)}<small>in ${n} Tagen</small></div>
         <div class="what"><button class="link" type="button" data-termin="${esc(t.id)}"><b>${esc(kName(t.kundeId))}</b></button><br><span>${esc([t.schulungsart, t.ort].filter(Boolean).join(" · "))}</span></div>
-        <div class="todos">${faellig ? `<span class="chip ${n <= 14 ? "c-over" : "c-offen"}">jetzt buchen</span>` : `<span class="chip c-geplant">Erinnerung ab ${fmtDate(ab.toISOString().slice(0,10))}</span>`}
+        <div class="todos">${faellig ? `<span class="chip ${n <= 14 ? "c-over" : "c-offen"}">jetzt buchen</span>` : `<span class="chip c-geplant">Erinnerung ab ${fmtDate(ab.toISOString().slice(0,10))}</span>`}${t.hotelErinnert ? `<span class="chip c-erledigt" title="Automatische E-Mail-Erinnerung">✉ versandt ${fmtDate(t.hotelErinnert.slice(0,10))}</span>` : ""}
           <span class="todo"><button type="button" data-hotelmail="${esc(t.id)}" title="Erinnerung per E-Mail">✉ E-Mail</button>${canWrite() ? `<button type="button" data-hotelneu="${esc(t.id)}" title="Hotelbuchung eintragen">+ Buchung</button>` : ""}</span></div>
       </div>`; }).join("")}</div>`
     : `<div class="empty">Keine offenen Hotelbuchungen. Markieren Sie im Termin „Hotelübernachtung erforderlich“, dann erscheint der Termin hier.</div>`;
@@ -1070,7 +1070,7 @@ function renderHotels(tList){
         <td class="num">${h.anreise ? fmtDate(h.anreise) : "–"}${h.abreise ? " – " + fmtDate(h.abreise) : ""}</td>
         <td>${hotelChip(h.status)}</td><td>${esc(h.buchungsnr || "–")}</td><td class="num">${h.preis !== "" && h.preis != null ? esc(fmtEur(h.preis)) : "–"}</td></tr>`; }).join("")}
     </tbody></table></div>` : `<div class="empty">${ui.hfilter === "alle" ? "Noch keine Hotelbuchungen eingetragen." : "Keine Hotelbuchungen für kommende Termine."}</div>`;
-  return kopf + `<div class="sec-h"><h2>Hotel noch zu buchen</h2><p>Erinnerung ab ${HOTEL_VORLAUF_TAGE / 7} Wochen vor dem Termin</p></div>${offenHtml}
+  return kopf + `<div class="sec-h"><h2>Hotel noch zu buchen</h2><p>Automatische E-Mail ${HOTEL_VORLAUF_TAGE / 7} Wochen vor dem Termin (täglich morgens)</p></div>${offenHtml}
     <div class="sec-h"><h2>Hotelbuchungen</h2><p>${liste.length} Buchung${liste.length===1?"":"en"}</p></div>${tabelle}`;
 }
 
@@ -1235,6 +1235,7 @@ function renderPlanung(){
     <div class="grid">
       <div class="field wide"><label for="np_link">Link zur Numbers-Tabelle (iCloud)</label><input id="np_link" type="url" placeholder="https://www.icloud.com/numbers/…" value="${esc(link)}" ${dis}></div>
       <div class="field wide"><label for="np_mail">E-Mail-Adresse für Erinnerungen (Bericht, Hotel)</label><input id="np_mail" type="email" placeholder="name@firma.de" value="${esc(mail)}" ${dis}></div>
+      <div class="field wide"><label for="np_absender">Absender der automatischen E-Mails (optional, erst nach Domain-Bestätigung in Resend)</label><input id="np_absender" type="text" placeholder="Kundendatenbank &lt;erinnerung@ihre-domain.de&gt;" value="${esc(einstellungen.get("mail_absender") || "")}" ${dis}></div>
     </div>
     ${canWrite() ? `<div class="tn-actions"><button class="btn primary" type="button" id="np_save">Einstellungen speichern</button></div>` : ""}
     <p class="er-hint">Die Einstellungen werden geschützt in Ihrer Datenbank gespeichert und gelten auf allen Geräten.</p>
@@ -1254,7 +1255,9 @@ function bindPlanung(){
     if(link && !/^https:\/\//i.test(link)){ toast("Der Link muss mit https:// beginnen"); $("#np_link").focus(); return; }
     if(mail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)){ toast("Bitte eine gültige E-Mail-Adresse eingeben"); $("#np_mail").focus(); return; }
     sv.disabled = true;
-    try { await einstellungSpeichern("numbers_link", link); await einstellungSpeichern("erinnerung_mail", mail); saveSnapshot(); render(); toast("Einstellungen gespeichert"); }
+    const absender = $("#np_absender").value.trim();
+    if(absender && !/@[^@\s]+\.[^@\s>]+/.test(absender)){ toast("Der Absender muss eine E-Mail-Adresse enthalten"); $("#np_absender").focus(); sv.disabled = false; return; }
+    try { await einstellungSpeichern("numbers_link", link); await einstellungSpeichern("erinnerung_mail", mail); await einstellungSpeichern("mail_absender", absender); saveSnapshot(); render(); toast("Einstellungen gespeichert"); }
     catch(e){ sv.disabled = false; toast(/einstellungen/.test(e?.message||"") ? "Die Datenbank ist noch nicht erweitert (SQL-Schritt fehlt)." : errText(e)); }
   };
   const jahrSel = $("#np_jahr");
