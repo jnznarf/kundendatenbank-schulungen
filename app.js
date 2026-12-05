@@ -5,8 +5,9 @@
 (() => {
 "use strict";
 
-// Versionsnummer der App – bei jeder Veröffentlichung zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "12";
+// Versionsnummer der App: Jahr.Version.Update (z. B. 26.12.01) – bei jeder Veröffentlichung
+// zusammen mit VERSION in sw.js erhöhen
+const APP_VERSION = "26.12.01";
 
 const SCHULUNGSARTEN = [
   "Unterweisung nach Kap. 1.3 ADR/RID",
@@ -20,7 +21,13 @@ const SCHULUNGSARTEN = [
   "Betriebsbegehung / Audit",
   "Beratung"
 ];
-const ITEMS = {bericht:"Bericht", bescheinigung:"Bescheinigungen", rechnung:"Rechnung", zahlung:"Zahlung", univelop:"UNIVELOP"};
+const ITEMS = {bericht:"Bericht", bescheinigung:"Bescheinigungen", rechnung:"Rechnung", zahlung:"Zahlung", univelop:"UNIVELOP", hotel:"Hotel"};
+// E-Mail-Adresse für Erinnerungen: wird in der App unter "Terminplanung → Einstellungen" eingetragen
+// und in der Datenbank gespeichert (nicht im öffentlichen Programmcode).
+const erinnerungMail = () => (einstellungen.get("erinnerung_mail") || "").trim();
+// Hotelbuchung: Erinnerung so viele Tage vor dem Termin (6 Wochen)
+const HOTEL_VORLAUF_TAGE = 42;
+const HOTEL_STATUS = {offen:"offen", angefragt:"angefragt", gebucht:"gebucht", storniert:"storniert"};
 const UEBERFAELLIG_TAGE = 14;
 const BERICHTSARTEN = ["Besuchsbericht","Überwachungsbericht","Audit","Gutachten"];
 const AUFTRAGGEBER = {strober:"Strober und Partner", eigen:"Eigene Kunden"};
@@ -49,11 +56,11 @@ const CFG_KEY = "kdb_config_v1";
 
 let sb = null, channel = null;
 let session = null;
-let kunden = new Map(), termine = new Map();
+let kunden = new Map(), termine = new Map(), hotels = new Map(), einstellungen = new Map();
 let loaded = false, offlineMode = false, liveState = "wait";
 let view = "todos";
 let openDialog = null; // {type, id, stamp}
-const ui = {todoFilter:null, q:"", ag:"", kunde:"", status:"alle", kq:"", kag:""};
+const ui = {todoFilter:null, q:"", ag:"", kunde:"", status:"alle", kq:"", kag:"", hfilter:"kommend"};
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -139,6 +146,7 @@ function rowToTermin(r){ return {
   rechnung:{st:r.rechnung_status||"offen", datum:r.rechnung_datum||"", nummer:r.rechnung_nr||"", betrag:r.rechnung_betrag ?? "", bezahltAm:r.bezahlt_am||""},
   km:r.km ?? "", strecke:r.strecke||"", univelop:{st:r.univelop_status||"offen", datum:r.univelop_datum||""},
   schulungsinhalte:r.schulungsinhalte||"", teilnehmerListe:Array.isArray(r.teilnehmer_liste) ? r.teilnehmer_liste : [],
+  hotelNoetig:!!r.hotel_noetig,
   stamp:r.geaendert_am }; }
 function terminToRow(t){ return {
   kunde_id:t.kundeId, datum:t.datum, uhrzeit:t.uhrzeit||"", ort:t.ort||"", teilnehmer:nint(t.teilnehmer),
@@ -147,20 +155,59 @@ function terminToRow(t){ return {
   besch_status:t.bescheinigung.st, besch_datum:nz(t.bescheinigung.datum), besch_anzahl:nint(t.bescheinigung.anzahl), besch_info:t.bescheinigung.info||"",
   rechnung_status:t.rechnung.st, rechnung_datum:nz(t.rechnung.datum), rechnung_nr:t.rechnung.nummer||"", rechnung_betrag:nnum(t.rechnung.betrag), bezahlt_am:nz(t.rechnung.bezahltAm),
   km:nnum(t.km), strecke:t.strecke||"", univelop_status:t.univelop?.st||"offen", univelop_datum:nz(t.univelop?.datum),
-  schulungsinhalte:t.schulungsinhalte||"",
+  schulungsinhalte:t.schulungsinhalte||"", hotel_noetig:!!t.hotelNoetig,
   teilnehmer_liste:(t.teilnehmerListe||[]).map(p => ({anrede:p.anrede||"", vorname:(p.vorname||"").trim(), name:(p.name||"").trim()})).filter(p => p.vorname || p.name) }; }
+
+function rowToHotel(r){ return {id:r.id, terminId:r.termin_id, hotel:r.hotel||"", adresse:r.adresse||"", telefon:r.telefon||"",
+  anreise:r.anreise||"", abreise:r.abreise||"", buchungsnr:r.buchungsnr||"", preis:r.preis ?? "", status:r.status||"offen", notizen:r.notizen||"", stamp:r.geaendert_am}; }
+function hotelToRow(h){ return {termin_id:h.terminId, hotel:h.hotel||"", adresse:h.adresse||"", telefon:h.telefon||"", anreise:nz(h.anreise), abreise:nz(h.abreise),
+  buchungsnr:h.buchungsnr||"", preis:nnum(h.preis), status:h.status||"offen", notizen:h.notizen||""}; }
+const hotelsFor = terminId => [...hotels.values()].filter(h => h.terminId === terminId);
+const tageBis = iso => iso ? Math.round((new Date(String(iso).slice(0,10)) - new Date(todayISO())) / 864e5) : null;
+// Hotel muss noch gebucht werden (Übernachtung nötig, keine gültige Buchung, Termin in der Zukunft)
+const hotelOffen = t => !!t && t.hotelNoetig && t.status !== "abgesagt" && t.datum >= todayISO() && !hotelsFor(t.id).some(h => h.status === "gebucht");
+// … und die 6-Wochen-Frist hat begonnen
+const hotelFaellig = t => hotelOffen(t) && tageBis(t.datum) <= HOTEL_VORLAUF_TAGE;
+
+// E-Mail mit fertigem Betreff und Text in der Mail-App öffnen
+function mailOeffnen(betreff, text){
+  const an = erinnerungMail();
+  if(!an){ toast("Bitte zuerst unter „Terminplanung → Einstellungen“ die E-Mail-Adresse für Erinnerungen eintragen"); return; }
+  const a = document.createElement("a");
+  a.href = `mailto:${encodeURIComponent(an).replace(/%40/g, "@")}?subject=${encodeURIComponent(betreff)}&body=${encodeURIComponent(text)}`;
+  a.className = "mail-link"; a.hidden = true; document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 1000);
+}
+function hotelMail(t){
+  const k = kunden.get(t.kundeId);
+  const betreff = `Hotelbuchung zum Termin des Kunden durchführen: ${k?.name || "Kunde"} – ${fmtDate(t.datum)}`;
+  const text = [
+    "Hotelbuchung zum Termin des Kunden durchführen.", "",
+    `Kunde: ${k?.name || "–"}`,
+    `Termin: ${fmtDate(t.datum)}${t.uhrzeit ? " " + t.uhrzeit + " Uhr" : ""}`,
+    t.schulungsart ? `Schulungsart: ${t.schulungsart}` : "",
+    t.ort ? `Ort: ${t.ort}` : (k?.ort ? `Ort: ${k.ort}` : ""),
+    `Noch ${tageBis(t.datum)} Tage bis zum Termin.`, "",
+    `Kundendatenbank: ${location.origin + location.pathname}#hotels`
+  ].filter(x => x !== "").join("\n");
+  mailOeffnen(betreff, text);
+}
 
 /* ---------- Fachlogik ---------- */
 function todosFor(t){
   if(!t || t.status === "abgesagt") return [];
   const faellig = t.status === "durchgefuehrt" || (t.datum && t.datum <= todayISO());
-  // Ein Bericht im Entwurf ist immer ein offener Punkt – auch vor dem Termindatum
-  if(!faellig) return istEntwurf(t) ? ["bericht"] : [];
   const out = [];
-  for(const k of ["bericht","bescheinigung","rechnung"]) if(stOf(t,k) === "offen") out.push(k);
-  // Zahlung offen: nur wenn eine Rechnung mit Datum gestellt und noch nicht bezahlt ist
-  if(stOf(t,"rechnung") === "erledigt" && t.rechnung?.datum && !t.rechnung?.bezahltAm) out.push("zahlung");
-  if(isGb(t.kundeId) && stOf(t,"univelop") === "offen") out.push("univelop");
+  if(!faellig){
+    // Ein Bericht im Entwurf ist immer ein offener Punkt – auch vor dem Termindatum
+    if(istEntwurf(t)) out.push("bericht");
+  } else {
+    for(const k of ["bericht","bescheinigung","rechnung"]) if(stOf(t,k) === "offen") out.push(k);
+    // Zahlung offen: nur wenn eine Rechnung mit Datum gestellt und noch nicht bezahlt ist
+    if(stOf(t,"rechnung") === "erledigt" && t.rechnung?.datum && !t.rechnung?.bezahltAm) out.push("zahlung");
+    if(isGb(t.kundeId) && stOf(t,"univelop") === "offen") out.push("univelop");
+  }
+  // Hotel: ab 6 Wochen vor dem Termin, solange nicht gebucht
+  if(hotelFaellig(t)) out.push("hotel");
   return out;
 }
 const isOver = t => daysSince(t.datum) > UEBERFAELLIG_TAGE;
@@ -183,16 +230,17 @@ function errText(e){
   return "Speichern fehlgeschlagen: " + (e?.message || "unbekannter Fehler");
 }
 function saveSnapshot(){
-  try { localStorage.setItem(SNAP_KEY, JSON.stringify({at:new Date().toISOString(), kunden:[...kunden.values()], termine:[...termine.values()]})); } catch(e){}
+  try { localStorage.setItem(SNAP_KEY, JSON.stringify({at:new Date().toISOString(), kunden:[...kunden.values()], termine:[...termine.values()], hotels:[...hotels.values()], einstellungen:[...einstellungen.entries()]})); } catch(e){}
 }
 function loadSnapshot(){
   try { const s = JSON.parse(localStorage.getItem(SNAP_KEY) || "null"); if(!s) return null;
-    kunden = new Map(s.kunden.map(k => [k.id,k])); termine = new Map(s.termine.map(t => [t.id,t])); return s.at; } catch(e){ return null; }
+    kunden = new Map(s.kunden.map(k => [k.id,k])); termine = new Map(s.termine.map(t => [t.id,t]));
+    hotels = new Map((s.hotels||[]).map(h => [h.id,h])); einstellungen = new Map(s.einstellungen||[]); return s.at; } catch(e){ return null; }
 }
 
 /* ---------- Routing ---------- */
 function setView(v, push=true){
-  view = ["todos","termine","kunden"].includes(v) ? v : "todos";
+  view = ["todos","termine","kunden","planung","hotels"].includes(v) ? v : "todos";
   document.querySelectorAll(".tab").forEach(b => b.setAttribute("aria-selected", b.dataset.view === view));
   if(push && location.hash !== "#"+view) history.replaceState(null, "", "#"+view);
   render();
@@ -206,12 +254,15 @@ function render(){
   $("#cntTodos").textContent = tList.reduce((n,t) => n + todosFor(t).length, 0);
   $("#cntTermine").textContent = tList.length;
   $("#cntKunden").textContent = kunden.size;
+  $("#cntHotels").textContent = tList.filter(hotelOffen).length;
   $("#btnNewKunde").hidden = !canWrite(); $("#btnNewTermin").hidden = !canWrite();
   if(!loaded) return;
   const v = $("#view");
   const y = window.scrollY;
   if(view === "todos") v.innerHTML = renderTodos(tList);
   else if(view === "termine") v.innerHTML = renderTermine(tList);
+  else if(view === "planung") v.innerHTML = renderPlanung();
+  else if(view === "hotels") v.innerHTML = renderHotels(tList);
   else v.innerHTML = renderKunden(tList);
   bindView();
   window.scrollTo(0, y);
@@ -221,6 +272,10 @@ function render(){
 const istEntwurf = t => stOf(t,"bericht") === "offen" && !!t.bericht?.entwurf;
 const ALARM = `<span class="alarm" aria-label="Achtung">!</span>`;
 function todoChip(t,k){
+  if(k === "hotel"){
+    const n = tageBis(t.datum);
+    return `<span class="todo hotel ${n <= 14 ? "over" : ""}">🏨 Hotel buchen · noch ${n} Tage <button type="button" data-hotelmail="${esc(t.id)}" title="Erinnerung per E-Mail" aria-label="Erinnerung per E-Mail">✉</button>${canWrite() ? `<button type="button" data-hotelneu="${esc(t.id)}" title="Hotelbuchung eintragen" aria-label="Hotelbuchung eintragen">+</button>` : ""}</span>`;
+  }
   const over = isOver(t);
   const entwurf = k === "bericht" && istEntwurf(t);
   return `<span class="todo ${over?"over":""} ${entwurf?"entwurf":""}">${entwurf?ALARM:""}${ITEMS[k]}${entwurf?" · Entwurf":""}${over?" überfällig":""}${canWrite()?` <button type="button" data-done="${esc(t.id)}" data-k="${k}" title="Als erledigt markieren (heute)" aria-label="${ITEMS[k]} erledigt">✓</button>`:""}</span>`;
@@ -235,7 +290,7 @@ function renderTodos(tList){
     <button type="button" class="stat ${k==="bericht"&&entwuerfe?"has-alarm":""}" data-filter="${k}" aria-pressed="${ui.todoFilter===k}">
       ${k==="bericht"&&entwuerfe ? `<span class="stat-alarm" title="${entwuerfe} Bericht(e) im Entwurf erstellt">!</span>` : ""}
       <span class="n">${counts[k][0]}</span>
-      <span class="l">${k==="zahlung"?"Zahlungseingänge offen":k==="univelop"?"UNIVELOP-Abschlüsse offen":ITEMS[k]+" offen"}</span>
+      <span class="l">${k==="zahlung"?"Zahlungseingänge offen":k==="univelop"?"UNIVELOP-Abschlüsse offen":k==="hotel"?"Hotelbuchungen offen":ITEMS[k]+" offen"}</span>
       <span class="od">${counts[k][1] ? counts[k][1]+" überfällig (> "+UEBERFAELLIG_TAGE+" Tage)" : "&nbsp;"}</span>
       ${k==="bericht" && entwuerfe ? `<span class="od">davon ${entwuerfe} im Entwurf erstellt</span>` : ""}
     </button>`).join("");
@@ -380,6 +435,11 @@ function bindView(){
   const fs = $("#fs"); if(fs) fs.onchange = () => { ui.status = fs.value; render(); };
   const fa = $("#fa"); if(fa) fa.onchange = () => { ui.ag = fa.value; if(ui.kunde && ui.ag && agOf(ui.kunde) !== ui.ag) ui.kunde = ""; render(); };
   v.querySelectorAll("[data-kag]").forEach(b => b.onclick = () => { ui.kag = b.dataset.kag; render(); });
+  v.querySelectorAll("[data-hotelmail]").forEach(b => b.onclick = e => { e.stopPropagation(); const t = termine.get(b.dataset.hotelmail); if(t) hotelMail(t); });
+  v.querySelectorAll("[data-hotelneu]").forEach(b => b.onclick = e => { e.stopPropagation(); openHotel(null, b.dataset.hotelneu); });
+  v.querySelectorAll("[data-hotel]").forEach(el => el.onclick = () => openHotel(el.dataset.hotel));
+  if(view === "planung") bindPlanung();
+  if(view === "hotels"){ const nb = $("#hotelNeu"); if(nb) nb.onclick = () => openHotel(null, null); v.querySelectorAll("[data-hfilter]").forEach(b => b.onclick = () => { ui.hfilter = b.dataset.hfilter; render(); }); }
 }
 
 /* ---------- Schreiben ---------- */
@@ -473,6 +533,7 @@ function openTermin(id, presetKunde){
         <div class="field" style="grid-column:span 2"><label for="t_strecke">Strecke</label><input id="t_strecke" type="text" value="${esc(t.strecke||"")}" placeholder="z. B. Koblenz – Waldkraiburg und zurück" ${dis}></div>
         <div class="field wide"><label for="t_art">Schulungsart</label><input id="t_art" list="arten" value="${esc(t.schulungsart||"")}" placeholder="Auswählen oder frei eingeben" ${dis}><datalist id="arten">${SCHULUNGSARTEN.map(a=>`<option value="${esc(a)}">`).join("")}</datalist></div>
         <div class="field"><label for="t_status">Terminstatus</label><select id="t_status" ${dis}>${[["geplant","geplant"],["durchgefuehrt","durchgeführt"],["abgesagt","abgesagt"]].map(([v,l])=>`<option value="${v}" ${t.status===v?"selected":""}>${l}</option>`).join("")}</select></div>
+        <label class="chk" for="t_hotel"><input type="checkbox" id="t_hotel" ${t.hotelNoetig?"checked":""} ${dis}> Hotelübernachtung erforderlich</label>
       </div>
       <fieldset><legend>Bericht ${seg("bericht", stOf(t,"bericht"))}</legend>
         <div class="grid">
@@ -483,7 +544,7 @@ function openTermin(id, presetKunde){
           ${field("b_info","Notiz zum Bericht",t.bericht?.info,"text","",true)}
         </div>
         <div class="erinnerung">
-          <button class="btn small" type="button" id="er_open">📅 Erinnerung im Kalender</button>
+          <div class="tn-actions" style="margin-top:0"><button class="btn small" type="button" id="er_open">📅 Erinnerung im Kalender</button><button class="btn small" type="button" id="er_mail" title="Erinnerung per E-Mail versenden">✉️ Erinnerung per E-Mail</button></div>
           <div class="er-box" id="er_box" hidden>
             <div class="grid">
               ${field("er_datum","Erinnerung am","", "date")}
@@ -516,6 +577,17 @@ function openTermin(id, presetKunde){
           <textarea id="tn_bulk" placeholder="Herr Max Mustermann&#10;Frau Erika Beispiel&#10;Schmidt, Peter"></textarea>
           <div class="tn-actions"><button class="btn small primary" type="button" id="tn_bulk_ok">Übernehmen</button><button class="btn small" type="button" id="tn_bulk_cancel">Abbrechen</button></div>
         </div>` : ""}
+      </fieldset>
+      <fieldset id="hotel_box" ${t.hotelNoetig || (id && hotelsFor(id).length) ? "" : "hidden"}><legend>Hotelbuchung</legend>
+        <div id="hotel_list" class="klist">${id && hotelsFor(id).length ? hotelsFor(id).map(h => `<div class="trow" data-th="${esc(h.id)}">
+          <div class="when">${h.anreise ? fmtDate(h.anreise) : "–"}<small>${h.abreise ? "bis " + fmtDate(h.abreise) : ""}</small></div>
+          <div class="what"><b>${esc(h.hotel || "Hotel")}</b><br><span>${esc([h.adresse, h.buchungsnr && "Nr. " + h.buchungsnr].filter(Boolean).join(" · "))}</span></div>
+          <div class="todos">${hotelChip(h.status)}</div></div>`).join("") : `<div class="tn-empty" style="padding:8px 12px">Noch keine Hotelbuchung eingetragen.</div>`}</div>
+        <div class="tn-actions">
+          ${canWrite() ? `<button class="btn small" type="button" id="h_neu">+ Hotelbuchung</button>` : ""}
+          <button class="btn small" type="button" id="h_mail" title="Erinnerung per E-Mail versenden">✉️ Erinnerung Hotel per E-Mail</button>
+        </div>
+        <p class="er-hint">Ist eine Übernachtung nötig und noch nichts gebucht, erscheint ab 6 Wochen vor dem Termin ein Hinweis unter „Offene ToDos“ und im Reiter „Hotels“.</p>
       </fieldset>
       <fieldset><legend>Rechnungslegung ${seg("rechnung", stOf(t,"rechnung"))}</legend>
         <div class="grid">${field("r_datum","Rechnungsdatum",t.rechnung?.datum,"date")}${field("r_nr","Rechnungs-Nr.",t.rechnung?.nummer)}${field("r_betrag","Betrag netto (€)",fmtEdit(t.rechnung?.betrag),"text",'inputmode="decimal" placeholder="0,00"')}${field("r_bez","Bezahlt am",t.rechnung?.bezahltAm,"date")}</div>
@@ -630,6 +702,33 @@ function openTermin(id, presetKunde){
       toast(`${neu.length} Teilnehmer übernommen`);
     };
   }
+  // ---- E-Mail-Erinnerung zum Bericht ----
+  $("#er_mail").onclick = () => {
+    const k = kunden.get($("#t_kunde").value);
+    const datum = $("#t_datum").value, entwurf = $("#b_entwurf").value;
+    const art = [$("#b_art").value, $("#b_nr").value.trim() && "Nr. " + $("#b_nr").value.trim()].filter(Boolean).join(" ");
+    const betreff = [`Erinnerung Bericht: ${k?.name || "Kunde"}`, datum ? `Termin ${fmtDate(datum)}` : "", entwurf ? `Bericht im Entwurf erstellt ${fmtDate(entwurf)}` : "Bericht noch nicht im Entwurf"].filter(Boolean).join(" – ");
+    const text = [
+      `Kunde: ${k?.name || "–"}`,
+      `Termin: ${datum ? fmtDate(datum) : "–"}${$("#t_art").value.trim() ? " · " + $("#t_art").value.trim() : ""}`,
+      art ? `Bericht: ${art}` : "",
+      `Bericht im Entwurf erstellt: ${entwurf ? fmtDate(entwurf) : "nein"}`,
+      $("#b_info").value.trim() ? `Notiz: ${$("#b_info").value.trim()}` : "", "",
+      `Kundendatenbank: ${location.origin + location.pathname}`
+    ].filter(x => x !== "").join("\n");
+    mailOeffnen(betreff, text);
+  };
+  // ---- Hotel ----
+  $("#t_hotel").addEventListener("change", () => { $("#hotel_box").hidden = !$("#t_hotel").checked && !(id && hotelsFor(id).length); });
+  $("#h_mail").onclick = () => {
+    const tt = {...(t||{}), kundeId: $("#t_kunde").value, datum: $("#t_datum").value, uhrzeit: $("#t_uhrzeit").value, schulungsart: $("#t_art").value.trim(), ort: $("#t_ort").value.trim()};
+    if(!tt.kundeId || !tt.datum){ toast("Bitte zuerst Kunde und Datum eintragen"); return; }
+    hotelMail(tt);
+  };
+  // Hotelbuchung anlegen/öffnen: Termin vorher speichern, danach zurück zum Termin
+  const zumHotel = hid => { if(!canWrite()){ if(hid) openHotel(hid, id, () => openTermin(id)); return; } $("#t_save").onclick(null, false, row => openHotel(hid, row.id, () => openTermin(row.id))); };
+  if($("#h_neu")) $("#h_neu").onclick = () => zumHotel(null);
+  document.querySelectorAll("#hotel_list [data-th]").forEach(el => el.onclick = () => zumHotel(el.dataset.th));
   const segState = {bericht: stOf(t,"bericht"), bescheinigung: stOf(t,"bescheinigung"), rechnung: stOf(t,"rechnung"), univelop: stOf(t,"univelop")};
   const setSeg = (k,v) => { segState[k] = v; document.querySelectorAll(`[data-seg="${k}"] button`).forEach(b => b.setAttribute("aria-pressed", b.dataset.v === v)); };
   document.querySelectorAll("[data-seg]").forEach(s => s.querySelectorAll("button").forEach(b => b.onclick = () => setSeg(s.dataset.seg, b.dataset.v)));
@@ -645,7 +744,7 @@ function openTermin(id, presetKunde){
     termine.delete(id); saveSnapshot(); render(); closeModal(); toast("Termin gelöscht");
   };
   const sv = $("#t_save");
-  if(sv) sv.onclick = async (ev, force=false) => {
+  if(sv) sv.onclick = async (ev, force=false, danach=null) => {
     const kid = $("#t_kunde").value, datum = $("#t_datum").value;
     if(!kid){ toast("Bitte einen Kunden wählen"); $("#t_kunde").focus(); return; }
     if(!datum){ toast("Bitte ein Datum eingeben"); $("#t_datum").focus(); return; }
@@ -663,15 +762,16 @@ function openTermin(id, presetKunde){
       km: kmWert, strecke: $("#t_strecke").value.trim(),
       schulungsinhalte: inhaltListe($("#s_inhalte").value),
       teilnehmerListe: (tnLesen(), tnListe),
-      univelop: {st: segState.univelop, datum: $("#u_datum").value}
+      univelop: {st: segState.univelop, datum: $("#u_datum").value},
+      hotelNoetig: $("#t_hotel").checked
     };
     sv.disabled = true;
     const res = await saveRow("termine", id, terminToRow(model), openDialog?.stamp, force);
     sv.disabled = false;
     if(res.error){ toast(errText(res.error)); return; }
-    if(res.conflict){ showConflict(() => sv.onclick(null, true), () => { closeModal(); openTermin(id); }); return; }
+    if(res.conflict){ showConflict(() => sv.onclick(null, true, danach), () => { closeModal(); openTermin(id); }); return; }
     applyTermin(res.row); saveSnapshot(); render(); closeModal();
-    toast(isNew ? "Termin angelegt" : "Termin gespeichert");
+    if(danach) danach(res.row); else toast(isNew ? "Termin angelegt" : "Termin gespeichert");
   };
 }
 
@@ -732,6 +832,12 @@ function openKunde(id){
           <div class="what"><b>${esc(t.schulungsart||"Termin")}</b><br><span>${esc([t.ort, t.bericht?.art, t.bericht?.nr && "Nr. "+t.bericht.nr].filter(Boolean).join(" · "))}</span></div>
           <div class="todos">${td.length ? td.map(x=>`<span class="chip ${isOver(t)?"c-over":"c-offen"}">${ITEMS[x]}</span>`).join("") : terminStatusChip(t)}</div></div>`;}).join("")}</div>`
           : `<div class="empty">Für diesen Kunden sind noch keine Termine eingetragen.</div>`}</div>`}
+      ${isNew || ag !== "eigen" ? "" : (() => { const hs = [...hotels.values()].filter(h => termine.get(h.terminId)?.kundeId === id).sort((a,b) => (termine.get(b.terminId)?.datum||"").localeCompare(termine.get(a.terminId)?.datum||""));
+        return `<div><div class="sec-h" style="margin-top:4px"><h3>Hotelbuchungen (${hs.length})</h3>${canWrite() && ts.length ? `<button class="btn small" type="button" id="k_newh">+ Hotelbuchung</button>` : ""}</div>
+        ${hs.length ? `<div class="klist">${hs.map(h => { const tt = termine.get(h.terminId); return `<div class="trow" data-kh="${esc(h.id)}">
+          <div class="when">${h.anreise ? fmtDate(h.anreise) : "–"}<small>${h.abreise ? "bis " + fmtDate(h.abreise) : ""}</small></div>
+          <div class="what"><b>${esc(h.hotel || "Hotel")}</b><br><span>${esc(["Termin " + fmtDate(tt?.datum), tt?.schulungsart].filter(Boolean).join(" · "))}</span></div>
+          <div class="todos">${hotelChip(h.status)}</div></div>`; }).join("")}</div>` : `<div class="empty">Noch keine Hotelbuchungen für diesen Kunden.</div>`}</div>`; })()}
     </div>
     <div class="modal-f">
       ${!isNew && canWrite() ? `<button class="btn danger" type="button" id="k_del">Kunde löschen</button>` : ""}
@@ -770,6 +876,8 @@ function openKunde(id){
 
   document.querySelectorAll("[data-kt]").forEach(el => el.onclick = () => openTermin(el.dataset.kt));
   const nt = $("#k_newt"); if(nt) nt.onclick = () => openTermin(null, id);
+  document.querySelectorAll("[data-kh]").forEach(el => el.onclick = () => openHotel(el.dataset.kh, null, () => openKunde(id)));
+  const nh = $("#k_newh"); if(nh) nh.onclick = () => openHotel(null, null, () => openKunde(id), id);
   const del = $("#k_del");
   if(del) del.onclick = async () => {
     if(ts.length){ toast(`Kunde hat noch ${ts.length} Termin(e). Bitte diese zuerst löschen.`); return; }
@@ -850,7 +958,7 @@ async function kalenderEintrag({titel, datum, zeit, notiz, uid}){
   toast("Kalendereintrag erstellt – Datei öffnen, um ihn in den Kalender zu übernehmen");
 }
 $("#btnExport").onclick = async () => {
-  const cols = ["Datum","Uhrzeit","Kunde","Auftraggeber","Kunden-Nr.","Ort","Schulungsart","Teilnehmer","Terminstatus","Bericht","Bericht Datum","Bericht Entwurf","Berichtsart","Berichts-Nr.","Bescheinigungen","Bescheinigungen Datum","Anzahl","Rechnung","Rechnungsdatum","Rechnungs-Nr.","Betrag","Bezahlt am","Kilometer","Strecke","Kilometersatz","Fahrtkosten","UNIVELOP","UNIVELOP Datum","Schulungsinhalte","Teilnehmernamen","Offene ToDos","Notizen"];
+  const cols = ["Datum","Uhrzeit","Kunde","Auftraggeber","Kunden-Nr.","Ort","Schulungsart","Teilnehmer","Terminstatus","Bericht","Bericht Datum","Bericht Entwurf","Berichtsart","Berichts-Nr.","Bescheinigungen","Bescheinigungen Datum","Anzahl","Rechnung","Rechnungsdatum","Rechnungs-Nr.","Betrag","Bezahlt am","Kilometer","Strecke","Kilometersatz","Fahrtkosten","UNIVELOP","UNIVELOP Datum","Schulungsinhalte","Teilnehmernamen","Hotel","Offene ToDos","Notizen"];
   const q = csvQ;
   const rows = [...termine.values()].sort((a,b)=>(a.datum||"").localeCompare(b.datum||"")).map(t => [
     fmtDate(t.datum), t.uhrzeit, kName(t.kundeId), agLabel(kunden.get(t.kundeId)), kunden.get(t.kundeId)?.kundennr, t.ort, t.schulungsart, t.teilnehmer, t.status,
@@ -860,10 +968,418 @@ $("#btnExport").onclick = async () => {
     (nnum(t.km) !== null && nnum(kunden.get(t.kundeId)?.hon?.km) !== null) ? fmtEdit((nnum(t.km) * nnum(kunden.get(t.kundeId).hon.km)).toFixed(2)) : "",
     isGb(t.kundeId) ? stOf(t,"univelop") : "", t.univelop?.datum ? fmtDate(t.univelop.datum) : "",
     inhaltListe(t.schulungsinhalte), (t.teilnehmerListe||[]).map(tnText).join("; "),
+    t.hotelNoetig ? (hotelsFor(t.id).some(h => h.status === "gebucht") ? "gebucht" : "offen") : "",
     todosFor(t).map(k=>ITEMS[k]).join(", "), t.notizen
   ].map(q).join(";"));
   await csvSpeichern(`Schulungstermine_${todayISO()}.csv`, [cols.map(q).join(";"), ...rows]);
 };
+
+/* ---------- Hotelbuchungen ---------- */
+function hotelChip(st){
+  const cls = {offen:"c-offen", angefragt:"c-geplant", gebucht:"c-erledigt", storniert:"c-abgesagt"}[st] || "c-geplant";
+  return `<span class="chip ${cls}">${esc(HOTEL_STATUS[st] || st || "offen")}</span>`;
+}
+const terminLabel = t => [fmtDate(t.datum), kName(t.kundeId), t.schulungsart].filter(Boolean).join(" · ");
+
+function openHotel(hid, terminId, zurueck, kundeFilter){
+  const isNew = !hid;
+  const h = isNew ? {terminId: terminId || "", status:"offen"} : hotels.get(hid);
+  if(!h) return;
+  const t0 = termine.get(h.terminId);
+  if(isNew && t0 && !h.anreise){ const d = new Date(t0.datum + "T12:00:00"); d.setDate(d.getDate() - 1); h.anreise = d.toISOString().slice(0,10); h.abreise = t0.datum; }
+  // Auswahl: künftige, nicht abgesagte Termine (optional nur eines Kunden) plus der aktuell zugeordnete
+  const auswahl = [...termine.values()].filter(t => (t.id === h.terminId) || (t.status !== "abgesagt" && t.datum >= todayISO() && (!kundeFilter || t.kundeId === kundeFilter)))
+    .sort((a,b) => (a.datum||"").localeCompare(b.datum||""));
+  const dis = canWrite() ? "" : "disabled";
+  openDialog = {type:"hotel", id: hid, stamp: h.stamp};
+  showModal(`
+    <div class="modal-h"><h2>${isNew ? "Neue Hotelbuchung" : "Hotelbuchung"}</h2><button class="x" type="button" data-close aria-label="Schließen">×</button></div>
+    <div class="modal-b">
+      <div class="note" id="remoteNote" hidden>Diese Buchung wurde gerade auf einem anderen Gerät geändert.</div>
+      <div id="conflictBox" hidden></div>
+      <div class="grid">
+        <div class="field wide"><label for="hb_termin">Termin</label><select id="hb_termin" ${dis}><option value="">Termin wählen …</option>${auswahl.map(t => `<option value="${esc(t.id)}" ${t.id===h.terminId?"selected":""}>${esc(terminLabel(t))}</option>`).join("")}</select></div>
+        ${field("hb_hotel","Hotel",h.hotel,"text","",true)}
+        ${field("hb_adresse","Adresse",h.adresse,"text","",true)}
+        ${field("hb_tel","Telefon",h.telefon,"tel")}
+        ${field("hb_nr","Buchungsnummer",h.buchungsnr)}
+        ${field("hb_an","Anreise",h.anreise,"date")}
+        ${field("hb_ab","Abreise",h.abreise,"date")}
+        ${field("hb_preis","Preis (€)",fmtEdit(h.preis),"text",'inputmode="decimal" placeholder="0,00"')}
+        <div class="field"><label for="hb_status">Status</label><select id="hb_status" ${dis}>${Object.entries(HOTEL_STATUS).map(([v,l]) => `<option value="${v}" ${h.status===v?"selected":""}>${l}</option>`).join("")}</select></div>
+        <div class="field wide"><label for="hb_notiz">Notizen</label><textarea id="hb_notiz" ${dis}>${esc(h.notizen||"")}</textarea></div>
+      </div>
+    </div>
+    <div class="modal-f">
+      ${!isNew && canWrite() ? `<button class="btn danger" type="button" id="hb_del">Buchung löschen</button>` : ""}
+      <div class="r"><button class="btn" type="button" id="hb_cancel">${canWrite()?"Abbrechen":"Schließen"}</button>${canWrite()?`<button class="btn primary" type="button" id="hb_save">Speichern</button>`:""}</div>
+    </div>`);
+  const zu = () => { closeModal(); if(zurueck) zurueck(); };
+  $("#hb_cancel").onclick = zu;
+  $("#modalRoot").querySelector(".x").onclick = zu;
+  const del = $("#hb_del");
+  if(del) del.onclick = async () => {
+    if(!del.dataset.armed){ del.dataset.armed = "1"; del.textContent = "Wirklich löschen?"; return; }
+    const {error} = await sb.from("hotelbuchungen").delete().eq("id", hid);
+    if(error){ toast(errText(error)); return; }
+    hotels.delete(hid); saveSnapshot(); render(); toast("Hotelbuchung gelöscht"); zu();
+  };
+  const sv = $("#hb_save");
+  if(sv) sv.onclick = async (ev, force=false) => {
+    const tid = $("#hb_termin").value;
+    if(!tid){ toast("Bitte einen Termin wählen"); $("#hb_termin").focus(); return; }
+    const preis = $("#hb_preis").value.trim();
+    if(preis && nnum(preis) === null){ toast("Bitte den Preis als Zahl eingeben, z. B. 129,00"); $("#hb_preis").focus(); return; }
+    if($("#hb_an").value && $("#hb_ab").value && $("#hb_ab").value < $("#hb_an").value){ toast("Die Abreise liegt vor der Anreise"); $("#hb_ab").focus(); return; }
+    const model = {terminId: tid, hotel: $("#hb_hotel").value.trim(), adresse: $("#hb_adresse").value.trim(), telefon: $("#hb_tel").value.trim(),
+      anreise: $("#hb_an").value, abreise: $("#hb_ab").value, buchungsnr: $("#hb_nr").value.trim(), preis, status: $("#hb_status").value, notizen: $("#hb_notiz").value.trim()};
+    sv.disabled = true;
+    const res = await saveRow("hotelbuchungen", hid, hotelToRow(model), openDialog?.stamp, force);
+    sv.disabled = false;
+    if(res.error){ toast(errText(res.error)); return; }
+    if(res.conflict){ showConflict(() => sv.onclick(null, true), () => { closeModal(); openHotel(hid, terminId, zurueck, kundeFilter); }); return; }
+    hotels.set(res.row.id, rowToHotel(res.row));
+    // Eine Buchung bedeutet: Übernachtung ist nötig
+    const t = termine.get(tid);
+    if(t && !t.hotelNoetig){ const r2 = await sb.from("termine").update({hotel_noetig: true}).eq("id", tid).select(); if(r2.data?.[0]) applyTermin(r2.data[0]); }
+    saveSnapshot(); render(); toast(isNew ? "Hotelbuchung angelegt" : "Hotelbuchung gespeichert"); zu();
+  };
+}
+
+function renderHotels(tList){
+  const heute = todayISO();
+  const offen = tList.filter(hotelOffen).sort((a,b) => a.datum.localeCompare(b.datum));
+  const liste = [...hotels.values()].filter(h => ui.hfilter === "alle" || (termine.get(h.terminId)?.datum || "") >= heute)
+    .sort((a,b) => (termine.get(a.terminId)?.datum || "").localeCompare(termine.get(b.terminId)?.datum || ""));
+  const kopf = `<div class="filters">
+    <span class="seg segf" role="group" aria-label="Zeitraum">${[["kommend","Kommende Termine"],["alle","Alle"]].map(([v,l]) => `<button type="button" data-hfilter="${v}" aria-pressed="${ui.hfilter===v}">${l}</button>`).join("")}</span>
+    ${canWrite() ? `<button class="btn primary" type="button" id="hotelNeu" style="margin-left:auto">+ Hotelbuchung</button>` : ""}</div>`;
+  const offenHtml = offen.length ? `<div class="klist">${offen.map(t => { const n = tageBis(t.datum), faellig = n <= HOTEL_VORLAUF_TAGE;
+      const ab = new Date(t.datum + "T12:00:00"); ab.setDate(ab.getDate() - HOTEL_VORLAUF_TAGE);
+      return `<div class="trow">
+        <div class="when">${fmtDate(t.datum)}<small>in ${n} Tagen</small></div>
+        <div class="what"><button class="link" type="button" data-termin="${esc(t.id)}"><b>${esc(kName(t.kundeId))}</b></button><br><span>${esc([t.schulungsart, t.ort].filter(Boolean).join(" · "))}</span></div>
+        <div class="todos">${faellig ? `<span class="chip ${n <= 14 ? "c-over" : "c-offen"}">jetzt buchen</span>` : `<span class="chip c-geplant">Erinnerung ab ${fmtDate(ab.toISOString().slice(0,10))}</span>`}
+          <span class="todo"><button type="button" data-hotelmail="${esc(t.id)}" title="Erinnerung per E-Mail">✉ E-Mail</button>${canWrite() ? `<button type="button" data-hotelneu="${esc(t.id)}" title="Hotelbuchung eintragen">+ Buchung</button>` : ""}</span></div>
+      </div>`; }).join("")}</div>`
+    : `<div class="empty">Keine offenen Hotelbuchungen. Markieren Sie im Termin „Hotelübernachtung erforderlich“, dann erscheint der Termin hier.</div>`;
+  const tabelle = liste.length ? `<div class="tablebox"><table class="t-hotel"><thead><tr><th>Termin</th><th>Kunde</th><th>Hotel</th><th>Zeitraum</th><th>Status</th><th>Buchungs-Nr.</th><th>Preis</th></tr></thead><tbody>
+      ${liste.map(h => { const t = termine.get(h.terminId); return `<tr data-hotel="${esc(h.id)}" tabindex="0">
+        <td class="num">${t ? fmtDate(t.datum) : "–"}</td><td>${esc(t ? kName(t.kundeId) : "–")}<span class="sub">${esc(t?.schulungsart || "")}</span></td>
+        <td>${esc(h.hotel || "–")}<span class="sub">${esc(h.adresse || "")}</span></td>
+        <td class="num">${h.anreise ? fmtDate(h.anreise) : "–"}${h.abreise ? " – " + fmtDate(h.abreise) : ""}</td>
+        <td>${hotelChip(h.status)}</td><td>${esc(h.buchungsnr || "–")}</td><td class="num">${h.preis !== "" && h.preis != null ? esc(fmtEur(h.preis)) : "–"}</td></tr>`; }).join("")}
+    </tbody></table></div>` : `<div class="empty">${ui.hfilter === "alle" ? "Noch keine Hotelbuchungen eingetragen." : "Keine Hotelbuchungen für kommende Termine."}</div>`;
+  return kopf + `<div class="sec-h"><h2>Hotel noch zu buchen</h2><p>Erinnerung ab ${HOTEL_VORLAUF_TAGE / 7} Wochen vor dem Termin</p></div>${offenHtml}
+    <div class="sec-h"><h2>Hotelbuchungen</h2><p>${liste.length} Buchung${liste.length===1?"":"en"}</p></div>${tabelle}`;
+}
+
+/* ---------- Terminplanung (Numbers) ---------- */
+let plan = null;   // {datei, jahr, eintraege:[...], zuordnung:{firma: kundeId|"__neu"|""}, fehlen:[...], ergebnis}
+const normName = s => String(s||"").toLowerCase().replace(/[äöüß]/g, c => ({ä:"ae",ö:"oe",ü:"ue",ß:"ss"}[c])).normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
+const nameTokens = s => normName(s).split(/[^a-z0-9]+/).filter(w => w.length >= 3);
+// Numbers-Firmenname einem Kunden zuordnen: erst exakt, dann über gemeinsame Namensbestandteile
+function kundeFinden(name){
+  const kompakt = normName(name).replace(/[^a-z0-9]/g, "");
+  for(const k of kunden.values()) if(normName(k.name).replace(/[^a-z0-9]/g, "") === kompakt) return k.id;
+  const a = new Set(nameTokens(name)); if(!a.size) return "";
+  let best = [], bestScore = 0;
+  for(const k of kunden.values()){
+    const b = nameTokens(k.name); if(!b.length) continue;
+    const treffer = b.filter(w => a.has(w)).length; if(!treffer) continue;
+    const score = treffer / Math.min(a.size, b.length);
+    if(score > bestScore){ bestScore = score; best = [k.id]; } else if(score === bestScore) best.push(k.id);
+  }
+  return bestScore >= 0.99 && best.length === 1 ? best[0] : "";
+}
+// CSV (Komma oder Semikolon, Anführungszeichen, Zeilenumbrüche in Zellen)
+function csvLesen(text){
+  text = text.replace(/^\ufeff/, "");
+  const erste = text.split(/\r?\n/, 1)[0] || "";
+  const trenn = (erste.match(/;/g)||[]).length > (erste.match(/,/g)||[]).length ? ";" : ",";
+  const zeilen = []; let zeile = [], zelle = "", inQ = false;
+  for(let i = 0; i < text.length; i++){
+    const c = text[i];
+    if(inQ){ if(c === '"'){ if(text[i+1] === '"'){ zelle += '"'; i++; } else inQ = false; } else zelle += c; continue; }
+    if(c === '"') inQ = true;
+    else if(c === trenn){ zeile.push(zelle); zelle = ""; }
+    else if(c === "\n" || c === "\r"){ if(c === "\r" && text[i+1] === "\n") i++; zeile.push(zelle); zeilen.push(zeile); zeile = []; zelle = ""; }
+    else zelle += c;
+  }
+  if(zelle !== "" || zeile.length){ zeile.push(zelle); zeilen.push(zeile); }
+  return zeilen.map(z => z.map(x => x.replace(/\s+/g, " ").trim()));
+}
+const MONATE = {jan:1, feb:2, mar:3, "mär":3, mrz:3, apr:4, mai:5, jun:6, jul:7, aug:8, sep:9, okt:10, oct:10, nov:11, dez:12, dec:12};
+// Datumstext aus der Tabelle lesen – das Jahr kommt immer aus dem gewählten Planungsjahr
+function datumLesen(s, jahr){
+  s = String(s||"").trim(); if(!s) return null;
+  let tag, mon;
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if(m){ tag = +m[3]; mon = +m[2]; }
+  else if((m = s.match(/^\s*(\d{1,2})\.\s*([A-Za-zÄäÖöÜü]{3})/)) && MONATE[m[2].toLowerCase()]){ tag = +m[1]; mon = MONATE[m[2].toLowerCase()]; }
+  else { const mm = s.match(/\d{1,2}\.(\d{1,2})(?:\.|\b)/), dd = s.match(/^\s*(\d{1,2})\./); if(!mm || !dd) return null; tag = +dd[1]; mon = +mm[1]; }
+  const d = new Date(jahr, mon - 1, tag); if(d.getMonth() !== mon - 1) return null;
+  const t = s.match(/(\d{1,2})[.:](\d{2})\s*Uhr/) || s.match(/(\d{1,2})()\s*Uhr/);
+  const iso = `${jahr}-${String(mon).padStart(2,"0")}-${String(tag).padStart(2,"0")}`;
+  const nurDatum = /^(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\.\d{1,2}\.(\d{2}|\d{4})?)$/.test(s);
+  return {datum: iso, uhrzeit: t ? `${String(+t[1]).padStart(2,"0")}:${t[2] || "00"}` : "", abgesagt: /abgesagt|storniert/i.test(s), notiz: nurDatum ? "" : `Aus Numbers-Terminplanung: „${s}“`};
+}
+const KURS = /^(Fortbildung Gb|Gb-|Sicherungsplan)/i;
+function planLesen(text, jahr){
+  const z = csvLesen(text);
+  const kopfIdx = z.findIndex(r => /^firma$/i.test(r[0] || ""));
+  const kopf = kopfIdx >= 0 ? z[kopfIdx] : [];
+  let spalten = kopf.map((h, i) => /termin/i.test(h) ? i : -1).filter(i => i >= 0);
+  if(!spalten.length) spalten = [2,3,4,5,6];
+  const eintraege = [], uebersprungen = [];
+  let firma = "";
+  for(const r of z.slice(kopfIdx + 1)){
+    const f = r[0] || "";
+    if(/^(strober bürotage|eigene firma)/i.test(f)) break;
+    if(/^strober-kurse$/i.test(f)){ firma = "Strober-Kurse"; continue; }
+    let art = r[1] || "", ort = "";
+    if(f && KURS.test(f)){ art = f; ort = /online/i.test(f) ? "online" : ""; }
+    else if(f) firma = f;
+    const kundeName = f && KURS.test(f) ? "Strober-Kurse" : firma;
+    if(!kundeName) continue;
+    for(const i of spalten){
+      const zelle = r[i]; if(!zelle) continue;
+      const d = datumLesen(zelle, jahr);
+      if(!d){ uebersprungen.push(`${kundeName} · ${art || "–"} · „${zelle}“`); continue; }
+      eintraege.push({firma: kundeName, art, ort, ...d});
+    }
+  }
+  return {eintraege, uebersprungen};
+}
+function planAuswerten(){
+  if(!plan) return;
+  const heute = todayISO();
+  for(const e of plan.eintraege){
+    const kid = plan.zuordnung[e.firma];
+    e.kundeId = kid && kid !== "__neu" ? kid : "";
+    e.vorhanden = e.kundeId ? [...termine.values()].find(t => t.kundeId === e.kundeId && t.datum === e.datum && (t.schulungsart||"") === (e.art||"")) : null;
+    e.status = !kid ? "fehlt" : e.vorhanden ? "vorhanden" : "neu";
+  }
+  // Künftige, geplante App-Termine der zugeordneten Kunden im Planungsjahr, die in Numbers nicht (mehr) vorkommen
+  const kids = new Set(Object.values(plan.zuordnung).filter(v => v && v !== "__neu"));
+  const inNumbers = new Set(plan.eintraege.filter(e => e.kundeId).map(e => e.kundeId + "|" + e.datum));
+  plan.fehlen = [...termine.values()].filter(t => kids.has(t.kundeId) && t.status === "geplant" && t.datum >= heute && t.datum.startsWith(String(plan.jahr)) && !inNumbers.has(t.kundeId + "|" + t.datum))
+    .sort((a,b) => a.datum.localeCompare(b.datum));
+}
+
+function renderPlanung(){
+  const link = einstellungen.get("numbers_link") || "";
+  const mail = erinnerungMail();
+  const dis = canWrite() ? "" : "disabled";
+  const jahrJetzt = new Date().getFullYear();
+  let vorschau = "";
+  if(plan){
+    planAuswerten();
+    const firmen = [...new Set(plan.eintraege.map(e => e.firma))].sort((a,b) => a.localeCompare(b, "de"));
+    const kOpts = sel => [...kunden.values()].sort((a,b) => a.name.localeCompare(b.name,"de")).map(k => `<option value="${esc(k.id)}" ${sel===k.id?"selected":""}>${esc(k.name)}</option>`).join("");
+    const n = s => plan.eintraege.filter(e => e.status === s).length;
+    const offeneZuordnung = firmen.filter(f => !plan.zuordnung[f]).length;
+    vorschau = `<div class="plan-res">
+      <div class="plan-sum"><span class="chip c-erledigt">${n("neu")} neu</span><span class="chip c-geplant">${n("vorhanden")} schon vorhanden</span>${n("fehlt") ? `<span class="chip c-over">${n("fehlt")} ohne Kundenzuordnung</span>` : ""}${plan.uebersprungen.length ? `<span class="chip c-entfaellt">${plan.uebersprungen.length} ohne Datum übersprungen</span>` : ""}<span class="sub-l">Datei: ${esc(plan.datei)} · Jahr ${plan.jahr}</span></div>
+      <h3>1. Kunden zuordnen ${offeneZuordnung ? `<span class="chip c-over">${offeneZuordnung} offen</span>` : `<span class="chip c-erledigt">alle zugeordnet</span>`}</h3>
+      <div class="tablebox"><table class="t-plan"><thead><tr><th>Firma in Numbers</th><th>Kunde in der App</th><th>Termine</th></tr></thead><tbody>
+        ${firmen.map(f => `<tr><td>${esc(f)}</td><td><select data-zuord="${esc(f)}" ${dis}><option value="">– nicht übernehmen –</option><option value="__neu" ${plan.zuordnung[f]==="__neu"?"selected":""}>➕ als neuen eigenen Kunden anlegen</option>${kOpts(plan.zuordnung[f])}</select></td><td class="num">${plan.eintraege.filter(e => e.firma === f).length}</td></tr>`).join("")}
+      </tbody></table></div>
+      <h3>2. Termine prüfen</h3>
+      <div class="tablebox plan-scroll"><table class="t-plan"><thead><tr><th>Datum</th><th>Firma</th><th>Art</th><th>Status</th></tr></thead><tbody>
+        ${plan.eintraege.slice().sort((a,b) => a.datum.localeCompare(b.datum)).map(e => `<tr><td class="num">${fmtDate(e.datum)}${e.uhrzeit ? `<span class="sub">${e.uhrzeit} Uhr</span>` : ""}</td><td>${esc(e.firma)}</td><td>${esc(e.art || "–")}${e.abgesagt ? ` <span class="chip c-abgesagt">abgesagt</span>` : ""}</td>
+          <td>${e.status === "neu" ? `<span class="chip c-erledigt">neu</span>` : e.status === "vorhanden" ? `<span class="chip c-geplant">vorhanden</span>` : `<span class="chip c-over">Kunde fehlt</span>`}</td></tr>`).join("")}
+      </tbody></table></div>
+      ${plan.fehlen.length ? `<h3>3. In der App, aber nicht (mehr) in Numbers <span class="chip c-offen">${plan.fehlen.length}</span></h3>
+        <p class="er-hint">Künftige, geplante Termine der zugeordneten Kunden im Jahr ${plan.jahr}, die in der Datei nicht vorkommen – z. B. weil der Termin in Numbers verschoben wurde.</p>
+        <div class="klist">${plan.fehlen.map(t => `<label class="trow plan-fehlt"><input type="checkbox" data-absagen="${esc(t.id)}" ${dis}><span class="when">${fmtDate(t.datum)}</span><span class="what"><b>${esc(kName(t.kundeId))}</b><br><span>${esc(t.schulungsart || "")}</span></span></label>`).join("")}</div>
+        ${canWrite() ? `<div class="tn-actions"><button class="btn small" type="button" id="np_absagen">Ausgewählte als „abgesagt“ markieren</button></div>` : ""}` : ""}
+      <div class="tn-actions plan-go">
+        ${canWrite() ? `<button class="btn primary" type="button" id="np_import" ${n("neu") || firmen.some(f => plan.zuordnung[f] === "__neu") ? "" : "disabled"}>${n("neu") + plan.eintraege.filter(e => e.status === "fehlt" && plan.zuordnung[e.firma] === "__neu").length} Termine übernehmen</button>` : ""}
+        <button class="btn" type="button" id="np_ics_plan">📅 Kalenderdatei für diese ${plan.eintraege.filter(e => e.status !== "fehlt").length} Termine</button>
+        <button class="btn" type="button" id="np_verwerfen">Vorschau schließen</button>
+      </div>
+      ${plan.uebersprungen.length ? `<details class="plan-skip"><summary>${plan.uebersprungen.length} Einträge ohne Datum übersprungen</summary><ul>${plan.uebersprungen.map(x => `<li>${esc(x)}</li>`).join("")}</ul></details>` : ""}
+    </div>`;
+  }
+  return `
+  <section class="card">
+    <h2>📊 Numbers-Tabelle „Terminplanung“</h2>
+    ${link ? `<p><a class="btn primary" href="${esc(link)}" target="_blank" rel="noopener noreferrer">Tabelle öffnen (Lesemodus)</a></p>
+      <p class="er-hint">Öffnet Ihre Tabelle über den iCloud-Freigabelink. Damit sie nur gelesen werden kann, geben Sie sie in Numbers mit „Nur ansehen“ frei.</p>`
+      : `<p class="er-hint">Noch kein Link hinterlegt. So erhalten Sie ihn: Numbers → Tabelle öffnen → <b>Teilen</b> (Symbol oben) → <b>Zusammenarbeiten</b> → Zugriff „Jeder mit dem Link“, Berechtigung <b>„Nur ansehen“</b> → <b>Link kopieren</b>. Dann unten einfügen.</p>`}
+  </section>
+  <section class="card">
+    <h2>🔄 Termine aus Numbers übernehmen</h2>
+    <ol class="plan-steps">
+      <li>In Numbers: <b>Ablage → Exportieren → CSV …</b> → <b>Weiter</b> → Speichern. Numbers erstellt je Tabellenblatt eine Datei, z. B. „Termin 2027-Tabelle 1.csv“.</li>
+      <li>Hier das Planungsjahr wählen und die Datei des passenden Blatts auswählen.</li>
+      <li>Vorschau prüfen, Kunden zuordnen und übernehmen. Bereits vorhandene Termine werden nicht doppelt angelegt.</li>
+    </ol>
+    <div class="filters">
+      <select id="np_jahr" aria-label="Planungsjahr">${[jahrJetzt - 1, jahrJetzt, jahrJetzt + 1, jahrJetzt + 2].map(j => `<option ${(plan?.jahr || jahrJetzt) === j ? "selected" : ""}>${j}</option>`).join("")}</select>
+      <label class="btn" for="np_file">📄 CSV-Datei auswählen</label><input id="np_file" type="file" accept=".csv,text/csv" hidden>
+    </div>
+    ${vorschau}
+  </section>
+  <section class="card">
+    <h2>📅 Apple-Kalender aktualisieren</h2>
+    <p class="er-hint">Erstellt eine Kalenderdatei mit allen Terminen (Titel: Firma – Schulungsart). Beim Öffnen fragt der Kalender, in welchen Kalender sie übernommen werden sollen, z. B. „Firma“. Wiederholtes Übernehmen aktualisiert die Einträge, statt sie zu verdoppeln; abgesagte Termine werden als abgesagt markiert.</p>
+    <div class="tn-actions">
+      <button class="btn" type="button" id="np_ics_kuenftig">Alle künftigen Termine</button>
+      <button class="btn" type="button" id="np_ics_jahr">Alle Termine ${jahrJetzt}</button>
+    </div>
+  </section>
+  <section class="card">
+    <h2>⚙️ Einstellungen</h2>
+    <div class="grid">
+      <div class="field wide"><label for="np_link">Link zur Numbers-Tabelle (iCloud)</label><input id="np_link" type="url" placeholder="https://www.icloud.com/numbers/…" value="${esc(link)}" ${dis}></div>
+      <div class="field wide"><label for="np_mail">E-Mail-Adresse für Erinnerungen (Bericht, Hotel)</label><input id="np_mail" type="email" placeholder="name@firma.de" value="${esc(mail)}" ${dis}></div>
+    </div>
+    ${canWrite() ? `<div class="tn-actions"><button class="btn primary" type="button" id="np_save">Einstellungen speichern</button></div>` : ""}
+    <p class="er-hint">Die Einstellungen werden geschützt in Ihrer Datenbank gespeichert und gelten auf allen Geräten.</p>
+  </section>`;
+}
+
+async function einstellungSpeichern(schluessel, wert){
+  const {data, error} = await sb.from("einstellungen").upsert({schluessel, wert}).select();
+  if(error) throw error;
+  if(data?.[0]) einstellungen.set(data[0].schluessel, data[0].wert);
+}
+
+function bindPlanung(){
+  const sv = $("#np_save");
+  if(sv) sv.onclick = async () => {
+    const link = $("#np_link").value.trim(), mail = $("#np_mail").value.trim();
+    if(link && !/^https:\/\//i.test(link)){ toast("Der Link muss mit https:// beginnen"); $("#np_link").focus(); return; }
+    if(mail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)){ toast("Bitte eine gültige E-Mail-Adresse eingeben"); $("#np_mail").focus(); return; }
+    sv.disabled = true;
+    try { await einstellungSpeichern("numbers_link", link); await einstellungSpeichern("erinnerung_mail", mail); saveSnapshot(); render(); toast("Einstellungen gespeichert"); }
+    catch(e){ sv.disabled = false; toast(/einstellungen/.test(e?.message||"") ? "Die Datenbank ist noch nicht erweitert (SQL-Schritt fehlt)." : errText(e)); }
+  };
+  const jahrSel = $("#np_jahr");
+  if(jahrSel) jahrSel.onchange = () => { if(plan){ plan.jahr = +jahrSel.value; const neu = planLesen(plan.text, plan.jahr); plan.eintraege = neu.eintraege; plan.uebersprungen = neu.uebersprungen; render(); } };
+  const file = $("#np_file");
+  if(file) file.onchange = async () => {
+    const f = file.files?.[0]; if(!f) return;
+    const text = await f.text();
+    const jahrDatei = (f.name.match(/20\d{2}/) || [])[0];
+    const jahr = jahrDatei ? +jahrDatei : +($("#np_jahr")?.value || new Date().getFullYear());
+    const {eintraege, uebersprungen} = planLesen(text, jahr);
+    if(!eintraege.length){ toast("In der Datei wurden keine Termine gefunden. Bitte die CSV-Datei eines Jahresblatts wählen."); return; }
+    const zuordnung = {};
+    for(const firma of new Set(eintraege.map(e => e.firma))) zuordnung[firma] = kundeFinden(firma);
+    plan = {datei: f.name, text, jahr, eintraege, uebersprungen, zuordnung};
+    render(); toast(`${eintraege.length} Termine gelesen`);
+  };
+  document.querySelectorAll("[data-zuord]").forEach(s => s.onchange = () => { plan.zuordnung[s.dataset.zuord] = s.value; render(); });
+  const vw = $("#np_verwerfen"); if(vw) vw.onclick = () => { plan = null; render(); };
+  const imp = $("#np_import"); if(imp) imp.onclick = () => planUebernehmen(imp);
+  const abs = $("#np_absagen");
+  if(abs) abs.onclick = async () => {
+    const ids = [...document.querySelectorAll("[data-absagen]:checked")].map(c => c.dataset.absagen);
+    if(!ids.length){ toast("Bitte zuerst Termine auswählen"); return; }
+    abs.disabled = true;
+    const {data, error} = await sb.from("termine").update({status: "abgesagt"}).in("id", ids).select();
+    abs.disabled = false;
+    if(error){ toast(errText(error)); return; }
+    (data||[]).forEach(applyTermin); saveSnapshot(); render(); toast(`${ids.length} Termin(e) als abgesagt markiert`);
+  };
+  const icsPlan = $("#np_ics_plan");
+  if(icsPlan) icsPlan.onclick = () => {
+    const liste = plan.eintraege.filter(e => e.status !== "fehlt").map(e => e.vorhanden || {id: `plan-${e.kundeId}-${e.datum}-${normName(e.art).replace(/[^a-z0-9]/g, "")}`, kundeId: e.kundeId, datum: e.datum, uhrzeit: e.uhrzeit, ort: e.ort, schulungsart: e.art, status: e.abgesagt ? "abgesagt" : "geplant"});
+    kalenderVieleTermine(liste, `Termine_${plan.jahr}`);
+  };
+  const icsK = $("#np_ics_kuenftig"); if(icsK) icsK.onclick = () => kalenderVieleTermine([...termine.values()].filter(t => t.datum >= todayISO()), "Termine_kuenftig");
+  const icsJ = $("#np_ics_jahr"); if(icsJ) icsJ.onclick = () => { const j = String(new Date().getFullYear()); kalenderVieleTermine([...termine.values()].filter(t => (t.datum||"").startsWith(j)), `Termine_${j}`); };
+}
+
+async function planUebernehmen(btn){
+  if(!plan || !canWrite()) return;
+  btn.disabled = true;
+  try {
+    // 1) neue Kunden anlegen
+    const neueFirmen = Object.entries(plan.zuordnung).filter(([, v]) => v === "__neu").map(([f]) => f);
+    if(neueFirmen.length){
+      const {data, error} = await sb.from("kunden").insert(neueFirmen.map(f => ({name: f, ort: f.includes(", ") ? f.split(", ").slice(1).join(", ") : "", auftraggeber: "eigen"}))).select();
+      if(error) throw error;
+      for(const r of data){ applyKunde(r); const f = neueFirmen.find(x => x === r.name); if(f) plan.zuordnung[f] = r.id; }
+    }
+    planAuswerten();
+    // 2) neue Termine anlegen (vergangene als erledigt, künftige als geplant)
+    const heute = todayISO();
+    const rows = plan.eintraege.filter(e => e.status === "neu").map(e => {
+      const fertig = !e.abgesagt && e.datum < heute, st = fertig ? "erledigt" : "offen";
+      return {kunde_id: e.kundeId, datum: e.datum, uhrzeit: e.uhrzeit || "", ort: e.ort || "", schulungsart: e.art || "",
+        status: e.abgesagt ? "abgesagt" : fertig ? "durchgefuehrt" : "geplant",
+        bericht_status: st, besch_status: st, rechnung_status: st, univelop_status: fertig ? "erledigt" : "offen",
+        notizen: [e.notiz, fertig ? "Import: Bericht, Bescheinigungen und Rechnung als erledigt übernommen." : ""].filter(Boolean).join(" ")};
+    });
+    let angelegt = 0;
+    for(let i = 0; i < rows.length; i += 200){
+      const {data, error} = await sb.from("termine").insert(rows.slice(i, i + 200)).select();
+      if(error) throw error;
+      (data||[]).forEach(applyTermin); angelegt += (data||[]).length;
+    }
+    saveSnapshot(); render();
+    toast(`${angelegt} Termine übernommen${neueFirmen.length ? `, ${neueFirmen.length} Kunden angelegt` : ""}`);
+  } catch(e){ btn.disabled = false; toast(errText(e)); }
+}
+
+/* ---------- Kalenderdateien (.ics) ---------- */
+const icsText = v => String(v||"").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+const icsFalten = z => { const out = []; let rest = z; while(rest.length > 74){ out.push(rest.slice(0, 74)); rest = " " + rest.slice(74); } out.push(rest); return out.join("\r\n"); };
+const icsDatum = iso => iso.replace(/-/g, "");
+function icsBauen(ereignisse, kalenderName){
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+  const seq = Math.floor(Date.now() / 60000) % 2147483647;   // neuere Datei ersetzt ältere Einträge
+  const pad = n => String(n).padStart(2, "0");
+  const zeilen = ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Kundendatenbank Schulungen//DE","CALSCALE:GREGORIAN","METHOD:PUBLISH"];
+  if(kalenderName) zeilen.push(`X-WR-CALNAME:${icsText(kalenderName)}`);
+  for(const e of ereignisse){
+    zeilen.push("BEGIN:VEVENT", `UID:${e.uid}@kundendatenbank`, `DTSTAMP:${stamp}`, `SEQUENCE:${seq}`);
+    if(e.zeit){
+      const [h, m] = e.zeit.split(":").map(Number);
+      const ende = new Date(e.datum + "T00:00:00"); ende.setHours(h, (m||0) + (e.dauerMin || 60));
+      zeilen.push(`DTSTART:${icsDatum(e.datum)}T${pad(h)}${pad(m||0)}00`, `DTEND:${ende.getFullYear()}${pad(ende.getMonth()+1)}${pad(ende.getDate())}T${pad(ende.getHours())}${pad(ende.getMinutes())}00`);
+    } else {
+      const n = new Date(e.datum + "T12:00:00"); n.setDate(n.getDate() + 1);
+      zeilen.push(`DTSTART;VALUE=DATE:${icsDatum(e.datum)}`, `DTEND;VALUE=DATE:${icsDatum(n.toISOString().slice(0,10))}`);
+    }
+    zeilen.push(`SUMMARY:${icsText(e.titel)}`);
+    if(e.ort) zeilen.push(`LOCATION:${icsText(e.ort)}`);
+    if(e.notiz) zeilen.push(`DESCRIPTION:${icsText(e.notiz)}`);
+    if(e.abgesagt) zeilen.push("STATUS:CANCELLED");
+    if(e.alarm) zeilen.push("BEGIN:VALARM","ACTION:DISPLAY",`DESCRIPTION:${icsText(e.titel)}`,"TRIGGER:PT0M","END:VALARM");
+    zeilen.push("END:VEVENT");
+  }
+  zeilen.push("END:VCALENDAR");
+  return zeilen.map(icsFalten).join("\r\n") + "\r\n";
+}
+async function icsTeilen(name, ics, titel){
+  const file = new File([ics], name, {type:"text/calendar"});
+  // iPhone/iPad: Teilen-Menü (Kalender oder "In Dateien sichern") – die App bleibt dabei geöffnet
+  if(navigator.canShare && navigator.canShare({files:[file]}) && /iPhone|iPad|Macintosh/.test(navigator.userAgent) && "ontouchend" in document){
+    try { await navigator.share({files:[file], title:titel}); return; } catch(e){ if(e.name === "AbortError") return; }
+  }
+  // Mac/PC: Datei herunterladen, Doppelklick öffnet den Kalender
+  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  toast("Kalenderdatei erstellt – Datei öffnen, um sie in den Kalender zu übernehmen");
+}
+async function kalenderVieleTermine(liste, name){
+  liste = liste.filter(t => t && t.datum && t.kundeId);
+  if(!liste.length){ toast("Keine Termine für die Kalenderdatei gefunden"); return; }
+  const app = location.origin + location.pathname;
+  const ereignisse = liste.map(t => ({
+    uid: t.id, datum: t.datum, zeit: t.uhrzeit || "", dauerMin: 60,
+    titel: `${kName(t.kundeId)}${t.schulungsart ? " – " + t.schulungsart : ""}`,
+    ort: t.ort || kunden.get(t.kundeId)?.ort || "",
+    notiz: [`Kunde: ${kName(t.kundeId)}`, t.schulungsart ? `Schulungsart: ${t.schulungsart}` : "", t.teilnehmer ? `Teilnehmer: ${t.teilnehmer}` : "", `Kundendatenbank: ${app}`].filter(Boolean).join("\n"),
+    abgesagt: t.status === "abgesagt"
+  }));
+  await icsTeilen(`${dateiName(name)}.ics`, icsBauen(ereignisse, "Kundendatenbank Termine"), name);
+}
 
 /* ---------- Laden & Echtzeit ---------- */
 async function fetchAll(table){
@@ -879,9 +1395,13 @@ async function fetchAll(table){
 
 async function loadAll(){
   try {
-    const [ks, ts] = await Promise.all([fetchAll("kunden"), fetchAll("termine")]);
+    // Hotelbuchungen und Einstellungen sind optional (fehlen, solange die Datenbank-Erweiterung 06 nicht ausgeführt ist)
+    const optional = tab => fetchAll(tab).catch(() => []);
+    const [ks, ts, hs, es] = await Promise.all([fetchAll("kunden"), fetchAll("termine"), optional("hotelbuchungen"), optional("einstellungen")]);
     kunden = new Map(ks.map(r => [r.id, rowToKunde(r)]));
     termine = new Map(ts.map(r => [r.id, rowToTermin(r)]));
+    hotels = new Map(hs.map(r => [r.id, rowToHotel(r)]));
+    einstellungen = new Map(es.map(r => [r.schluessel, r.wert]));
     loaded = true; offlineMode = false;
     saveSnapshot(); setStatus("");
     render();
@@ -912,6 +1432,15 @@ function subscribe(){
       const rid = p.new?.id || p.old?.id;
       if(!(openDialog && openDialog.type === "termin" && openDialog.id === rid && p.new?.geaendert_am === openDialog.stamp)) notifyRemoteChange("termin", rid);
       saveSnapshot(); render();
+    })
+    .on("postgres_changes", {event:"*", schema:"public", table:"hotelbuchungen"}, p => {
+      if(p.eventType === "DELETE") hotels.delete(p.old.id); else hotels.set(p.new.id, rowToHotel(p.new));
+      notifyRemoteChange("hotel", p.new?.id || p.old?.id);
+      saveSnapshot(); render();
+    })
+    .on("postgres_changes", {event:"*", schema:"public", table:"einstellungen"}, p => {
+      if(p.eventType === "DELETE") einstellungen.delete(p.old.schluessel); else einstellungen.set(p.new.schluessel, p.new.wert);
+      saveSnapshot(); if(!openDialog) render();
     })
     .subscribe(status => {
       if(status === "SUBSCRIBED"){ if(liveState !== "live"){ setLive("live"); if(loaded && offlineMode) loadAll(); } }
@@ -968,7 +1497,7 @@ $("#logoutBtn").onclick = async () => {
   try { localStorage.removeItem(SNAP_KEY); } catch(e){}
   if(channel){ sb.removeChannel(channel); channel = null; }
   await sb.auth.signOut();
-  kunden.clear(); termine.clear(); loaded = false;
+  kunden.clear(); termine.clear(); hotels.clear(); einstellungen.clear(); plan = null; loaded = false;
 };
 
 $("#setupForm").addEventListener("submit", e => {

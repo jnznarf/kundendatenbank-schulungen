@@ -130,6 +130,25 @@ button.link:hover{text-decoration:underline}
 .filters .segf{align-self:stretch}
 .hint{font-size:13px;color:var(--muted);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .hon-ind{margin-top:12px;padding-top:12px;border-top:1px dashed var(--line)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;margin-bottom:14px;min-width:0}
+.card h2{margin-bottom:10px}
+.card p{margin:0 0 8px}
+.chk{display:flex;align-items:center;gap:8px;font-size:14px;align-self:end;min-height:40px;cursor:pointer}
+.chk input{width:18px;height:18px}
+.plan-steps{margin:0 0 12px;padding-left:20px;color:var(--muted);font-size:14px;display:flex;flex-direction:column;gap:4px}
+.plan-res{margin-top:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.plan-res h3{margin-top:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.plan-sum{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.plan-sum .sub-l{color:var(--muted);font-size:12px}
+.plan-scroll{max-height:380px;overflow:auto}
+table.t-plan{min-width:520px}
+table.t-plan tbody tr{cursor:default}
+table.t-plan select{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:6px 8px;max-width:100%;min-width:220px}
+.plan-fehlt{grid-template-columns:24px 110px minmax(0,1fr) !important;cursor:pointer}
+.plan-go{padding-top:6px;border-top:1px dashed var(--line)}
+.plan-skip{font-size:13px;color:var(--muted)}
+.plan-skip ul{margin:6px 0 0;padding-left:18px}
+table.t-hotel{min-width:780px}
 .inhalte-h{display:flex;justify-content:space-between;align-items:flex-end;gap:8px;flex-wrap:wrap}
 .inhalte-h .sub-l{font-weight:400;color:var(--muted)}
 .field textarea.inhalte-liste{line-height:1.55;overflow:hidden;resize:none}
@@ -262,6 +281,8 @@ legend{font-family:var(--f-head);font-weight:650;font-size:15px;padding:0 6px;di
     <button class="tab" role="tab" data-view="todos" type="button">Offene ToDos<span class="cnt" id="cntTodos">0</span></button>
     <button class="tab" role="tab" data-view="termine" type="button">Termine<span class="cnt" id="cntTermine">0</span></button>
     <button class="tab" role="tab" data-view="kunden" type="button">Kunden<span class="cnt" id="cntKunden">0</span></button>
+    <button class="tab" role="tab" data-view="planung" type="button">Terminplanung</button>
+    <button class="tab" role="tab" data-view="hotels" type="button">Hotels<span class="cnt" id="cntHotels">0</span></button>
   </nav>
   <div id="status"></div>
   <main id="view"><div class="empty"><strong>Daten werden geladen …</strong></div></main>
