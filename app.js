@@ -7,7 +7,7 @@
 
 // Versionsnummer der App: Jahr.Version.Update (z. B. 26.12.01) – bei jeder Veröffentlichung
 // zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "26.12.05";
+const APP_VERSION = "26.12.06";
 
 const SCHULUNGSARTEN = [
   "Unterweisung nach Kap. 1.3 ADR/RID",
@@ -1298,9 +1298,9 @@ function renderPlanung(){
   return `
   <section class="card">
     <h2>📊 Numbers-Tabelle „Terminplanung“</h2>
-    ${link ? `<p><a class="btn primary" href="${esc(link)}" target="_blank" rel="noopener noreferrer">Tabelle öffnen (Lesemodus)</a></p>
-      <p class="er-hint">Öffnet Ihre Tabelle über den iCloud-Freigabelink. Damit sie nur gelesen werden kann, geben Sie sie in Numbers mit „Nur ansehen“ frei.</p>`
-      : `<p class="er-hint">Noch kein Link hinterlegt. So erhalten Sie ihn: Numbers → Tabelle öffnen → <b>Teilen</b> (Symbol oben) → <b>Zusammenarbeiten</b> → Zugriff „Jeder mit dem Link“, Berechtigung <b>„Nur ansehen“</b> → <b>Link kopieren</b>. Dann unten einfügen.</p>`}
+    ${link ? `<p><a class="btn primary" href="${esc(link)}" target="_blank" rel="noopener noreferrer">Tabelle öffnen</a></p>
+      <p class="er-hint">Öffnet Ihre Tabelle über den iCloud-Freigabelink. Ob sie dort nur angesehen oder auch bearbeitet werden kann, legen Sie in Numbers unter <b>Zusammenarbeit verwalten → Berechtigung</b> fest. Bei „Änderungen möglich“ kann jeder mit dem Link bearbeiten – den Link daher nicht weitergeben.</p>`
+      : `<p class="er-hint">Noch kein Link hinterlegt. So erhalten Sie ihn: Numbers → Tabelle öffnen → <b>Zusammenarbeit</b> (Symbol oben) → Zugriff „Jeder mit dem Link“ (oder gezielt eingeladene Personen), Berechtigung <b>„Änderungen möglich“</b> oder „Nur ansehen“ → <b>Link kopieren</b>. Dann unten einfügen.</p>`}
   </section>
   <section class="card">
     <h2>🔄 Termine aus Numbers übernehmen</h2>
