@@ -7,7 +7,7 @@
 
 // Versionsnummer der App: Jahr.Version.Update (z. B. 26.12.01) – bei jeder Veröffentlichung
 // zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "26.12.02";
+const APP_VERSION = "26.12.03";
 
 const SCHULUNGSARTEN = [
   "Unterweisung nach Kap. 1.3 ADR/RID",
@@ -1086,14 +1086,14 @@ function kundeFinden(name){
   let best = [], bestScore = 0;
   for(const k of kunden.values()){
     const b = nameTokens(k.name); if(!b.length) continue;
-    const treffer = b.filter(w => a.has(w)).length; if(!treffer) continue;
+    const treffer = b.filter(w => a.has(w) || [...a].some(x => x.length >= 4 && w.length >= 4 && (w.startsWith(x) || x.startsWith(w)))).length; if(!treffer) continue;
     const score = treffer / Math.min(a.size, b.length);
     if(score > bestScore){ bestScore = score; best = [k.id]; } else if(score === bestScore) best.push(k.id);
   }
   return bestScore >= 0.99 && best.length === 1 ? best[0] : "";
 }
 // CSV (Komma oder Semikolon, Anführungszeichen, Zeilenumbrüche in Zellen)
-function csvLesen(text){
+function csvLesen(text, umbruecheBehalten){
   text = text.replace(/^\ufeff/, "");
   const erste = text.split(/\r?\n/, 1)[0] || "";
   const trenn = (erste.match(/;/g)||[]).length > (erste.match(/,/g)||[]).length ? ";" : ",";
@@ -1107,7 +1107,9 @@ function csvLesen(text){
     else zelle += c;
   }
   if(zelle !== "" || zeile.length){ zeile.push(zelle); zeilen.push(zeile); }
-  return zeilen.map(z => z.map(x => x.replace(/\s+/g, " ").trim()));
+  return zeilen.map(z => z.map(x => umbruecheBehalten
+    ? x.replace(/\r/g, "").split("\n").map(l => l.replace(/[ \t]+/g, " ").trim()).join("\n").trim()
+    : x.replace(/\s+/g, " ").trim()));
 }
 const MONATE = {jan:1, feb:2, mar:3, "mär":3, mrz:3, apr:4, mai:5, jun:6, jul:7, aug:8, sep:9, okt:10, oct:10, nov:11, dez:12, dec:12};
 // Datumstext aus der Tabelle lesen – das Jahr kommt immer aus dem gewählten Planungsjahr
@@ -1124,8 +1126,11 @@ function datumLesen(s, jahr){
   const nurDatum = /^(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\.\d{1,2}\.(\d{2}|\d{4})?)$/.test(s);
   return {datum: iso, uhrzeit: t ? `${String(+t[1]).padStart(2,"0")}:${t[2] || "00"}` : "", abgesagt: /abgesagt|storniert/i.test(s), notiz: nurDatum ? "" : `Aus Numbers-Terminplanung: „${s}“`};
 }
-const KURS = /^(Fortbildung Gb|Gb-|Sicherungsplan)/i;
+const KURS = /^(Fortbildung Gb|Gb[- ]|Sicherung)/i;
 function planLesen(text, jahr){
+  // Jahreskalender (Monate als Spalten, Tage als Zeilen)?
+  const kopf0 = (csvLesen(text.split(/\r?\n/, 1)[0] || "")[0] || []).map(x => x.toLowerCase());
+  if(KALENDER_MONATE.filter(m => kopf0.includes(m)).length >= 6) return planLesenKalender(text, jahr);
   const z = csvLesen(text);
   const kopfIdx = z.findIndex(r => /^firma$/i.test(r[0] || ""));
   const kopf = kopfIdx >= 0 ? z[kopfIdx] : [];
@@ -1151,13 +1156,80 @@ function planLesen(text, jahr){
   }
   return {eintraege, uebersprungen};
 }
+/* --- Jahreskalender: je Monat 5 Spalten (Tag, Wochentag, Eintrag 1, Eintrag 2, Randnotiz) --- */
+const KALENDER_MONATE = ["januar","februar","märz","april","mai","juni","juli","august","september","oktober","november","dezember"];
+// Einträge, die keine Kundentermine sind (Feiertage, Urlaub, Reisen, Eigenes)
+const KEIN_TERMIN = /^(neujahr|tag der (arbeit|dt|deutschen)|allerheiligen|heiligabend|\d\.?\s*weih|weihnacht|silvester|\d\.?\s*advent|oster|karfreitag|pfingst|fronleichnam|christi himmelfahrt|muttertag|rosenmontag|karneval|frei\b|ur\s*l\s*aub|urlaub|anreise|anfahrt|rückreise|abreise|abflug|ankunft|trainert|zug$)|musical|gefahrguttage/i;
+// Beginn der Terminart innerhalb eines Eintrags
+const ART_START = /(?:^|\s)(Begehung|B\.?\s*\d|SCH\b|Sch\b|LaSi|ADR|BP\b|IMDG|Neuerungen|Grundkurs|Gb\b|Prüfungsvorbereitung|Unterweisung|Kurs\b|Führungskräfte|Verpacker|CTU|IATA|Batterien|Vortrag)/;
+const ZAEHLER = /\s*\b\d+\s*v\.?\s*\d+\b\.?/;
+function zeitLesen(t){
+  let m = t.match(/(\d{1,2})(?:[:.](\d{2}))?\s*[–-]\s*\d{1,2}(?:[:.]\d{2})?\s*Uhr/) || t.match(/(\d{1,2})[:.](\d{2})\s*Uhr/) || t.match(/(\d{1,2})()\s*Uhr/);
+  return m ? `${String(+m[1]).padStart(2,"0")}:${m[2] || "00"}` : "";
+}
+function eintragZerlegen(text){
+  const zeilen = text.split("\n").map(z => z.trim()).filter(Boolean);
+  const voll = zeilen.join(" ");
+  if(KURS.test(voll)) return {firma: "Strober-Kurse", art: voll.replace(/\s+/g, " ")};
+  const firma = [], art = [];
+  for(const z of zeilen){
+    if(art.length){ art.push(z); continue; }
+    const m = z.match(ART_START);
+    if(m){
+      const pos = m.index + (m[0].startsWith(" ") ? 1 : 0);
+      if(pos === 0 && firma.length){ art.push(z); continue; }
+      if(pos > 0){ firma.push(z.slice(0, pos).trim()); art.push(z.slice(pos).trim()); continue; }
+    }
+    firma.push(z);
+  }
+  let f = firma.join(" ").replace(/\b\d{5}\b/g, "").replace(/\s+/g, " ").trim(), a = art.join(" · ").replace(/\s+/g, " ").trim();
+  const zm = f.match(ZAEHLER); if(zm){ f = f.replace(ZAEHLER, "").trim(); a = [a, `(${zm[0].trim()})`].filter(Boolean).join(" "); }
+  // Angaben wie "1 Tag" am Ende des Firmennamens gehören zur Terminart
+  const tm = f.match(/\s+(\d+\.?\s*Tag(e)?)$/i); if(tm){ f = f.slice(0, tm.index).trim(); a = [tm[1], a].filter(Boolean).join(" "); }
+  return {firma: f.replace(/[.,;:]+$/, ""), art: a};
+}
+function planLesenKalender(text, jahr){
+  const z = csvLesen(text, true);
+  const kopf = (z[0] || []).map(x => x.toLowerCase());
+  const monate = KALENDER_MONATE.map((m, i) => ({mon: i + 1, basis: kopf.indexOf(m) - 1})).filter(m => m.basis >= 0);
+  const roh = [], uebersprungen = [];
+  for(const r of z.slice(1)){
+    for(const {mon, basis} of monate){
+      const tag = parseInt(r[basis], 10);
+      if(!tag || String(tag) !== (r[basis] || "").trim()) continue;
+      const d = new Date(jahr, mon - 1, tag); if(d.getMonth() !== mon - 1) continue;
+      const datum = `${jahr}-${String(mon).padStart(2,"0")}-${String(tag).padStart(2,"0")}`;
+      for(const zelle of [r[basis + 2], r[basis + 3]]){        // Randnotiz (basis + 4) bleibt außen vor
+        const t = (zelle || "").trim();
+        if(!t || t.replace(/\s/g, "").length <= 2) continue;
+        if(KEIN_TERMIN.test(t.replace(/\s+/g, " "))) { uebersprungen.push(`${fmtDate(datum)} · ${t.replace(/\s+/g, " ")}`); continue; }
+        const {firma, art} = eintragZerlegen(t);
+        if(!firma){ uebersprungen.push(`${fmtDate(datum)} · ${t.replace(/\s+/g, " ")}`); continue; }
+        roh.push({firma, art, datum, uhrzeit: zeitLesen(t), text: t.replace(/\s+/g, " ")});
+      }
+    }
+  }
+  // Aufeinanderfolgende Tage mit gleichem Eintrag zu einem mehrtägigen Termin zusammenfassen
+  roh.sort((x, y) => x.text.localeCompare(y.text) || x.datum.localeCompare(y.datum));
+  const eintraege = [];
+  for(const e of roh){
+    const letzter = eintraege[eintraege.length - 1];
+    const folgetag = letzter && letzter.text === e.text && (() => { const d = new Date((letzter.bis || letzter.datum) + "T12:00:00"); d.setDate(d.getDate() + 1); return d.toISOString().slice(0,10) === e.datum; })();
+    if(folgetag){ letzter.bis = e.datum; continue; }
+    eintraege.push({firma: e.firma, art: e.art, ort: "", datum: e.datum, uhrzeit: e.uhrzeit, abgesagt: false, quelle: "kalender", text: e.text, bis: ""});
+  }
+  for(const e of eintraege) e.notiz = `Aus Numbers-Jahreskalender: „${e.text}“${e.bis ? ` · mehrtägig ${fmtDate(e.datum)}–${fmtDate(e.bis)}` : ""}`;
+  eintraege.sort((x, y) => x.datum.localeCompare(y.datum));
+  return {eintraege, uebersprungen};
+}
+
 function planAuswerten(){
   if(!plan) return;
   const heute = todayISO();
   for(const e of plan.eintraege){
     const kid = plan.zuordnung[e.firma];
     e.kundeId = kid && kid !== "__neu" ? kid : "";
-    e.vorhanden = e.kundeId ? [...termine.values()].find(t => t.kundeId === e.kundeId && t.datum === e.datum && (t.schulungsart||"") === (e.art||"")) : null;
+    e.vorhanden = e.kundeId ? [...termine.values()].find(t => t.kundeId === e.kundeId && t.datum === e.datum && (e.quelle === "kalender" || (t.schulungsart||"") === (e.art||""))) : null;
     e.status = !kid ? "fehlt" : e.vorhanden ? "vorhanden" : "neu";
   }
   // Künftige, geplante App-Termine der zugeordneten Kunden im Planungsjahr, die in Numbers nicht (mehr) vorkommen
@@ -1187,7 +1259,7 @@ function renderPlanung(){
       </tbody></table></div>
       <h3>2. Termine prüfen</h3>
       <div class="tablebox plan-scroll"><table class="t-plan"><thead><tr><th>Datum</th><th>Firma</th><th>Art</th><th>Status</th></tr></thead><tbody>
-        ${plan.eintraege.slice().sort((a,b) => a.datum.localeCompare(b.datum)).map(e => `<tr><td class="num">${fmtDate(e.datum)}${e.uhrzeit ? `<span class="sub">${e.uhrzeit} Uhr</span>` : ""}</td><td>${esc(e.firma)}</td><td>${esc(e.art || "–")}${e.abgesagt ? ` <span class="chip c-abgesagt">abgesagt</span>` : ""}</td>
+        ${plan.eintraege.slice().sort((a,b) => a.datum.localeCompare(b.datum)).map(e => `<tr><td class="num">${fmtDate(e.datum)}${e.uhrzeit ? `<span class="sub">${e.uhrzeit} Uhr</span>` : ""}</td><td>${esc(e.firma)}</td><td>${esc(e.art || "–")}${e.bis ? ` <span class="chip c-geplant">bis ${fmtDate(e.bis)}</span>` : ""}${e.abgesagt ? ` <span class="chip c-abgesagt">abgesagt</span>` : ""}</td>
           <td>${e.status === "neu" ? `<span class="chip c-erledigt">neu</span>` : e.status === "vorhanden" ? `<span class="chip c-geplant">vorhanden</span>` : `<span class="chip c-over">Kunde fehlt</span>`}</td></tr>`).join("")}
       </tbody></table></div>
       ${plan.fehlen.length ? `<h3>3. In der App, aber nicht (mehr) in Numbers <span class="chip c-offen">${plan.fehlen.length}</span></h3>
@@ -1212,7 +1284,7 @@ function renderPlanung(){
   <section class="card">
     <h2>🔄 Termine aus Numbers übernehmen</h2>
     <ol class="plan-steps">
-      <li>In Numbers: <b>Ablage → Exportieren → CSV …</b> → <b>Weiter</b> → Speichern. Numbers erstellt je Tabellenblatt eine Datei, z. B. „Termin 2027-Tabelle 1.csv“.</li>
+      <li>In Numbers: <b>Ablage → Exportieren → CSV …</b> → <b>Weiter</b> → Speichern. Numbers erstellt je Tabellenblatt eine Datei, z. B. „Termin 2027-Tabelle 1.csv“. Eingelesen werden die Terminliste (Firma, 1.–5. Termin) <b>und</b> der Jahreskalender (Monate als Spalten, Tage als Zeilen).</li>
       <li>Hier das Planungsjahr wählen und die Datei des passenden Blatts auswählen.</li>
       <li>Vorschau prüfen, Kunden zuordnen und übernehmen. Bereits vorhandene Termine werden nicht doppelt angelegt.</li>
     </ol>
