@@ -727,6 +727,127 @@ def markdown_bericht(monate, monat_anb, anb_ges, gesamt, km, km_summe, zeitraum)
     return "\n".join(z)
 
 
+def chrome_pfad() -> str | None:
+    import os
+    kandidaten = [os.environ.get("CHROME"), "/opt/pw-browsers/chromium",
+                  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+                  "/Applications/Chromium.app/Contents/MacOS/Chromium"]
+    kandidaten += [shutil.which(n) for n in ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable")]
+    return next((k for k in kandidaten if k and Path(k).exists()), None)
+
+
+def cmd_kosten_pdf(args):
+    """Aufstellung der tatsächlichen Kosten je km (brutto + netto) als PDF."""
+    con = verbinden()
+    von = monat_pruefen(args.von) if args.von else None
+    bis = monat_pruefen(args.bis) if args.bis else None
+    if args.jahr:
+        von, bis = f"{args.jahr}-01", f"{args.jahr}-12"
+    lv, zk, km = daten_sammeln(con, von, bis)
+    if von or bis:
+        km = {m: v for m, v in km.items() if (not von or m >= von) and (not bis or m <= bis)}
+    if not lv and not zk:
+        raise SystemExit("Keine Daten im gewählten Zeitraum.")
+    monate, _, _, gesamt = auswerten(lv, zk, km)
+    mon = sorted(monate)
+    lade_k = {m: kennzahlen(monate[m]) for m in monate}
+    gk = gesamtkosten(monate, lade_k, fahrzeugkosten_je_monat(con, mon), km)
+    gk_n = gesamtkosten(monate, {m: {"summe": netto(lade_k[m]["summe"])} for m in monate},
+                        fahrzeugkosten_je_monat(con, mon, als_netto=True), km)
+    su, sn = gk[2], gk_n[2]
+    g = kennzahlen(gesamt, su["km"] or None)
+    zeitraum = f"{monat_name(mon[0])} – {monat_name(mon[-1])}"
+    e = html.escape
+
+    pos = ""
+    for k in con.execute("SELECT * FROM fahrzeugkosten ORDER BY kategorie, von_monat"):
+        if k["intervall"] == "einmalig":
+            n = max(1, k["verteilen"] or 1)
+            ansatz, art = k["betrag_brutto"] / n, (f"einmalig, auf {n} Monate verteilt" if n > 1 else "einmalig")
+        elif k["intervall"] == "jaehrlich":
+            ansatz, art = k["betrag_brutto"] / 12, "jährlich, 1/12 je Monat"
+        else:
+            ansatz, art = k["betrag_brutto"], "monatlich"
+        pos += (f"<tr><td>{e(k['kategorie'])}</td><td>{e(k['bezeichnung'] or '')}</td><td>{eur(k['betrag_brutto'])}</td>"
+                f"<td>{e(art)}</td><td>{k['ust_satz']:.0f} %</td><td>{eur(ansatz)}</td>"
+                f"<td>{eur(netto(ansatz, k['ust_satz']))}</td></tr>")
+    pos = (f"<tr><td>Laden</td><td>{g['n']} Ladevorgänge, {num(g['kwh'], 1)} kWh, Ø {eur(g['preis_eff'], 3)}/kWh</td>"
+           f"<td>{eur(g['summe'])}</td><td>laut Rechnungen</td><td>19 %</td><td>–</td><td>–</td></tr>") + pos
+
+    def tabelle(daten, titel):
+        zeilen, kat, s_ = daten
+        kopf = "".join(f"<th>{e(c)}</th>" for c in kat)
+        body = "".join(
+            f"<tr><td>{e(monat_name(z['monat']))}</td><td>{num(z['km'], 0)}</td><td>{eur(z['laden'])}</td>"
+            + "".join(f"<td>{eur(z['fix'][c])}</td>" for c in kat)
+            + f"<td><b>{eur(z['gesamt'])}</b></td><td><b>{eur(z['eur_km'], 3)}</b></td>"
+            f"<td>{eur(z['eur_km'] * 100 if z['eur_km'] else None)}</td></tr>" for z in zeilen)
+        body += (f"<tr class='summe'><td>Gesamt</td><td>{num(s_['km'], 0)}</td><td>{eur(s_['laden'])}</td>"
+                 + "".join(f"<td>{eur(s_['fix'][c])}</td>" for c in kat)
+                 + f"<td>{eur(s_['gesamt'])}</td><td>{eur(s_['eur_km'], 3)}</td>"
+                 f"<td>{eur(s_['eur_km'] * 100 if s_['eur_km'] else None)}</td></tr>")
+        return (f"<h2>{e(titel)}</h2><table><thead><tr><th>Monat</th><th>km</th><th>Laden</th>{kopf}"
+                f"<th>Gesamt</th><th>€/km</th><th>€/100 km</th></tr></thead><tbody>{body}</tbody></table>")
+
+    anteile = " · ".join([f"Laden {su['laden'] / su['gesamt'] * 100:.0f} %"] +
+                         [f"{e(c)} {v / su['gesamt'] * 100:.0f} %" for c, v in
+                          sorted(su["fix"].items(), key=lambda x: -x[1])])
+    seite = f"""<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Kosten je Kilometer</title>
+<style>
+@page {{ size: A4 landscape; margin: 14mm 14mm 16mm; }}
+* {{ box-sizing: border-box; }}
+body {{ font: 10pt/1.45 -apple-system, "Segoe UI", Roboto, "DejaVu Sans", sans-serif; color: #1d1d1f; margin: 0; }}
+h1 {{ font-size: 18pt; margin: 0; }} h2 {{ font-size: 12pt; margin: 18px 0 6px; }}
+.sub {{ color: #6b6b70; margin: 2px 0 14px; }}
+.kacheln {{ display: flex; gap: 10px; }}
+.k {{ flex: 1; border: 1px solid #d9d9d6; border-radius: 6px; padding: 8px 12px; }}
+.k.haupt {{ border: 2px solid #1f7a5a; }}
+.kl {{ color: #6b6b70; font-size: 8.5pt; }} .kw {{ font-size: 15pt; font-weight: 600; }}
+table {{ width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }}
+th, td {{ padding: 4px 7px; text-align: right; border-bottom: 1px solid #e3e3e0; white-space: nowrap; }}
+th:first-child, td:first-child {{ text-align: left; }}
+th {{ font-size: 7.5pt; text-transform: uppercase; letter-spacing: .03em; color: #6b6b70; }}
+tr.summe td {{ font-weight: 600; border-top: 1.5px solid #1d1d1f; }}
+table.pos td:nth-child(2), table.pos th:nth-child(2), table.pos td:nth-child(4), table.pos th:nth-child(4) {{ text-align: left; }}
+.hinweis {{ color: #6b6b70; font-size: 8.5pt; margin: 5px 0 0; }}
+.block {{ break-inside: avoid; }}
+footer {{ color: #6b6b70; font-size: 8pt; margin-top: 14px; }}
+</style></head><body>
+<h1>Kosten je Kilometer – Mercedes GLC EQ 400</h1>
+<p class="sub">Zeitraum {e(zeitraum)} · erstellt am {date.today().strftime('%d.%m.%Y')}</p>
+<div class="kacheln">
+ <div class="k haupt"><div class="kl">Kosten je km netto</div><div class="kw">{eur(sn['eur_km'], 3)}</div></div>
+ <div class="k haupt"><div class="kl">Kosten je km brutto</div><div class="kw">{eur(su['eur_km'], 3)}</div></div>
+ <div class="k"><div class="kl">Gefahren</div><div class="kw">{num(su['km'], 0)} km</div></div>
+ <div class="k"><div class="kl">Gesamtkosten netto</div><div class="kw">{eur(sn['gesamt'])}</div></div>
+ <div class="k"><div class="kl">Gesamtkosten brutto</div><div class="kw">{eur(su['gesamt'])}</div></div>
+ <div class="k"><div class="kl">Verbrauch</div><div class="kw">{num(g['kwh_100'], 1)} kWh/100 km</div></div>
+</div>
+<div class="block">{tabelle(gk_n, "Kosten je Kilometer netto (ohne Vorsteuer)")}
+<p class="hinweis">Netto = brutto abzüglich der enthaltenen, als Vorsteuer abziehbaren Umsatzsteuer (19 %). Versicherung und Garagenmiete enthalten keine Umsatzsteuer und sind unverändert.</p></div>
+<div class="block">{tabelle(gk, "Kosten je Kilometer brutto")}
+<p class="hinweis">Kostenanteile brutto: {anteile}.</p></div>
+<div class="block"><h2>Erfasste Kostenpositionen</h2>
+<table class="pos"><thead><tr><th>Kostenart</th><th>Bezeichnung</th><th>Betrag brutto</th><th>Ansatz</th><th>USt</th><th>je Monat brutto</th><th>je Monat netto</th></tr></thead>
+<tbody>{pos}</tbody></table>
+<p class="hinweis">Kilometer aus dem Fahrtenbuch (Kilometerstand am Monatsende). Ladekosten aus den Einzelrechnungen der Ladeanbieter inkl. Grundgebühren. Leasinglaufzeit 36 Monate; mehrjährige Einmalposten sind auf 36 Monate verteilt.</p></div>
+<footer>Datenquelle: ladekosten.db</footer>
+</body></html>"""
+    BERICHTE.mkdir(exist_ok=True)
+    name = f"Kosten_je_km_{args.jahr}" if args.jahr else f"Kosten_je_km_{mon[0]}_bis_{mon[-1]}"
+    ziel_html = BERICHTE / f"{name}.html"
+    ziel_html.write_text(seite, encoding="utf-8")
+    ziel_pdf = Path(args.datei) if args.datei else BERICHTE / f"{name}.pdf"
+    chrome = chrome_pfad()
+    if not chrome:
+        print(f"Kein Chrome/Chromium gefunden – HTML geschrieben: {ziel_html} (im Browser als PDF drucken)")
+        return
+    subprocess.run([chrome, "--headless", "--no-sandbox", "--disable-gpu", "--no-pdf-header-footer",
+                    f"--print-to-pdf={ziel_pdf.resolve()}", ziel_html.resolve().as_uri()],
+                   check=True, capture_output=True)
+    print(f"PDF geschrieben: {ziel_pdf}")
+
+
 def gk_tabelle(daten, titel, hinweis):
     e = html.escape
     zeilen, kat, su = daten
@@ -932,6 +1053,10 @@ def main():
     p.set_defaults(f=cmd_kosten)
 
     sp.add_parser("kosten-liste", help="Fahrzeugkosten anzeigen").set_defaults(f=cmd_kosten_liste)
+
+    p = sp.add_parser("kosten-pdf", help="Aufstellung Kosten je km (brutto/netto) als PDF")
+    p.add_argument("--jahr", type=int); p.add_argument("--von"); p.add_argument("--bis")
+    p.add_argument("--datei", help="Ziel-PDF"); p.set_defaults(f=cmd_kosten_pdf)
     p = sp.add_parser("kosten-loeschen", help="Fahrzeugkosten löschen")
     p.add_argument("id", type=int); p.set_defaults(f=cmd_kosten_loeschen)
 
