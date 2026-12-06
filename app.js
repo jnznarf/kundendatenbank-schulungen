@@ -7,7 +7,7 @@
 
 // Versionsnummer der App: Jahr.Version.Update (z. B. 26.12.01) – bei jeder Veröffentlichung
 // zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "26.12.03";
+const APP_VERSION = "26.12.04";
 
 const SCHULUNGSARTEN = [
   "Unterweisung nach Kap. 1.3 ADR/RID",
@@ -1457,10 +1457,10 @@ async function kalenderVieleTermine(liste, name){
 }
 
 /* ---------- Laden & Echtzeit ---------- */
-async function fetchAll(table){
+async function fetchAll(table, sortierung = "id"){
   const out = []; const size = 1000;
   for(let from = 0; ; from += size){
-    const {data, error} = await sb.from(table).select("*").order("id").range(from, from + size - 1);
+    const {data, error} = await sb.from(table).select("*").order(sortierung).range(from, from + size - 1);
     if(error) throw error;
     out.push(...data);
     if(data.length < size) break;
@@ -1471,12 +1471,13 @@ async function fetchAll(table){
 async function loadAll(){
   try {
     // Hotelbuchungen und Einstellungen sind optional (fehlen, solange die Datenbank-Erweiterung 06 nicht ausgeführt ist)
-    const optional = tab => fetchAll(tab).catch(() => []);
-    const [ks, ts, hs, es] = await Promise.all([fetchAll("kunden"), fetchAll("termine"), optional("hotelbuchungen"), optional("einstellungen")]);
+    const optional = (tab, sortierung) => fetchAll(tab, sortierung).catch(e => { console.warn(`Tabelle ${tab} nicht geladen:`, e?.message || e); return null; });
+    const [ks, ts, hs, es] = await Promise.all([fetchAll("kunden"), fetchAll("termine"), optional("hotelbuchungen"), optional("einstellungen", "schluessel")]);
     kunden = new Map(ks.map(r => [r.id, rowToKunde(r)]));
     termine = new Map(ts.map(r => [r.id, rowToTermin(r)]));
-    hotels = new Map(hs.map(r => [r.id, rowToHotel(r)]));
-    einstellungen = new Map(es.map(r => [r.schluessel, r.wert]));
+    // Konnte eine optionale Tabelle nicht geladen werden, bisherigen Stand behalten statt ihn zu leeren
+    if(hs) hotels = new Map(hs.map(r => [r.id, rowToHotel(r)]));
+    if(es) einstellungen = new Map(es.map(r => [r.schluessel, r.wert]));
     loaded = true; offlineMode = false;
     saveSnapshot(); setStatus("");
     render();
