@@ -228,6 +228,12 @@ legend{font-family:var(--f-head);font-weight:650;font-size:15px;padding:0 6px;di
 .gate-card p{margin:0;color:var(--muted);font-size:14px}
 .gate-card .btn{width:100%}
 @media (prefers-reduced-motion:no-preference){.modal{animation:pop .14s ease-out}@keyframes pop{from{transform:translateY(6px);opacity:.6}}}
+/* App (iPhone/iPad/Mac): Face ID-Sperre */
+#sperre{display:none;position:fixed;inset:0;z-index:100;background:var(--bg);flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center}
+.nativ-sperre #sperre{display:flex}
+.nativ-sperre body > :not(#sperre){visibility:hidden}
+#sperre img{width:96px;height:auto;background:#fff;border-radius:16px;padding:10px}
+#sperre p{margin:0;max-width:28em;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -290,6 +296,12 @@ legend{font-family:var(--f-head);font-weight:650;font-size:15px;padding:0 6px;di
   <main id="view"><div class="empty"><strong>Daten werden geladen …</strong></div></main>
 </div>
 <div id="modalRoot"></div>
+<div id="sperre" role="dialog" aria-label="App gesperrt">
+  <img src="icons/logo.png" alt="">
+  <strong>Kundendatenbank</strong>
+  <button class="btn primary" type="button" id="sperreBtn">🔒 Entsperren</button>
+  <p id="sperreMsg"></p>
+</div>
 
 <script src="config.js"></script>
 <script src="vendor/supabase.js"></script>

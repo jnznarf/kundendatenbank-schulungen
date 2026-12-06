@@ -1,0 +1,25 @@
+{
+  "appId": "de.gefahrgutfranz.kundendatenbank",
+  "appName": "Kundendatenbank",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#ffffff",
+    "scheme": "Kundendatenbank"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 600,
+      "backgroundColor": "#ffffff",
+      "showSpinner": false
+    },
+    "LocalNotifications": {
+      "iconColor": "#e8710a"
+    }
+  },
+  "server": {
+    "url": "https://jnznarf.github.io/kundendatenbank-schulungen/",
+    "errorPath": "offline.html"
+  },
+  "appendUserAgent": "KundendatenbankApp"
+}

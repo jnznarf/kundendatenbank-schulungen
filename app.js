@@ -7,7 +7,12 @@
 
 // Versionsnummer der App: Jahr.Version.Update (z. B. 26.12.01) – bei jeder Veröffentlichung
 // zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "26.12.06";
+const APP_VERSION = "26.12.07";
+// Läuft die Seite in der installierten iPhone/iPad/Mac-App (Capacitor)? Dann wird nativ.js nachgeladen.
+const ISTNATIV = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
+let nativ = null;
+// Face ID-Sperre sofort zeigen, bevor Daten sichtbar werden (nativ.js entsperrt)
+if(ISTNATIV){ document.documentElement.classList.add("nativ"); try { if(localStorage.getItem("kdb_faceid") !== "0") document.documentElement.classList.add("nativ-sperre"); } catch(e){} }
 
 const SCHULUNGSARTEN = [
   "Unterweisung nach Kap. 1.3 ADR/RID",
@@ -271,6 +276,7 @@ function render(){
   else v.innerHTML = renderKunden(tList);
   bindView();
   window.scrollTo(0, y);
+  if(nativ) nativ.aenderung();
 }
 
 // Offener Bericht, für den schon ein Entwurf erstellt wurde
@@ -944,6 +950,7 @@ const dateiName = s => String(s||"").replace(/[äöüÄÖÜß]/g, c => ({ä:"ae"
 // Datei an den Nutzer geben: auf iPhone/iPad über "Teilen" (Sichern in Dateien, AirDrop, Numbers), sonst als Download
 async function csvSpeichern(name, zeilen){
   const csv = "\ufeff" + zeilen.join("\r\n") + "\r\n";
+  if(nativ) return nativ.dateiTeilen(name, csv, name);
   const file = new File([csv], name, {type:"text/csv"});
   if(navigator.canShare && navigator.canShare({files:[file]}) && /iPhone|iPad|Macintosh/.test(navigator.userAgent) && "ontouchend" in document){
     try { await navigator.share({files:[file], title:name}); return; } catch(e){ if(e.name === "AbortError") return; }
@@ -953,6 +960,8 @@ async function csvSpeichern(name, zeilen){
 }
 // Kalendereintrag (.ics) mit Erinnerungsalarm – öffnet sich im Apple-Kalender
 async function kalenderEintrag({titel, datum, zeit, notiz, uid}){
+  // In der App: direkt in den Apple-Kalender eintragen
+  if(nativ) return nativ.erinnerungEintragen({titel, datum, zeit, notiz});
   const esc_ = v => String(v||"").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
   const [h, m] = (zeit || "09:00").split(":").map(Number);
   const start = datum.replace(/-/g, "") + "T" + String(h).padStart(2,"0") + String(m||0).padStart(2,"0") + "00";
@@ -1323,6 +1332,7 @@ function renderPlanung(){
       <button class="btn" type="button" id="np_ics_jahr">Alle Termine ${jahrJetzt}</button>
     </div>
   </section>
+  ${nativ ? nativ.einstellungenHtml() : ""}
   <section class="card">
     <h2>⚙️ Einstellungen</h2>
     <div class="grid">
@@ -1342,6 +1352,7 @@ async function einstellungSpeichern(schluessel, wert){
 }
 
 function bindPlanung(){
+  if(nativ) nativ.einstellungenBinden();
   const sv = $("#np_save");
   if(sv) sv.onclick = async () => {
     const link = $("#np_link").value.trim(), mail = $("#np_mail").value.trim();
@@ -1453,6 +1464,7 @@ function icsBauen(ereignisse, kalenderName){
   return zeilen.map(icsFalten).join("\r\n") + "\r\n";
 }
 async function icsTeilen(name, ics, titel){
+  if(nativ) return nativ.dateiTeilen(name, ics, titel);
   const file = new File([ics], name, {type:"text/calendar"});
   // iPhone/iPad: Teilen-Menü (Kalender oder "In Dateien sichern") – die App bleibt dabei geöffnet
   if(navigator.canShare && navigator.canShare({files:[file]}) && /iPhone|iPad|Macintosh/.test(navigator.userAgent) && "ontouchend" in document){
@@ -1559,9 +1571,11 @@ async function startApp(){
   show("app");
   $("#userMail").textContent = session.user?.email || "";
   setLive("wait");
-  setView(location.hash.slice(1) || "todos", false);
+  const tLink = (location.hash.match(/^#termin=([\w-]+)/) || [])[1];
+  setView(tLink ? "termine" : (location.hash.slice(1) || "todos"), !!tLink);
   await loadAll();
   subscribe();
+  if(tLink && termine.has(tLink)) openTermin(tLink);
 }
 
 $("#loginForm").addEventListener("submit", async e => {
@@ -1644,7 +1658,7 @@ function neuLaden(){
   setTimeout(() => location.reload(), 700);
 }
 $("#appVersion").textContent = "Version " + APP_VERSION;
-if("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")){
+if(!ISTNATIV && "serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")){
   let bisher = navigator.serviceWorker.controller;
   let neuGeladen = false;
   navigator.serviceWorker.addEventListener("controllerchange", () => {
@@ -1662,5 +1676,30 @@ if("serviceWorker" in navigator && (location.protocol === "https:" || location.h
     }).catch(() => {});
   });
 }
+/* ---------- App (iPhone/iPad/Mac): Zusatzfunktionen nachladen ---------- */
+const skriptLaden = src => new Promise((ok, fehler) => { const el = document.createElement("script"); el.src = src; el.onload = ok; el.onerror = () => fehler(new Error(src)); document.head.appendChild(el); });
+async function nativStarten(){
+  const v = "?v=" + APP_VERSION;
+  try {
+    await skriptLaden("vendor/capacitor/capacitor.js" + v);
+    await skriptLaden("vendor/capacitor/synapse.js" + v);
+    window.synapse = window.outsystemsSynapse;
+    await Promise.all(["app","app-launcher","filesystem","local-notifications","share","splash-screen","biometric","calendar"].map(n => skriptLaden(`vendor/capacitor/${n}.js${v}`)));
+    await skriptLaden("nativ.js" + v);
+    nativ = window.KDBNativ;
+    nativ.init({
+      APP_VERSION, HOTEL_VORLAUF_TAGE, ITEMS,
+      termine: () => termine, kunden: () => kunden, geladen: () => loaded && !offlineMode,
+      kName, fmtDate, todayISO, hotelOffen, toast, render, neuLaden,
+      appUrl: () => location.origin + location.pathname,
+      terminOeffnen: id => { const los = () => { if(termine.has(id)){ setView("termine"); openTermin(id); } }; loaded ? los() : setTimeout(los, 2500); }
+    });
+    if(loaded && !openDialog) render();
+  } catch(e){
+    console.warn("App-Funktionen nicht geladen:", e?.message || e);
+    document.documentElement.classList.remove("nativ-sperre");
+  }
+}
 boot();
+if(ISTNATIV) nativStarten();
 })();

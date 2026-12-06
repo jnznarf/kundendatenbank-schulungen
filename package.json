@@ -1,0 +1,27 @@
+{
+  "name": "kundendatenbank-schulungen",
+  "version": "26.12.7",
+  "private": true,
+  "description": "Kundendatenbank Schulungen – Web-App und iOS-App (Capacitor)",
+  "scripts": {
+    "build": "node scripts/www-bauen.mjs",
+    "ios": "npm run build && npx cap sync ios && npx cap open ios",
+    "sync": "npm run build && npx cap sync ios",
+    "vendor": "node scripts/vendor-capacitor.mjs"
+  },
+  "dependencies": {
+    "@capacitor/app": "8.1.2",
+    "@capacitor/app-launcher": "8.0.1",
+    "@capacitor/core": "8.6.2",
+    "@capacitor/filesystem": "8.1.5",
+    "@capacitor/ios": "8.6.2",
+    "@capacitor/local-notifications": "8.3.1",
+    "@capacitor/share": "8.0.3",
+    "@capacitor/splash-screen": "8.0.2",
+    "@capgo/capacitor-native-biometric": "8.9.3",
+    "@ebarooni/capacitor-calendar": "8.11.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.2"
+  }
+}

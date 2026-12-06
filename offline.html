@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kundendatenbank</title>
+<style>
+:root{--bg:#ffffff;--fg:#14181f;--mut:#5b6472;--acc:#e8710a}
+@media (prefers-color-scheme: dark){:root{--bg:#0f1218;--fg:#e8ebf0;--mut:#9aa3b2;--acc:#f08a2c}}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 -apple-system,system-ui,sans-serif}
+main{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;box-sizing:border-box}
+img{width:96px;height:auto;background:#fff;border-radius:16px;padding:10px}
+p{color:var(--mut);max-width:30em;margin:0}
+button{font:inherit;font-weight:600;background:var(--acc);color:#fff;border:0;border-radius:10px;padding:12px 22px}
+</style></head>
+<body><main>
+<img src="icons/logo.png" alt="">
+<h1 style="margin:0;font-size:1.3rem">Keine Verbindung</h1>
+<p>Die Kundendatenbank braucht beim Öffnen eine Internetverbindung. Bitte WLAN oder mobile Daten prüfen.</p>
+<button type="button" onclick="location.href='https://jnznarf.github.io/kundendatenbank-schulungen/'">Erneut versuchen</button>
+</main>
+<script>window.addEventListener("online", () => location.href = "https://jnznarf.github.io/kundendatenbank-schulungen/");</script>
+</body></html>
