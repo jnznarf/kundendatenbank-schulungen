@@ -1678,14 +1678,16 @@ if(!ISTNATIV && "serviceWorker" in navigator && (location.protocol === "https:" 
 }
 /* ---------- App (iPhone/iPad/Mac): Zusatzfunktionen nachladen ---------- */
 const skriptLaden = src => new Promise((ok, fehler) => { const el = document.createElement("script"); el.src = src; el.onload = ok; el.onerror = () => fehler(new Error(src)); document.head.appendChild(el); });
+// Die App-Funktionen liegen im eigenen Projekt "kundendatenbank-app" (GitHub Pages)
+const NATIV_BASIS = "https://jnznarf.github.io/kundendatenbank-app/";
 async function nativStarten(){
-  const v = "?v=" + APP_VERSION;
+  const v = "?v=" + APP_VERSION + "-" + Math.floor(Date.now() / 3600e3);
   try {
-    await skriptLaden("vendor/capacitor/capacitor.js" + v);
-    await skriptLaden("vendor/capacitor/synapse.js" + v);
+    await skriptLaden(NATIV_BASIS + "vendor/capacitor/capacitor.js" + v);
+    await skriptLaden(NATIV_BASIS + "vendor/capacitor/synapse.js" + v);
     window.synapse = window.outsystemsSynapse;
-    await Promise.all(["app","app-launcher","filesystem","local-notifications","share","splash-screen","biometric","calendar"].map(n => skriptLaden(`vendor/capacitor/${n}.js${v}`)));
-    await skriptLaden("nativ.js" + v);
+    await Promise.all(["app","app-launcher","filesystem","local-notifications","share","splash-screen","biometric","calendar"].map(n => skriptLaden(NATIV_BASIS + `vendor/capacitor/${n}.js${v}`)));
+    await skriptLaden(NATIV_BASIS + "nativ.js" + v);
     nativ = window.KDBNativ;
     nativ.init({
       APP_VERSION, HOTEL_VORLAUF_TAGE, ITEMS,
