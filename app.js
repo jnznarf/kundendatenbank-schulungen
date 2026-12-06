@@ -7,7 +7,7 @@
 
 // Versionsnummer der App: Jahr.Version.Update (z. B. 26.12.01) – bei jeder Veröffentlichung
 // zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "26.12.04";
+const APP_VERSION = "26.12.05";
 
 const SCHULUNGSARTEN = [
   "Unterweisung nach Kap. 1.3 ADR/RID",
@@ -60,7 +60,12 @@ let kunden = new Map(), termine = new Map(), hotels = new Map(), einstellungen =
 let loaded = false, offlineMode = false, liveState = "wait";
 let view = "todos";
 let openDialog = null; // {type, id, stamp}
-const ui = {todoFilter:null, q:"", ag:"", kunde:"", status:"alle", kq:"", kag:"", hfilter:"kommend"};
+const ui = {todoFilter:null, q:"", ag:"", kunde:"", status:"alle", kq:"", kag:"", hfilter:"kommend", sort:"desc", jahr:"", monat:""};
+// Sortierung und Zeitraum der Terminliste pro Gerät merken
+const ANSICHT_KEY = "kdb_terminansicht_v1";
+try { const a = JSON.parse(localStorage.getItem(ANSICHT_KEY) || "null"); if(a){ ui.sort = a.sort === "asc" ? "asc" : "desc"; ui.jahr = a.jahr || ""; ui.monat = a.monat || ""; } } catch(e){}
+const ansichtMerken = () => { try { localStorage.setItem(ANSICHT_KEY, JSON.stringify({sort: ui.sort, jahr: ui.jahr, monat: ui.monat})); } catch(e){} };
+const MONATSNAMEN = ["Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"];
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -364,6 +369,8 @@ function renderTermine(tList){
   const rows = tList.filter(t => {
     if(ui.ag && agOf(t.kundeId) !== ui.ag) return false;
     if(ui.kunde && t.kundeId !== ui.kunde) return false;
+    if(ui.jahr && !(t.datum || "").startsWith(ui.jahr + "-")) return false;
+    if(ui.monat && (t.datum || "").slice(5, 7) !== String(ui.monat).padStart(2, "0")) return false;
     const open = todosFor(t).length > 0;
     const past = t.status === "durchgefuehrt" || t.datum <= today;
     if(ui.status === "offen" && !open) return false;
@@ -372,13 +379,24 @@ function renderTermine(tList){
     if(ui.status === "abgesagt" && t.status !== "abgesagt") return false;
     if(q){ const hay = [kName(t.kundeId), t.schulungsart, t.ort, t.notizen, t.rechnung?.nummer, t.bericht?.nr, t.bericht?.art, t.strecke, t.schulungsinhalte, (t.teilnehmerListe||[]).map(tnText).join(" ")].join(" ").toLowerCase(); if(!hay.includes(q)) return false; }
     return true;
-  }).sort((a,b) => (b.datum||"").localeCompare(a.datum||""));
+  }).sort((a,b) => {
+    const x = (a.datum||"") + (a.uhrzeit||""), y = (b.datum||"") + (b.uhrzeit||"");
+    return ui.sort === "asc" ? x.localeCompare(y) : y.localeCompare(x);
+  });
   const kOpts = kundeOptions(ui.ag, ui.kunde);
+  const jahre = [...new Set(tList.map(t => (t.datum || "").slice(0, 4)).filter(Boolean))].sort();
+  if(ui.jahr && !jahre.includes(ui.jahr)) jahre.push(ui.jahr);
   const filters = `<div class="filters">
     <input type="search" id="fq" placeholder="Suchen: Kunde, Schulungsart, Ort, Rechnungs- oder Berichts-Nr." value="${esc(ui.q)}" aria-label="Termine durchsuchen">
     <select id="fa" aria-label="Auftraggeber"><option value="">Alle Auftraggeber</option>${Object.entries(AUFTRAGGEBER).map(([v,l])=>`<option value="${v}" ${ui.ag===v?"selected":""}>${l}</option>`).join("")}</select>
     <select id="fk" aria-label="Kunde"><option value="">Alle Kunden</option>${kOpts}</select>
     <select id="fs" aria-label="Status">${[["alle","Alle Termine"],["offen","Mit offenen ToDos"],["abgeschlossen","Abgeschlossen"],["geplant","Geplant"],["abgesagt","Abgesagt"]].map(([v,l])=>`<option value="${v}" ${ui.status===v?"selected":""}>${l}</option>`).join("")}</select>
+  </div>
+  <div class="filters filters-zeit">
+    <select id="fsort" aria-label="Sortierung"><option value="desc" ${ui.sort==="desc"?"selected":""}>Datum absteigend (neueste zuerst)</option><option value="asc" ${ui.sort==="asc"?"selected":""}>Datum aufsteigend (älteste zuerst)</option></select>
+    <select id="fjahr" aria-label="Jahr"><option value="">Alle Jahre</option>${jahre.map(j => `<option value="${j}" ${ui.jahr===j?"selected":""}>${j}</option>`).join("")}</select>
+    <select id="fmonat" aria-label="Monat"><option value="">Alle Monate</option>${MONATSNAMEN.map((m, i) => `<option value="${i+1}" ${String(ui.monat)===String(i+1)?"selected":""}>${m}</option>`).join("")}</select>
+    <span class="treffer">${rows.length} Termin${rows.length===1?"":"e"}</span>
   </div>`;
   if(!tList.length) return filters + `<div class="empty"><strong>Noch keine Termine</strong>Mit „+ Termin“ legen Sie den ersten Schulungstermin an.</div>`;
   return filters + `<div class="tablebox"><table>
@@ -433,6 +451,9 @@ function bindView(){
   keepFocus("fq","q"); keepFocus("fkq","kq");
   const fk = $("#fk"); if(fk) fk.onchange = () => { ui.kunde = fk.value; render(); };
   const fs = $("#fs"); if(fs) fs.onchange = () => { ui.status = fs.value; render(); };
+  const fsort = $("#fsort"); if(fsort) fsort.onchange = () => { ui.sort = fsort.value; ansichtMerken(); render(); };
+  const fjahr = $("#fjahr"); if(fjahr) fjahr.onchange = () => { ui.jahr = fjahr.value; ansichtMerken(); render(); };
+  const fmonat = $("#fmonat"); if(fmonat) fmonat.onchange = () => { ui.monat = fmonat.value; ansichtMerken(); render(); };
   const fa = $("#fa"); if(fa) fa.onchange = () => { ui.ag = fa.value; if(ui.kunde && ui.ag && agOf(ui.kunde) !== ui.ag) ui.kunde = ""; render(); };
   v.querySelectorAll("[data-kag]").forEach(b => b.onclick = () => { ui.kag = b.dataset.kag; render(); });
   v.querySelectorAll("[data-hotelmail]").forEach(b => b.onclick = e => { e.stopPropagation(); const t = termine.get(b.dataset.hotelmail); if(t) hotelMail(t); });
