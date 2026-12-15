@@ -13,6 +13,7 @@ create table if not exists public.emails (
   id              uuid primary key default gen_random_uuid(),
   message_id      text not null unique,
   ordner          text not null default 'INBOX',
+  postfach        text not null default '',   -- ab Erweiterung 11
   uid             bigint,
   datum           timestamptz not null default now(),
   von_email       text not null default '',

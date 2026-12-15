@@ -201,6 +201,23 @@ a{color:inherit}
     <li>Erscheint „Abruf fehlgeschlagen“, nennt die Meldung den Grund (z. B. Passwort falsch oder Server-Name falsch). Nach der Korrektur unter <b class="ui">Secrets</b> erneut <b class="ui">Jetzt abrufen</b> drücken.</li>
   </ol>
 
+  <h3>Weiteres Postfach hinzufügen</h3>
+  <p>Für jedes weitere Postfach bei all-inkl (mit eigenem Benutzernamen und Passwort):</p>
+  <ol>
+    <li>Einmalig: Supabase → <b class="ui">SQL Editor</b> → den Inhalt von <code>supabase-erweiterung-11.sql</code> einfügen → <b class="ui">Run</b>. Damit merkt sich die App, über welches Postfach eine E-Mail kam.</li>
+    <li>Einmalig: die Abruf-Funktion auf den neuen Stand bringen. Dazu den Code von <code>index.ts</code> in Supabase ersetzen (wie in Schritt c) und <b class="ui">Deploy</b> drücken.</li>
+    <li>Zugangsdaten unter <b class="ui">Edge Functions</b> → <b class="ui">Secrets</b> anlegen, wie in Schritt d, aber mit einer <b>2</b> nach „IMAP“:
+      <ul>
+        <li><code>IMAP2_HOST</code> = Server des zweiten Postfachs (bei all-inkl meist derselbe wie bei <code>IMAP_HOST</code>)</li>
+        <li><code>IMAP2_USER</code> = Benutzername des zweiten Postfachs</li>
+        <li><code>IMAP2_PASSWORT</code> = Passwort des zweiten Postfachs</li>
+        <li>optional <code>IMAP2_NAME</code> = Name für die Anzeige in der App, z. B. <code>schulung@ihre-firma.de</code> (sonst wird der Benutzername angezeigt; dasselbe geht mit <code>IMAP_NAME</code> für das erste Postfach)</li>
+      </ul>
+    </li>
+    <li>In der App <b class="ui">↻ Jetzt abrufen</b> drücken. Oben steht dann der Abruf-Stand je Postfach, und jede E-Mail zeigt ihr Postfach an.</li>
+  </ol>
+  <div class="note">Ein drittes, viertes oder fünftes Postfach geht genauso mit <code>IMAP3_…</code> bis <code>IMAP5_…</code>. Jedes Postfach merkt sich seinen eigenen Abruf-Stand. Ging eine E-Mail an mehrere Ihrer Adressen, erscheint sie nur einmal. Klappt die Anmeldung bei einem Postfach nicht, werden die anderen trotzdem abgerufen. Die Meldung nennt dann das betroffene Postfach.</div>
+
   <h3>Kriterien anpassen</h3>
   <p>Reiter <b class="ui">E-Mails</b> → <b class="ui">⚙️ Kriterien</b>:</p>
   <ul>
@@ -238,6 +255,7 @@ a{color:inherit}
     <code>config.js</code><span>Ihre Verbindungsdaten (Schritt 4)</span>
     <code>supabase-einrichtung.sql</code><span>Datenbank-Einrichtung (Schritt 2)</span>
     <code>supabase-erweiterung-10.sql</code><span>Datenbank-Erweiterung für den E-Mail-Abruf (Schritt 8)</span>
+    <code>supabase-erweiterung-11.sql</code><span>mehrere Postfächer beim E-Mail-Abruf (Schritt 8)</span>
     <code>supabase/functions/mail-abruf/</code><span>Abruf-Funktion für das Postfach (Schritt 8)</span>
     <code>sw.js, manifest.webmanifest</code><span>Installation als App und Offline-Start</span>
     <code>vendor/</code><span>Supabase-Bibliothek (lokal, kein Fremdabruf)</span>

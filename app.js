@@ -7,7 +7,7 @@
 
 // Versionsnummer der App: Jahr.Version.Update (z. B. 26.12.01) – bei jeder Veröffentlichung
 // zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "26.12.11";
+const APP_VERSION = "26.12.12";
 // Läuft die Seite in der installierten iPhone/iPad/Mac-App (Capacitor)? Dann wird nativ.js nachgeladen.
 const ISTNATIV = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
 let nativ = null;
@@ -1602,7 +1602,7 @@ const MAIL_TAGE = 60;   // erledigte E-Mails so lange in der App anzeigen
 function rowToEmail(r){ return {id:r.id, messageId:r.message_id||"", datum:r.datum||"", von:r.von_email||"", vonName:r.von_name||"", an:r.an||"",
   betreff:r.betreff||"", auszug:r.auszug||"", kundeId:r.kunde_id||"", zuordnung:r.zuordnung||"", kategorie:r.kategorie||"allgemein",
   stichworte:r.stichworte||"", wuensche:Array.isArray(r.terminwuensche) ? r.terminwuensche : [], status:r.status||"offen",
-  erledigtAm:r.erledigt_am||"", terminId:r.termin_id||"", stamp:r.geaendert_am}; }
+  erledigtAm:r.erledigt_am||"", terminId:r.termin_id||"", postfach:r.postfach||"", stamp:r.geaendert_am}; }
 const offeneEmails = () => [...emails.values()].filter(e => e.status === "offen");
 const emailsVon = kid => [...emails.values()].filter(e => e.kundeId === kid && e.status === "offen").sort((a,b) => b.datum.localeCompare(a.datum));
 const fmtZeit = iso => { if(!iso) return "–"; const d = new Date(iso); return isNaN(d) ? "–" : d.toLocaleString("de-DE", {day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit"}); };
@@ -1711,7 +1711,7 @@ function emailKarte(e, voll){
   const link = apfelMail() ? mailLink(e) : "";
   const vorschau = e.auszug.replace(/\s+/g, " ").slice(0, 180);
   return `<article class="mail ${e.kategorie === "terminanfrage" ? "anfrage" : ""} ${zu ? "zu" : ""}" data-mail="${esc(e.id)}">
-    <div class="mail-h"><span><b>${esc(e.vonName || e.von)}</b>${e.vonName ? ` &lt;${esc(e.von)}&gt;` : ""}</span><span class="num">${esc(fmtZeit(e.datum))}</span></div>
+    <div class="mail-h"><span><b>${esc(e.vonName || e.von)}</b>${e.vonName ? ` &lt;${esc(e.von)}&gt;` : ""}</span><span>${e.postfach && mehrerePostfaecher() ? `<span class="chip c-pf" title="Eingegangen im Postfach">📥 ${esc(e.postfach)}</span> ` : ""}<span class="num">${esc(fmtZeit(e.datum))}</span></span></div>
     <div class="mail-betreff">${e.kategorie === "terminanfrage" ? `<span class="chip c-sp">📅 Terminanfrage</span> ` : ""}${esc(e.betreff || "(ohne Betreff)")}${zu ? ` <span class="chip c-entfaellt">${e.status === "ignoriert" ? "ignoriert" : "erledigt"}${e.erledigtAm ? " " + fmtDate(e.erledigtAm.slice(0,10)) : ""}</span>` : ""}</div>
     <div class="mail-kunde" ${k && !zu ? `data-umordnen-box="${esc(e.id)}"` : ""}>${kundeHtml}</div>
     ${e.auszug ? (voll ? `<div class="mail-voll">${esc(e.auszug)}</div>` : `<details class="mail-text"><summary>${esc(vorschau)}${e.auszug.length > 180 ? " …" : ""}</summary><div class="mail-voll">${esc(e.auszug)}</div></details>`) : ""}
@@ -1732,6 +1732,16 @@ function emailKarte(e, voll){
 function abrufStand(){
   try { return JSON.parse(einstellungen.get("mail_abruf_stand") || "null"); } catch(e){ return null; }
 }
+// Mehrere Postfächer eingerichtet (Secrets IMAP2_… usw.)? Dann Postfach bei jeder E-Mail anzeigen.
+function postfachListe(){ const p = abrufStand()?.postfaecher; return p && typeof p === "object" ? Object.values(p) : []; }
+const mehrerePostfaecher = () => postfachListe().length > 1 || new Set([...emails.values()].map(e => e.postfach).filter(Boolean)).size > 1;
+function postfachZeilen(st){
+  const liste = postfachListe();
+  if(liste.length < 2 || st.laeuft) return "";
+  return `<ul class="pf-liste">${liste.map(p => `<li class="${p.fehler ? "bad" : ""}">📥 <b>${esc(p.name || "Postfach")}</b>: ${p.fehler ? `Fehler – ${esc(p.fehler)}`
+    : p.hinweis ? esc(p.hinweis)
+    : `${p.neu || 0} neue E-Mail${p.neu === 1 ? "" : "s"}${p.rest ? ` · ${p.rest} weitere folgen beim nächsten Abruf` : ""}${p.zeit ? ` (${esc(fmtZeit(p.zeit))})` : ""}`}</li>`).join("")}</ul>`;
+}
 function renderEmails(){
   if(!emailsDa) return `<div class="empty"><strong>E-Mail-Abruf noch nicht eingerichtet</strong>Bitte zuerst <b>supabase-erweiterung-10.sql</b> in Supabase ausführen und die Funktion „mail-abruf“ einrichten (Anleitung, Schritt 8).</div>`;
   const st = abrufStand();
@@ -1751,7 +1761,8 @@ function renderEmails(){
       <span class="hint">✉️ ${standText}</span>
       <span class="actions">${canWrite() ? `<button class="btn small" type="button" id="em_jetzt">↻ Jetzt abrufen</button><button class="btn small" type="button" id="em_kriterien">⚙️ Kriterien</button>` : ""}</span>
     </div>
-    ${st?.fehler && !st.laeuft ? `<div class="note bad">Abruf fehlgeschlagen: ${esc(st.fehler)}</div>` : ""}
+    ${st ? postfachZeilen(st) : ""}
+    ${st?.fehler && !st.laeuft && postfachListe().length < 2 ? `<div class="note bad">Abruf fehlgeschlagen: ${esc(st.fehler)}</div>` : ""}
     ${haengt ? `<div class="note bad">Der Abruf vom ${esc(fmtZeit(st.zeit))} wurde nicht beendet. Zuletzt bei: ${esc(st.schritt || "Start")}.</div>` : ""}
     <div class="filters"><span class="seg segf" role="group" aria-label="Filter">${[["offen","Offen"],["anfragen","Terminanfragen"],["ohne","Nicht zugeordnet"],["erledigt","Erledigt"]].map(([v,l]) =>
       `<button type="button" data-efilter="${v}" aria-pressed="${ui.efilter===v}">${l} <span class="num">${n[v]}</span></button>`).join("")}</span></div>
