@@ -7,7 +7,7 @@
 
 // Versionsnummer der App: Jahr.Version.Update (z. B. 26.12.01) – bei jeder Veröffentlichung
 // zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "26.12.12";
+const APP_VERSION = "26.12.13";
 // Läuft die Seite in der installierten iPhone/iPad/Mac-App (Capacitor)? Dann wird nativ.js nachgeladen.
 const ISTNATIV = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
 let nativ = null;
@@ -75,7 +75,7 @@ const CFG_KEY = "kdb_config_v1";
 
 let sb = null, channel = null;
 let session = null;
-let kunden = new Map(), termine = new Map(), hotels = new Map(), einstellungen = new Map(), emails = new Map();
+let kunden = new Map(), termine = new Map(), hotels = new Map(), einstellungen = new Map(), emails = new Map(), jahresberichte = new Map();
 let emailsDa = false;   // Tabelle "emails" vorhanden (Erweiterung 10)
 let loaded = false, offlineMode = false, liveState = "wait";
 let view = "todos";
@@ -95,8 +95,8 @@ const daysSince = iso => iso ? Math.round((new Date(todayISO()) - new Date(Strin
 const fmtEur = v => (v === "" || v == null || isNaN(+v)) ? "" : (+v).toLocaleString("de-DE",{style:"currency",currency:"EUR"});
 const kName = id => kunden.get(id)?.name || "Unbekannter Kunde";
 const agOf = id => kunden.get(id)?.auftraggeber || "eigen";
-const agChip = (ag, art) => `<span class="chip ${ag==="strober"?"c-sp":"c-eigen"}">${ag==="strober" ? "Strober und Partner" + (STROBER_ART[art] ? " · " + STROBER_ART[art] : "") : "Eigener Kunde"}</span>`;
-const kChip = id => { const k = kunden.get(id); return agChip(k?.auftraggeber || "eigen", k?.stroberArt); };
+const agChip = (ag, art, gb) => `<span class="chip ${ag==="strober"?"c-sp":"c-eigen"}">${ag==="strober" ? "Strober und Partner" + (STROBER_ART[art] ? " · " + STROBER_ART[art] : "") : "Eigener Kunde" + (gb ? " · Gb-Kunde" : "")}</span>`;
+const kChip = id => { const k = kunden.get(id); return agChip(k?.auftraggeber || "eigen", k?.stroberArt, k?.gbKunde); };
 const fmtKm = v => (v === "" || v == null || isNaN(+v)) ? "" : (+v).toLocaleString("de-DE",{minimumFractionDigits:2, maximumFractionDigits:3}) + " €/km";
 function honSummary(k){
   if(!k) return "";
@@ -151,7 +151,7 @@ const fmtEdit = v => (v === "" || v == null) ? "" : String(v).replace(".", ",");
 function rowToKunde(r){ return {id:r.id, name:r.name, ansprechpartner:r.ansprechpartner||"", telefon:r.telefon||"", mobil:r.mobil||"", email:r.email||"",
   ansprechpartner2:r.ansprechpartner2||"", telefon2:r.telefon2||"", email2:r.email2||"",
   kundennr:r.kundennr||"", strasse:r.strasse||"", ort:r.ort||"", notizen:r.notizen||"",
-  auftraggeber:r.auftraggeber||"eigen", stroberArt:r.strober_art||"",
+  auftraggeber:r.auftraggeber||"eigen", stroberArt:r.strober_art||"", gbKunde:!!r.gb_kunde,
   hon:Object.fromEntries(HON_ALL.map(key => [key, r["hon_"+key] ?? ""])),
   honInd:{betrag:r.hon_individuell_betrag ?? "", art:r.hon_individuell_art||"", text:r.hon_individuell_text||""},
   stamp:r.geaendert_am}; }
@@ -161,7 +161,7 @@ function kundeToRow(k){
   const erlaubt = new Set(honFelder(ag, art).map(x => x[0]));
   const r = {name:k.name, ansprechpartner:k.ansprechpartner||"", telefon:k.telefon||"", mobil:k.mobil||"", email:k.email||"",
     ansprechpartner2:k.ansprechpartner2||"", telefon2:k.telefon2||"", email2:k.email2||"",
-    kundennr:k.kundennr||"", strasse:k.strasse||"", ort:k.ort||"", notizen:k.notizen||"", auftraggeber:ag, strober_art:art,
+    kundennr:k.kundennr||"", strasse:k.strasse||"", ort:k.ort||"", notizen:k.notizen||"", auftraggeber:ag, strober_art:art, gb_kunde: ag === "eigen" && !!k.gbKunde,
     hon_individuell_betrag:nnum(k.honInd?.betrag), hon_individuell_art:k.honInd?.art||"", hon_individuell_text:k.honInd?.text||""};
   for(const key of HON_ALL) r["hon_"+key] = erlaubt.has(key) ? nnum(k.hon?.[key]) : null;
   return r;
@@ -260,19 +260,19 @@ function errText(e){
   return "Speichern fehlgeschlagen: " + (e?.message || "unbekannter Fehler");
 }
 function saveSnapshot(){
-  try { localStorage.setItem(SNAP_KEY, JSON.stringify({at:new Date().toISOString(), kunden:[...kunden.values()], termine:[...termine.values()], hotels:[...hotels.values()], einstellungen:[...einstellungen.entries()],
+  try { localStorage.setItem(SNAP_KEY, JSON.stringify({at:new Date().toISOString(), kunden:[...kunden.values()], termine:[...termine.values()], hotels:[...hotels.values()], einstellungen:[...einstellungen.entries()], jahresberichte:[...jahresberichte.values()],
     emails: emailsDa ? offeneEmails().map(e => ({...e, auszug: e.auszug.slice(0, 1500)})) : null})); } catch(e){}
 }
 function loadSnapshot(){
   try { const s = JSON.parse(localStorage.getItem(SNAP_KEY) || "null"); if(!s) return null;
     kunden = new Map(s.kunden.map(k => [k.id,k])); termine = new Map(s.termine.map(t => [t.id,t]));
-    hotels = new Map((s.hotels||[]).map(h => [h.id,h])); einstellungen = new Map(s.einstellungen||[]);
+    hotels = new Map((s.hotels||[]).map(h => [h.id,h])); einstellungen = new Map(s.einstellungen||[]); jahresberichte = new Map((s.jahresberichte||[]).map(j => [j.id,j]));
     emailsDa = Array.isArray(s.emails); emails = new Map((s.emails||[]).map(e => [e.id,e])); return s.at; } catch(e){ return null; }
 }
 
 /* ---------- Routing ---------- */
 function setView(v, push=true){
-  view = ["todos","emails","termine","kunden","planung","hotels"].includes(v) ? v : "todos";
+  view = ["todos","emails","termine","kunden","jahresberichte","planung","hotels"].includes(v) ? v : "todos";
   document.querySelectorAll(".tab").forEach(b => b.setAttribute("aria-selected", b.dataset.view === view));
   if(push && location.hash !== "#"+view) history.replaceState(null, "", "#"+view);
   render();
@@ -287,6 +287,7 @@ function render(){
   $("#cntTermine").textContent = tList.length;
   $("#cntKunden").textContent = kunden.size;
   $("#cntHotels").textContent = tList.filter(hotelOffen).length;
+  $("#cntJb").textContent = jbKunden().filter(k => !jbErledigt(k, jbJahr())).length;
   $("#cntEmails").textContent = offeneEmails().length;
   $("#tabEmails").classList.toggle("hat-anfrage", offeneEmails().some(e => e.kategorie === "terminanfrage"));
   $("#btnNewKunde").hidden = !canWrite(); $("#btnNewTermin").hidden = !canWrite();
@@ -297,6 +298,7 @@ function render(){
   else if(view === "termine") v.innerHTML = renderTermine(tList);
   else if(view === "planung") v.innerHTML = renderPlanung();
   else if(view === "hotels") v.innerHTML = renderHotels(tList);
+  else if(view === "jahresberichte") v.innerHTML = renderJahresberichte();
   else if(view === "emails") v.innerHTML = renderEmails();
   else v.innerHTML = renderKunden(tList);
   bindView();
@@ -462,7 +464,7 @@ function renderKunden(tList){
     const open = ts.reduce((n,t)=>n+todosFor(t).length,0);
     const next = ts.filter(t => t.datum > today && t.status !== "abgesagt").sort((a,b)=>a.datum.localeCompare(b.datum))[0];
     return `<button type="button" class="kcard" data-kunde="${esc(k.id)}">
-      <div class="kc-h"><h3>${esc(k.name)}</h3>${agChip(k.auftraggeber||"eigen", k.stroberArt)}</div>
+      <div class="kc-h"><h3>${esc(k.name)}</h3>${agChip(k.auftraggeber||"eigen", k.stroberArt, k.gbKunde)}</div>
       <div class="meta">${k.ansprechpartner?`<span>${esc(k.ansprechpartner)}</span>`:""}${k.telefon?`<span class="mono">${esc(k.telefon)}</span>`:""}${k.mobil?`<span class="mono">${esc(k.mobil)} <small>(mobil)</small></span>`:""}${k.email?`<span>${esc(k.email)}</span>`:""}${(k.ansprechpartner2||k.telefon2||k.email2)?`<span class="ap2">2. Ansprechpartner: ${esc([k.ansprechpartner2, k.telefon2, k.email2].filter(Boolean).join(" · "))}</span>`:""}${k.ort?`<span>${esc(k.ort)}</span>`:""}</div>
       ${honSummary(k) ? `<div class="hon">${esc(honSummary(k))}</div>` : ""}
       <div class="foot"><span class="chip c-geplant">${ts.length} Termin${ts.length===1?"":"e"}</span>${open?`<span class="chip c-offen">${open} ToDo${open===1?"":"s"} offen</span>`:`<span class="chip c-erledigt">nichts offen</span>`}${next?`<span class="chip c-geplant">nächster: ${fmtDate(next.datum)}</span>`:""}${emailsVon(k.id).length?`<span class="chip c-sp">✉️ ${emailsVon(k.id).length} offen</span>`:""}</div>
@@ -491,6 +493,7 @@ function bindView(){
   v.querySelectorAll("[data-hotelneu]").forEach(b => b.onclick = e => { e.stopPropagation(); openHotel(null, b.dataset.hotelneu); });
   v.querySelectorAll("[data-hotel]").forEach(el => el.onclick = () => openHotel(el.dataset.hotel));
   if(view === "planung") bindPlanung();
+  if(view === "jahresberichte") bindJahresberichte();
   if(view === "emails") bindEmailView();
   v.querySelectorAll("[data-goto]").forEach(b => b.onclick = () => setView(b.dataset.goto));
   if(view === "hotels"){ const nb = $("#hotelNeu"); if(nb) nb.onclick = () => openHotel(null, null); v.querySelectorAll("[data-hfilter]").forEach(b => b.onclick = () => { ui.hfilter = b.dataset.hfilter; render(); }); }
@@ -674,7 +677,7 @@ function openTermin(id, presetKunde, entwurf, nachSpeichern){
     const k = kunden.get($("#t_kunde").value); const h = honSummary(k);
     const km = nnum($("#t_km").value), satz = nnum(k?.hon?.km);
     const fahrt = k && km !== null && satz !== null ? ` · <b>Fahrtkosten ${esc(fmtEdit(km))} km × ${esc(fmtKm(satz))} = ${esc(fmtEur(km * satz))}</b>` : "";
-    $("#t_hon").innerHTML = k ? `${agChip(k.auftraggeber||"eigen", k.stroberArt)} <span>${h ? esc(h) : "Keine Honorarsätze hinterlegt."}${fahrt}</span>` : "";
+    $("#t_hon").innerHTML = k ? `${agChip(k.auftraggeber||"eigen", k.stroberArt, k.gbKunde)} <span>${h ? esc(h) : "Keine Honorarsätze hinterlegt."}${fahrt}</span>` : "";
     $("#t_hon").hidden = !k;
     $("#univelop_box").hidden = !(k && k.auftraggeber === "strober" && k.stroberArt === "gb");
     const online = !!k && isOnline(k.id);
@@ -908,6 +911,7 @@ function openKunde(id, opts){
       <div class="field"><label>Auftraggeber</label>
         <span class="seg segf" id="k_ag" role="group" aria-label="Auftraggeber">${Object.entries(AUFTRAGGEBER).map(([v,l]) => `<button type="button" data-v="${v}" aria-pressed="${ag===v}" ${dis}>${l}</button>`).join("")}</span>
       </div>
+      <label class="chk" id="k_gb_box" for="k_gb" ${ag==="eigen"?"":"hidden"}><input type="checkbox" id="k_gb" ${k.gbKunde?"checked":""} ${dis}> Gb-Kunde (Gefahrgutbeauftragter – erscheint im Reiter „Jahresberichte“)</label>
       <div class="field" id="k_art_box" ${ag==="strober"?"":"hidden"}><label>Kundenart bei Strober und Partner</label>
         <span class="seg segf" id="k_art" role="group" aria-label="Kundenart">${Object.entries(STROBER_ART).map(([v,l]) => `<button type="button" data-v="${v}" aria-pressed="${art===v}" ${dis}>${l}</button>`).join("")}</span>
       </div>
@@ -972,6 +976,7 @@ function openKunde(id, opts){
     $("#hon_grid").querySelectorAll("input").forEach(el => el.addEventListener("input", showGesamt)); showGesamt();
     $("#hon_legend").textContent = "Honorarsätze · " + (ag === "strober" ? "Strober und Partner" + (STROBER_ART[art] ? " · " + STROBER_ART[art] : "") : AUFTRAGGEBER[ag]);
     $("#k_art_box").hidden = ag !== "strober";
+    $("#k_gb_box").hidden = ag !== "eigen";
   };
   document.querySelectorAll("#k_ag button").forEach(b => b.onclick = () => {
     if(b.dataset.v === ag) return;
@@ -1019,7 +1024,7 @@ function openKunde(id, opts){
     const model = {name, ansprechpartner: $("#k_ap").value.trim(), telefon: $("#k_tel").value.trim(), mobil: $("#k_mobil").value.trim(), email: $("#k_mail").value.trim(),
       ansprechpartner2: $("#k_ap2").value.trim(), telefon2: $("#k_tel2").value.trim(), email2: $("#k_mail2").value.trim(),
       kundennr: $("#k_kdnr").value.trim(), strasse: $("#k_str").value.trim(), ort: $("#k_ort").value.trim(), notizen: $("#k_notiz").value.trim(),
-      auftraggeber: ag, stroberArt: art, hon, honInd: {betrag: hiBetrag, art: $("#hi_art").value, text: $("#hi_text").value.trim()}};
+      auftraggeber: ag, stroberArt: art, gbKunde: ag === "eigen" && $("#k_gb").checked, hon, honInd: {betrag: hiBetrag, art: $("#hi_art").value, text: $("#hi_text").value.trim()}};
     sv.disabled = true;
     const res = await saveRow("kunden", id, kundeToRow(model), openDialog?.stamp, force);
     sv.disabled = false;
@@ -1095,6 +1100,100 @@ $("#btnExport").onclick = async () => {
   ].map(q).join(";"));
   await csvSpeichern(`Schulungstermine_${todayISO()}.csv`, [cols.map(q).join(";"), ...rows]);
 };
+
+/* ---------- Jahresberichte der Gb-Kunden ---------- */
+const JB_KEY = "kdb_jahresberichte_v1";
+const JB_ABRECHNUNG = {pauschale:"in der Pauschale enthalten", buerotag:"Bürotag (Honorar)"};
+const jbUi = (() => { const jetzt = new Date(); const std = {jahr: jetzt.getMonth() >= 6 ? jetzt.getFullYear() : jetzt.getFullYear() - 1, filter:"alle", ag:""};
+  try { return {...std, ...JSON.parse(localStorage.getItem(JB_KEY) || "{}")}; } catch(e){ return std; } })();
+const jbUiMerken = () => { try { localStorage.setItem(JB_KEY, JSON.stringify(jbUi)); } catch(e){} };
+const jbJahr = () => +jbUi.jahr;
+function rowToJb(r){ return {id:r.id, kundeId:r.kunde_id, jahr:+r.jahr, zuarbeit:r.zuarbeit_datum||"", erstellt:r.erstellt_datum||"", versandt:r.versandt_datum||"",
+  abrechnung:r.abrechnung||"", honorar:r.honorar ?? "", univelop:r.univelop_datum||"", notizen:r.notizen||"", stamp:r.geaendert_am}; }
+// Gb-Kunden: Strober und Partner · Gb-Kunde sowie eigene Kunden mit Kennzeichen „Gb-Kunde“
+const istJbKunde = k => !!k && ((k.auftraggeber === "strober" && k.stroberArt === "gb") || (k.auftraggeber !== "strober" && k.gbKunde));
+const jbKunden = () => [...kunden.values()].filter(istJbKunde).sort((a,b) => a.name.localeCompare(b.name, "de"));
+const jbFor = (kid, jahr) => [...jahresberichte.values()].find(j => j.kundeId === kid && j.jahr === jahr) || null;
+// Arbeitsschritte je Kunde (UNIVELOP nur bei Strober-Gb-Kunden)
+const jbSchritte = k => [["zuarbeit","Zuarbeit Daten erfolgt"],["erstellt","Bericht erstellt"],["versandt","Bericht verschickt"], ...(k.auftraggeber === "strober" ? [["univelop","In UNIVELOP erledigt"]] : [])];
+const jbErledigt = (k, jahr) => { const j = jbFor(k.id, jahr); return !!j && jbSchritte(k).every(([f]) => j[f]); };
+
+function renderJahresberichte(){
+  const jahr = jbJahr(), jetzt = new Date().getFullYear();
+  const jahre = []; for(let y = jetzt + 1; y >= Math.min(jetzt - 4, jahr); y--) jahre.push(y);
+  const alle = jbKunden().filter(k => !jbUi.ag || (jbUi.ag === "strober") === (k.auftraggeber === "strober"));
+  const liste = alle.filter(k => jbUi.filter === "alle" || (jbUi.filter === "erledigt") === jbErledigt(k, jahr));
+  const nOffen = alle.filter(k => !jbErledigt(k, jahr)).length;
+  const dis = canWrite() ? "" : "disabled";
+  const kopf = `<div class="filters">
+    <select id="jb_jahr" aria-label="Berichtsjahr">${jahre.map(y => `<option value="${y}" ${y===jahr?"selected":""}>Jahresbericht ${y}</option>`).join("")}</select>
+    <span class="seg segf" role="group" aria-label="Status">${[["alle","Alle",alle.length],["offen","Offen",nOffen],["erledigt","Erledigt",alle.length-nOffen]].map(([v,l,n]) => `<button type="button" data-jbfilter="${v}" aria-pressed="${jbUi.filter===v}">${l} <span class="num">${n}</span></button>`).join("")}</span>
+    <span class="seg segf" role="group" aria-label="Auftraggeber">${[["","Alle"],["strober","Strober und Partner"],["eigen","Eigene Kunden"]].map(([v,l]) => `<button type="button" data-jbag="${v}" aria-pressed="${jbUi.ag===v}">${l}</button>`).join("")}</span>
+    <button class="btn" type="button" id="jb_csv" style="margin-left:auto">CSV-Export</button>
+  </div>`;
+  if(!jahresberichteDa()) return kopf + `<div class="empty"><strong>Datenbank noch nicht erweitert</strong>Bitte den SQL-Text „Erweiterung 12“ im Supabase SQL Editor ausführen.</div>`;
+  if(!alle.length) return kopf + `<div class="empty"><strong>Noch keine Gb-Kunden</strong>Strober-Kunden mit Kundenart „Gb-Kunde“ erscheinen hier automatisch. Eigene Kunden im Kundenfenster als „Gb-Kunde“ kennzeichnen.</div>`;
+  if(!liste.length) return kopf + `<div class="empty"><strong>Keine Einträge</strong>Für diese Auswahl gibt es keine Gb-Kunden.</div>`;
+  return kopf + `<div class="cards jb-cards">${liste.map(k => {
+    const j = jbFor(k.id, jahr) || {}, schritte = jbSchritte(k), fertig = schritte.filter(([f]) => j[f]).length;
+    const satz = k.hon?.buerotag;
+    const id = f => `jb_${k.id}_${f}`;
+    const datum = ([f, l]) => `<div class="field"><label for="${id(f)}">${l} am</label><input type="date" id="${id(f)}" data-jbk="${esc(k.id)}" data-jbf="${f}" value="${esc(j[f]||"")}" ${dis}></div>`;
+    return `<div class="kcard jb ${fertig === schritte.length ? "jb-fertig" : ""}">
+      <div class="kc-h"><h3><button class="link" type="button" data-kunde="${esc(k.id)}">${esc(k.name)}</button></h3>${agChip(k.auftraggeber||"eigen", k.stroberArt, k.gbKunde)}</div>
+      <div class="jb-stand"><span class="chip ${fertig === schritte.length ? "c-ok" : fertig ? "c-warn" : "c-eigen"}">${fertig === schritte.length ? "✓ erledigt" : `${fertig} von ${schritte.length} erledigt`}</span></div>
+      <div class="grid jb-grid">
+        ${schritte.filter(([f]) => f !== "univelop").map(datum).join("")}
+        <div class="field wide"><label for="${id("abrechnung")}">Honorar Bericht</label><select id="${id("abrechnung")}" data-jbk="${esc(k.id)}" data-jbf="abrechnung" ${dis}><option value="">– wählen –</option>${Object.entries(JB_ABRECHNUNG).map(([v,l]) => `<option value="${v}" ${j.abrechnung===v?"selected":""}>${l}</option>`).join("")}</select></div>
+        <div class="field" ${j.abrechnung === "buerotag" ? "" : "hidden"}><label for="${id("honorar")}">Honorar Bürotag (€)</label><input type="text" inputmode="decimal" id="${id("honorar")}" data-jbk="${esc(k.id)}" data-jbf="honorar" value="${esc(fmtEdit(j.honorar))}" placeholder="${satz !== "" && satz != null ? esc(fmtEdit(satz)) : "z. B. 700,00"}" ${dis}></div>
+        ${schritte.filter(([f]) => f === "univelop").map(datum).join("")}
+      </div>
+    </div>`;
+  }).join("")}</div>`;
+}
+let jahresberichteGeladen = null;
+const jahresberichteDa = () => jahresberichteGeladen !== false;
+// Neu zeichnen, ohne eine gerade bearbeitete Eingabe zu stören
+function jbNeuZeichnen(){
+  const fokus = document.activeElement;
+  if(view === "jahresberichte" && fokus && fokus.dataset?.jbk && fokus.tagName === "INPUT" && fokus.type !== "date"){ $("#cntJb").textContent = jbKunden().filter(k => !jbErledigt(k, jbJahr())).length; return; }
+  const fid = fokus?.id;
+  render();
+  if(fid && fid.startsWith("jb_")){ const el = document.getElementById(fid); if(el) el.focus(); }
+}
+async function jbSpeichern(kid, feld, wert){
+  const jahr = jbJahr(), j = jbFor(kid, jahr);
+  const spalte = {zuarbeit:"zuarbeit_datum", erstellt:"erstellt_datum", versandt:"versandt_datum", univelop:"univelop_datum", abrechnung:"abrechnung", honorar:"honorar"}[feld];
+  const payload = {[spalte]: feld === "honorar" ? nnum(wert) : feld === "abrechnung" ? wert : (wert || null)};
+  // Bürotag gewählt: Honorar aus dem Bürotagessatz des Kunden vorbelegen
+  if(feld === "abrechnung" && wert === "buerotag" && (j?.honorar === "" || j?.honorar == null)){ const satz = nnum(kunden.get(kid)?.hon?.buerotag); if(satz !== null) payload.honorar = satz; }
+  if(feld === "abrechnung" && wert !== "buerotag") payload.honorar = null;
+  const res = j ? await sb.from("jahresberichte").update(payload).eq("id", j.id).select()
+                : await sb.from("jahresberichte").insert({kunde_id: kid, jahr, ...payload}).select();
+  if(res.error){ toast(/jahresberichte/.test(res.error.message||"") ? "Die Datenbank ist noch nicht erweitert (SQL-Schritt 12 fehlt)." : errText(res.error)); render(); return; }
+  const row = res.data?.[0]; if(row) jahresberichte.set(row.id, rowToJb(row));
+  saveSnapshot(); jbNeuZeichnen();
+}
+function bindJahresberichte(){
+  const v = $("#view");
+  const js = $("#jb_jahr"); if(js) js.onchange = () => { jbUi.jahr = +js.value; jbUiMerken(); render(); };
+  v.querySelectorAll("[data-jbfilter]").forEach(b => b.onclick = () => { jbUi.filter = b.dataset.jbfilter; jbUiMerken(); render(); });
+  v.querySelectorAll("[data-jbag]").forEach(b => b.onclick = () => { jbUi.ag = b.dataset.jbag; jbUiMerken(); render(); });
+  v.querySelectorAll("[data-jbf]").forEach(el => el.onchange = () => {
+    if(!canWrite()) return;
+    const f = el.dataset.jbf;
+    if(f === "honorar" && el.value.trim() && nnum(el.value) === null){ toast("Bitte das Honorar als Zahl eingeben, z. B. 700,00"); el.focus(); return; }
+    jbSpeichern(el.dataset.jbk, f, el.value.trim());
+  });
+  const csv = $("#jb_csv"); if(csv) csv.onclick = () => {
+    const jahr = jbJahr();
+    const cols = ["Jahr","Kunde","Auftraggeber","Kunden-Nr.","Zuarbeit Daten erfolgt","Bericht erstellt","Bericht verschickt","Honorar Bericht","Honorar Bürotag","In UNIVELOP erledigt","Status"];
+    const rows = jbKunden().map(k => { const j = jbFor(k.id, jahr) || {};
+      return [jahr, k.name, agLabel(k) + (k.gbKunde && k.auftraggeber !== "strober" ? " · Gb-Kunde" : ""), k.kundennr, j.zuarbeit ? fmtDate(j.zuarbeit) : "", j.erstellt ? fmtDate(j.erstellt) : "", j.versandt ? fmtDate(j.versandt) : "",
+        JB_ABRECHNUNG[j.abrechnung] || "", j.abrechnung === "buerotag" ? fmtEdit(j.honorar) : "", k.auftraggeber === "strober" ? (j.univelop ? fmtDate(j.univelop) : "") : "–", jbErledigt(k, jahr) ? "erledigt" : "offen"].map(csvQ).join(";"); });
+    csvSpeichern(`Jahresberichte_${jahr}.csv`, [cols.map(csvQ).join(";"), ...rows]);
+  };
+}
 
 /* ---------- Hotelbuchungen ---------- */
 function hotelChip(st){
@@ -1355,7 +1454,7 @@ function neuerKundeRow(firma, wahl){
   // Standard-Honorarsätze wie beim Anlegen im Kundenfenster
   for(const src of [HON_STANDARD[k.auftraggeber], art ? HON_STANDARD[art] : null]) Object.assign(k.hon, src || {});
   const r = kundeToRow(k);
-  for(const key of ["ansprechpartner2","telefon2","email2"]) delete r[key];   // funktioniert auch vor Erweiterung 08
+  for(const key of ["ansprechpartner2","telefon2","email2","gb_kunde"]) delete r[key];   // funktioniert auch vor Erweiterung 08
   return r;
 }
 function planAuswerten(){
@@ -1912,13 +2011,14 @@ async function loadAll(){
     const seit = new Date(Date.now() - MAIL_TAGE * 864e5).toISOString();
     const mailsLaden = sb.from("emails").select("*").or(`status.eq.offen,datum.gte."${seit}",erledigt_am.gte."${seit}"`).order("datum", {ascending:false}).limit(2000)
       .then(({data, error}) => { if(error) throw error; return data; }).catch(e => { console.warn("Tabelle emails nicht geladen:", e?.message || e); return null; });
-    const [ks, ts, hs, es, ms] = await Promise.all([fetchAll("kunden"), fetchAll("termine"), optional("hotelbuchungen"), optional("einstellungen", "schluessel"), mailsLaden]);
+    const [ks, ts, hs, es, ms, js] = await Promise.all([fetchAll("kunden"), fetchAll("termine"), optional("hotelbuchungen"), optional("einstellungen", "schluessel"), mailsLaden, optional("jahresberichte")]);
     kunden = new Map(ks.map(r => [r.id, rowToKunde(r)]));
     termine = new Map(ts.map(r => [r.id, rowToTermin(r)]));
     // Konnte eine optionale Tabelle nicht geladen werden, bisherigen Stand behalten statt ihn zu leeren
     if(hs) hotels = new Map(hs.map(r => [r.id, rowToHotel(r)]));
     if(es) einstellungen = new Map(es.map(r => [r.schluessel, r.wert]));
     if(ms){ emails = new Map(ms.map(r => [r.id, rowToEmail(r)])); emailsDa = true; }
+    if(js){ jahresberichte = new Map(js.map(r => [r.id, rowToJb(r)])); jahresberichteGeladen = true; } else if(jahresberichteGeladen === null) jahresberichteGeladen = false;
     loaded = true; offlineMode = false;
     saveSnapshot(); setStatus("");
     render();
@@ -1958,6 +2058,10 @@ function subscribe(){
     .on("postgres_changes", {event:"*", schema:"public", table:"emails"}, p => {
       if(p.eventType === "DELETE") emails.delete(p.old.id); else { emails.set(p.new.id, rowToEmail(p.new)); emailsDa = true; }
       saveSnapshot(); render();
+    })
+    .on("postgres_changes", {event:"*", schema:"public", table:"jahresberichte"}, p => {
+      if(p.eventType === "DELETE") jahresberichte.delete(p.old.id); else jahresberichte.set(p.new.id, rowToJb(p.new));
+      saveSnapshot(); jbNeuZeichnen();
     })
     .on("postgres_changes", {event:"*", schema:"public", table:"einstellungen"}, p => {
       if(p.eventType === "DELETE") einstellungen.delete(p.old.schluessel); else einstellungen.set(p.new.schluessel, p.new.wert);
@@ -2020,7 +2124,7 @@ $("#logoutBtn").onclick = async () => {
   try { localStorage.removeItem(SNAP_KEY); } catch(e){}
   if(channel){ sb.removeChannel(channel); channel = null; }
   await sb.auth.signOut();
-  kunden.clear(); termine.clear(); hotels.clear(); einstellungen.clear(); emails.clear(); emailsDa = false; plan = null; loaded = false;
+  kunden.clear(); termine.clear(); hotels.clear(); einstellungen.clear(); emails.clear(); jahresberichte.clear(); emailsDa = false; plan = null; loaded = false;
 };
 
 $("#setupForm").addEventListener("submit", e => {

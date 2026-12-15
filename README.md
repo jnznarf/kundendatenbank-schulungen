@@ -6,7 +6,7 @@ Daten in Supabase (Postgres, Region Frankfurt) mit Echtzeit-Synchronisation
 zwischen Mac, iPhone und iPad.
 
 - Einrichtung: siehe `ANLEITUNG.html` (im Browser öffnen)
-- Datenbank-Schema: `supabase-einrichtung.sql`, danach `supabase-erweiterung-01.sql` bis `supabase-erweiterung-11.sql`
+- Datenbank-Schema: `supabase-einrichtung.sql`, danach `supabase-erweiterung-01.sql` bis `supabase-erweiterung-12.sql`
 - Verbindungsdaten: `config.js`
 - E-Mail-Abruf (Reiter „E-Mails“): Edge Function `supabase/functions/mail-abruf` liest das Postfach (IMAP, nur lesend) alle 10 Minuten,
   filtert nach den Kriterien aus der App (`mailfilter.js`), ordnet die E-Mails Kunden zu und erkennt Wunschtermine.
