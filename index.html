@@ -238,6 +238,30 @@ legend{font-family:var(--f-head);font-weight:650;font-size:15px;padding:0 6px;di
 .gate-card p{margin:0;color:var(--muted);font-size:14px}
 .gate-card .btn{width:100%}
 @media (prefers-reduced-motion:no-preference){.modal{animation:pop .14s ease-out}@keyframes pop{from{transform:translateY(6px);opacity:.6}}}
+/* E-Mails aus dem Postfach */
+.tab.hat-anfrage .cnt{background:var(--accent);color:var(--accent-ink)}
+.abruf{display:flex;justify-content:space-between;align-items:center;gap:8px 12px;flex-wrap:wrap;margin-bottom:12px}
+.mail{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;margin-bottom:10px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.mail.anfrage{border-left:4px solid var(--accent)}
+.mail.zu{opacity:.8}
+.modal .mail{border:0;padding:0;margin:0}
+.mail-h{display:flex;justify-content:space-between;gap:4px 10px;flex-wrap:wrap;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.mail-h b{color:var(--fg);font-size:14px}
+.mail-betreff{font-weight:650;font-size:15px;overflow-wrap:anywhere}
+.mail-kunde{display:flex;gap:6px 8px;align-items:center;flex-wrap:wrap;font-size:13px}
+.mail-kunde select{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:6px 8px;max-width:100%;min-height:36px}
+.sub-l{color:var(--muted);font-size:12px}
+.mail-text summary{cursor:pointer;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.mail-voll{white-space:pre-wrap;font-size:14px;margin-top:6px;padding:10px 12px;background:var(--surface-2);border-radius:8px;max-height:340px;overflow:auto;overflow-wrap:anywhere}
+.wunsch-liste{display:flex;flex-direction:column;gap:6px}
+.wunsch{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:8px 10px;border-radius:8px;background:var(--surface-2);font-size:13px}
+.wunsch b{font-family:var(--f-mono);font-size:13px;font-weight:600}
+.wunsch-t{flex:1 1 14em;min-width:0;overflow-wrap:anywhere}
+.wunsch .vorschl{display:flex;gap:6px;flex-wrap:wrap;align-items:center;flex-basis:100%}
+.mail-akt{display:flex;gap:6px;flex-wrap:wrap}
+a.btn{text-decoration:none;color:inherit}
+.mail-banner{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;width:100%;margin-bottom:14px;padding:10px 14px;border-radius:var(--r);border:1px solid var(--sp);background:var(--sp-bg);color:var(--sp);text-align:left;cursor:pointer;font-size:14px}
+.mail-banner span{margin-left:auto;font-weight:650}
 /* App (iPhone/iPad/Mac): Face ID-Sperre */
 #sperre{display:none;position:fixed;inset:0;z-index:100;background:var(--bg);flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center}
 .nativ-sperre #sperre{display:flex}
@@ -297,6 +321,7 @@ legend{font-family:var(--f-head);font-weight:650;font-size:15px;padding:0 6px;di
   </header>
   <nav class="tabs" role="tablist">
     <button class="tab" role="tab" data-view="todos" type="button">Offene ToDos<span class="cnt" id="cntTodos">0</span></button>
+    <button class="tab" role="tab" data-view="emails" type="button" id="tabEmails">E-Mails<span class="cnt" id="cntEmails">0</span></button>
     <button class="tab" role="tab" data-view="termine" type="button">Termine<span class="cnt" id="cntTermine">0</span></button>
     <button class="tab" role="tab" data-view="kunden" type="button">Kunden<span class="cnt" id="cntKunden">0</span></button>
     <button class="tab" role="tab" data-view="planung" type="button">Terminplanung</button>

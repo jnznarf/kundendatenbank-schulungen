@@ -147,12 +147,86 @@ a{color:inherit}
 </div>
 
 <div class="step">
+  <h2><span class="n">8</span>E-Mails automatisch übernehmen (Postfach bei all-inkl)</h2>
+  <p class="time">einmalig ca. 15 Minuten</p>
+  <p>Die Datenbank prüft Ihr Postfach alle 10 Minuten. E-Mails, die Ihre Kriterien erfüllen, erscheinen im Reiter <b class="ui">E-Mails</b> als offene E-Mails beim jeweiligen Kunden. Erkannte Wunschtermine werden mit Ihrer Terminplanung abgeglichen (Ampel: frei, mit Einschränkung, belegt) und freie Ausweichtermine vorgeschlagen. Das Postfach wird <b>nur gelesen</b>: E-Mails bleiben ungelesen, nichts wird verschoben oder gelöscht.</p>
+
+  <h3>a) Zugangsdaten bei all-inkl nachsehen</h3>
+  <ol>
+    <li>Im <a href="https://kas.all-inkl.com" target="_blank" rel="noopener">KAS von all-inkl</a> anmelden → <b class="ui">E-Mail</b> → <b class="ui">E-Mail-Postfächer</b>.</li>
+    <li>Beim Postfach Ihrer geschäftlichen Adresse auf das Lupen-Symbol (Details) klicken. Dort stehen:
+      <ul>
+        <li><b>Server</b> (Posteingang IMAP), z. B. <code>w0123456.kasserver.com</code></li>
+        <li><b>Benutzername</b> bzw. Postfach-Name, z. B. <code>m0123456</code> (meist geht auch die E-Mail-Adresse selbst)</li>
+        <li>das <b>Passwort</b> des Postfachs (dasselbe wie in Apple Mail; falls vergessen, hier neu vergeben und danach auch in Apple Mail ändern)</li>
+      </ul>
+    </li>
+  </ol>
+
+  <h3>b) Datenbank erweitern</h3>
+  <ol>
+    <li>Supabase → <b class="ui">SQL Editor</b> → den Inhalt von <code>supabase-erweiterung-10.sql</code> einfügen → <b class="ui">Run</b>.</li>
+    <li>Unten muss eine Zeile <code>mail-abruf | */10 * * * * | true</code> erscheinen.</li>
+  </ol>
+
+  <h3>c) Abruf-Funktion anlegen (Edge Function)</h3>
+  <ol>
+    <li>Supabase → links <b class="ui">Edge Functions</b> → <b class="ui">Deploy a new function</b> → <b class="ui">Via Editor</b>.</li>
+    <li>Als Namen genau <code>mail-abruf</code> eintragen.</li>
+    <li>Den vorhandenen Beispielcode in <code>index.ts</code> vollständig ersetzen durch den Inhalt der Datei <code>supabase/functions/mail-abruf/index.ts</code>.</li>
+    <li>Eine zweite Datei hinzufügen (<b class="ui">+</b> bzw. <b class="ui">Add file</b>) mit dem Namen <code>mailfilter.js</code> und dem Inhalt von <code>supabase/functions/mail-abruf/mailfilter.js</code>.</li>
+    <li><b class="ui">Deploy function</b> klicken.</li>
+    <li>Danach in der Funktion den Reiter <b class="ui">Details</b> öffnen und <b class="ui">Enforce JWT verification</b> (bzw. „Verify JWT“) <b>ausschalten</b> und speichern. Die Funktion ist stattdessen durch ein automatisch erzeugtes Geheimnis aus Schritt b geschützt.</li>
+  </ol>
+  <div class="note">Alternative für Kundige: im Ordner der App im Terminal <code>npx supabase functions deploy mail-abruf --no-verify-jwt --project-ref skuzrkzexginnldugmpo</code> ausführen (vorher <code>npx supabase login</code>).</div>
+
+  <h3>d) Zugangsdaten zum Postfach hinterlegen</h3>
+  <ol>
+    <li>Supabase → <b class="ui">Edge Functions</b> → <b class="ui">Secrets</b> (bzw. <b class="ui">Manage secrets</b>).</li>
+    <li>Diese drei Einträge anlegen (Name genau so schreiben):
+      <ul>
+        <li><code>IMAP_HOST</code> = Server aus Schritt a, z. B. <code>w0123456.kasserver.com</code></li>
+        <li><code>IMAP_USER</code> = Benutzername aus Schritt a</li>
+        <li><code>IMAP_PASSWORT</code> = Passwort des Postfachs</li>
+      </ul>
+    </li>
+    <li>Speichern.</li>
+  </ol>
+  <div class="warn">Das Passwort tragen Sie <b>nur hier</b> ein, nie in eine Datei der App. Supabase speichert es verschlüsselt, und nur die Abruf-Funktion kann es lesen.</div>
+
+  <h3>e) Ausprobieren</h3>
+  <ol>
+    <li>Die App neu laden → Reiter <b class="ui">E-Mails</b> → <b class="ui">↻ Jetzt abrufen</b>.</li>
+    <li>Nach einigen Sekunden steht oben „Letzter Abruf: … · n neue E-Mails“. Beim ersten Abruf werden die E-Mails der letzten 30 Tage geprüft.</li>
+    <li>Erscheint „Abruf fehlgeschlagen“, nennt die Meldung den Grund (z. B. Passwort falsch oder Server-Name falsch). Nach der Korrektur unter <b class="ui">Secrets</b> erneut <b class="ui">Jetzt abrufen</b> drücken.</li>
+  </ol>
+
+  <h3>Kriterien anpassen</h3>
+  <p>Reiter <b class="ui">E-Mails</b> → <b class="ui">⚙️ Kriterien</b>:</p>
+  <ul>
+    <li><b>Kunden:</b> alle E-Mails bekannter Kunden übernehmen oder nur solche mit einem Stichwort. Erkannt wird ein Kunde an seiner E-Mail-Adresse (auch beim 2. Ansprechpartner) oder, wenn eindeutig, an der Firmen-Domain (z. B. eine neue Kollegin <code>@spedition-mueller.de</code>). Adressen bei GMX, Web.de, Gmail usw. zählen nur genau.</li>
+    <li><b>Unbekannte Absender</b> mit Stichwort (z. B. Neukunden-Anfragen) kommen als „nicht zugeordnet“ und lassen sich mit einem Klick einem Kunden zuordnen.</li>
+    <li><b>Stichworte</b> und <b>Ausschlüsse</b> sind frei änderbar. Newsletter, Verteiler und automatische Antworten werden immer übergangen. Eigene E-Mails schließen Sie aus, indem Sie Ihre Domain (z. B. <code>@ihre-firma.de</code>) bei den Ausschlüssen eintragen.</li>
+  </ul>
+
+  <h3>Im Alltag</h3>
+  <ul>
+    <li><b>Terminanfragen</b> sind orange markiert. Jeder erkannte Wunschtermin (z. B. „12.03.2027“, „12.–14. März“, „KW 11“, „Anfang April“) bekommt eine Ampel: 🟢 frei, 🟡 mit Einschränkung (Wochenende, regionaler Feiertag, Termin am Vor- oder Folgetag), 🔴 belegt oder bundesweiter Feiertag, mit Vorschlägen für freie Ausweichtage.</li>
+    <li>Ein Klick auf einen Tag bzw. <b class="ui">+ Termin anlegen</b> öffnet einen neuen Termin für den Kunden mit diesem Datum. Nach dem Speichern wird die E-Mail automatisch erledigt und mit dem Termin verknüpft.</li>
+    <li>Abgeglichen wird mit den Terminen in der App, die Sie selbst halten (Trainer leer bzw. „Jürgen Franz“). Urlaub und private Termine kennt die App nicht.</li>
+    <li>Am Mac und iPhone öffnet <b class="ui">In Apple Mail öffnen</b> die Original-E-Mail, <b class="ui">↩︎ Antworten</b> startet eine Antwort.</li>
+    <li>Unter <b class="ui">Offene ToDos</b> zeigt ein blauer Hinweis, wie viele E-Mails offen sind. Im Kundenfenster stehen die offenen E-Mails des Kunden.</li>
+  </ul>
+</div>
+
+<div class="step">
   <h2><span class="n">i</span>Datenschutz</h2>
   <ul>
     <li>Die Daten liegen in Frankfurt (EU). Supabase bietet einen Auftragsverarbeitungsvertrag (DPA) an: im Dashboard unter <b class="ui">Organization Settings → Legal Documents</b>. Für Kundendaten sollten Sie ihn abschließen.</li>
     <li>Netlify liefert nur die Programmdateien aus. Ihre Kundendaten laufen nicht über Netlify.</li>
     <li>Die App lädt keine Schriften oder Skripte von Fremdanbietern wie Google. Alles ist im Ordner enthalten.</li>
     <li>Beim <b class="ui">Abmelden</b> wird die Lesekopie auf dem Gerät gelöscht.</li>
+    <li><b>E-Mail-Abruf:</b> Gespeichert werden nur E-Mails, die Ihre Kriterien erfüllen: Absender, Betreff, Datum und ein Textauszug (ohne Anhänge und ohne zitierten Verlauf), in Frankfurt. Die Abruf-Funktion läuft ebenfalls in Frankfurt. Das Postfach-Passwort liegt verschlüsselt bei Supabase (Edge Functions → Secrets) und erscheint nirgends in der App.</li>
   </ul>
 </div>
 
@@ -163,6 +237,8 @@ a{color:inherit}
     <code>app.js</code><span>Programmlogik</span>
     <code>config.js</code><span>Ihre Verbindungsdaten (Schritt 4)</span>
     <code>supabase-einrichtung.sql</code><span>Datenbank-Einrichtung (Schritt 2)</span>
+    <code>supabase-erweiterung-10.sql</code><span>Datenbank-Erweiterung für den E-Mail-Abruf (Schritt 8)</span>
+    <code>supabase/functions/mail-abruf/</code><span>Abruf-Funktion für das Postfach (Schritt 8)</span>
     <code>sw.js, manifest.webmanifest</code><span>Installation als App und Offline-Start</span>
     <code>vendor/</code><span>Supabase-Bibliothek (lokal, kein Fremdabruf)</span>
     <code>icons/</code><span>App-Symbole</span>

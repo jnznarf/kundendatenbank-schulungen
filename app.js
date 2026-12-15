@@ -7,7 +7,7 @@
 
 // Versionsnummer der App: Jahr.Version.Update (z. B. 26.12.01) – bei jeder Veröffentlichung
 // zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "26.12.09";
+const APP_VERSION = "26.12.10";
 // Läuft die Seite in der installierten iPhone/iPad/Mac-App (Capacitor)? Dann wird nativ.js nachgeladen.
 const ISTNATIV = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
 let nativ = null;
@@ -75,11 +75,12 @@ const CFG_KEY = "kdb_config_v1";
 
 let sb = null, channel = null;
 let session = null;
-let kunden = new Map(), termine = new Map(), hotels = new Map(), einstellungen = new Map();
+let kunden = new Map(), termine = new Map(), hotels = new Map(), einstellungen = new Map(), emails = new Map();
+let emailsDa = false;   // Tabelle "emails" vorhanden (Erweiterung 10)
 let loaded = false, offlineMode = false, liveState = "wait";
 let view = "todos";
 let openDialog = null; // {type, id, stamp}
-const ui = {todoFilter:null, q:"", ag:"", kunde:"", status:"alle", kq:"", kag:"", hfilter:"kommend", sort:"desc", jahr:"", monat:""};
+const ui = {todoFilter:null, q:"", ag:"", kunde:"", status:"alle", kq:"", kag:"", hfilter:"kommend", efilter:"offen", sort:"desc", jahr:"", monat:""};
 // Sortierung und Zeitraum der Terminliste pro Gerät merken
 const ANSICHT_KEY = "kdb_terminansicht_v1";
 try { const a = JSON.parse(localStorage.getItem(ANSICHT_KEY) || "null"); if(a){ ui.sort = a.sort === "asc" ? "asc" : "desc"; ui.jahr = a.jahr || ""; ui.monat = a.monat || ""; } } catch(e){}
@@ -259,17 +260,19 @@ function errText(e){
   return "Speichern fehlgeschlagen: " + (e?.message || "unbekannter Fehler");
 }
 function saveSnapshot(){
-  try { localStorage.setItem(SNAP_KEY, JSON.stringify({at:new Date().toISOString(), kunden:[...kunden.values()], termine:[...termine.values()], hotels:[...hotels.values()], einstellungen:[...einstellungen.entries()]})); } catch(e){}
+  try { localStorage.setItem(SNAP_KEY, JSON.stringify({at:new Date().toISOString(), kunden:[...kunden.values()], termine:[...termine.values()], hotels:[...hotels.values()], einstellungen:[...einstellungen.entries()],
+    emails: emailsDa ? offeneEmails().map(e => ({...e, auszug: e.auszug.slice(0, 1500)})) : null})); } catch(e){}
 }
 function loadSnapshot(){
   try { const s = JSON.parse(localStorage.getItem(SNAP_KEY) || "null"); if(!s) return null;
     kunden = new Map(s.kunden.map(k => [k.id,k])); termine = new Map(s.termine.map(t => [t.id,t]));
-    hotels = new Map((s.hotels||[]).map(h => [h.id,h])); einstellungen = new Map(s.einstellungen||[]); return s.at; } catch(e){ return null; }
+    hotels = new Map((s.hotels||[]).map(h => [h.id,h])); einstellungen = new Map(s.einstellungen||[]);
+    emailsDa = Array.isArray(s.emails); emails = new Map((s.emails||[]).map(e => [e.id,e])); return s.at; } catch(e){ return null; }
 }
 
 /* ---------- Routing ---------- */
 function setView(v, push=true){
-  view = ["todos","termine","kunden","planung","hotels"].includes(v) ? v : "todos";
+  view = ["todos","emails","termine","kunden","planung","hotels"].includes(v) ? v : "todos";
   document.querySelectorAll(".tab").forEach(b => b.setAttribute("aria-selected", b.dataset.view === view));
   if(push && location.hash !== "#"+view) history.replaceState(null, "", "#"+view);
   render();
@@ -284,6 +287,8 @@ function render(){
   $("#cntTermine").textContent = tList.length;
   $("#cntKunden").textContent = kunden.size;
   $("#cntHotels").textContent = tList.filter(hotelOffen).length;
+  $("#cntEmails").textContent = offeneEmails().length;
+  $("#tabEmails").classList.toggle("hat-anfrage", offeneEmails().some(e => e.kategorie === "terminanfrage"));
   $("#btnNewKunde").hidden = !canWrite(); $("#btnNewTermin").hidden = !canWrite();
   if(!loaded) return;
   const v = $("#view");
@@ -292,6 +297,7 @@ function render(){
   else if(view === "termine") v.innerHTML = renderTermine(tList);
   else if(view === "planung") v.innerHTML = renderPlanung();
   else if(view === "hotels") v.innerHTML = renderHotels(tList);
+  else if(view === "emails") v.innerHTML = renderEmails();
   else v.innerHTML = renderKunden(tList);
   bindView();
   window.scrollTo(0, y);
@@ -312,7 +318,7 @@ function todoChip(t,k){
 }
 
 function renderTodos(tList){
-  if(!kunden.size && !tList.length) return `<div class="empty"><strong>Noch keine Kunden angelegt</strong>Legen Sie über „+ Kunde“ den ersten Kunden an und tragen Sie dann mit „+ Termin“ die Schulungstermine ein.</div>`;
+  if(!kunden.size && !tList.length) return mailHinweis() + `<div class="empty"><strong>Noch keine Kunden angelegt</strong>Legen Sie über „+ Kunde“ den ersten Kunden an und tragen Sie dann mit „+ Termin“ die Schulungstermine ein.</div>`;
   const counts = Object.fromEntries(Object.keys(ITEMS).map(k => [k, [0,0]]));
   tList.forEach(t => todosFor(t).forEach(k => { counts[k][0]++; if(isOver(t)) counts[k][1]++; }));
   const entwuerfe = tList.filter(t => todosFor(t).includes("bericht") && istEntwurf(t)).length;
@@ -356,7 +362,7 @@ function renderTodos(tList){
       <div class="todos"><span class="chip c-geplant">geplant</span></div></div>`).join("")}</div>`
     : `<div class="empty">In den nächsten 60 Tagen sind keine Termine geplant.</div>`;
 
-  return `<div class="stats">${stats}</div>
+  return `${mailHinweis()}<div class="stats">${stats}</div>
     <div class="sec-h"><h2>${ui.todoFilter ? ITEMS[ui.todoFilter]+": offen je Kunde" : "Offen je Kunde und Termin"}</h2><p>Fällig ab Termindatum · rot = älter als ${UEBERFAELLIG_TAGE} Tage · ✓ setzt erledigt mit heutigem Datum</p></div>
     ${groups || `<div class="empty"><strong>Alles erledigt</strong>${ui.todoFilter?"Für diesen Filter gibt es keine offenen Punkte.":"Zu vergangenen Terminen ist nichts mehr offen."}</div>`}
     <div class="sec-h"><h2>Anstehende Termine</h2><p>nächste 60 Tage</p></div>${upcoming}`;
@@ -459,7 +465,7 @@ function renderKunden(tList){
       <div class="kc-h"><h3>${esc(k.name)}</h3>${agChip(k.auftraggeber||"eigen", k.stroberArt)}</div>
       <div class="meta">${k.ansprechpartner?`<span>${esc(k.ansprechpartner)}</span>`:""}${k.telefon?`<span class="mono">${esc(k.telefon)}</span>`:""}${k.mobil?`<span class="mono">${esc(k.mobil)} <small>(mobil)</small></span>`:""}${k.email?`<span>${esc(k.email)}</span>`:""}${(k.ansprechpartner2||k.telefon2||k.email2)?`<span class="ap2">2. Ansprechpartner: ${esc([k.ansprechpartner2, k.telefon2, k.email2].filter(Boolean).join(" · "))}</span>`:""}${k.ort?`<span>${esc(k.ort)}</span>`:""}</div>
       ${honSummary(k) ? `<div class="hon">${esc(honSummary(k))}</div>` : ""}
-      <div class="foot"><span class="chip c-geplant">${ts.length} Termin${ts.length===1?"":"e"}</span>${open?`<span class="chip c-offen">${open} ToDo${open===1?"":"s"} offen</span>`:`<span class="chip c-erledigt">nichts offen</span>`}${next?`<span class="chip c-geplant">nächster: ${fmtDate(next.datum)}</span>`:""}</div>
+      <div class="foot"><span class="chip c-geplant">${ts.length} Termin${ts.length===1?"":"e"}</span>${open?`<span class="chip c-offen">${open} ToDo${open===1?"":"s"} offen</span>`:`<span class="chip c-erledigt">nichts offen</span>`}${next?`<span class="chip c-geplant">nächster: ${fmtDate(next.datum)}</span>`:""}${emailsVon(k.id).length?`<span class="chip c-sp">✉️ ${emailsVon(k.id).length} offen</span>`:""}</div>
     </button>`;}).join("")}</div>`;
 }
 
@@ -485,6 +491,8 @@ function bindView(){
   v.querySelectorAll("[data-hotelneu]").forEach(b => b.onclick = e => { e.stopPropagation(); openHotel(null, b.dataset.hotelneu); });
   v.querySelectorAll("[data-hotel]").forEach(el => el.onclick = () => openHotel(el.dataset.hotel));
   if(view === "planung") bindPlanung();
+  if(view === "emails") bindEmailView();
+  v.querySelectorAll("[data-goto]").forEach(b => b.onclick = () => setView(b.dataset.goto));
   if(view === "hotels"){ const nb = $("#hotelNeu"); if(nb) nb.onclick = () => openHotel(null, null); v.querySelectorAll("[data-hfilter]").forEach(b => b.onclick = () => { ui.hfilter = b.dataset.hfilter; render(); }); }
 }
 
@@ -554,7 +562,8 @@ function notifyRemoteChange(type, id){
   }
 }
 
-function openTermin(id, presetKunde, entwurf){
+// nachSpeichern(row): nur bei neuen Terminen, wird nach dem Anlegen aufgerufen (z. B. E-Mail erledigen)
+function openTermin(id, presetKunde, entwurf, nachSpeichern){
   const isNew = !id;
   if(isNew && !kunden.size){ toast("Bitte zuerst einen Kunden anlegen"); openKunde(null); return; }
   const t = isNew ? {kundeId: presetKunde || ui.kunde || "", datum: todayISO(), status:"geplant", teilnehmer:"",
@@ -697,8 +706,9 @@ function openTermin(id, presetKunde, entwurf){
       // Neuen Kunden anlegen, danach mit den bisherigen Eingaben zum Termin zurück
       const art = wahl.split(":")[1] || "";
       const entwurf = {datum: $("#t_datum").value, uhrzeit: $("#t_uhrzeit").value, schulungsart: $("#t_art").value.trim(), ort: $("#t_ort").value.trim()};
+      const $notizEntwurf = $("#t_notiz").value.trim();
       closeModal();
-      openKunde(null, {ag: art ? "strober" : "eigen", art, danach: kid => openTermin(null, kid, entwurf)});
+      openKunde(null, {ag: art ? "strober" : "eigen", art, danach: kid => openTermin(null, kid, {...entwurf, notizen: $notizEntwurf}, nachSpeichern)});
       return;
     } const k = kunden.get($("#t_kunde").value); if(k && !$("#t_ag").value){ /* Auftraggeber bleibt "Alle" */ } showHon(); };
   showHon();
@@ -865,7 +875,7 @@ function openTermin(id, presetKunde, entwurf){
     if(res.error){ toast(errText(res.error)); return; }
     if(res.conflict){ showConflict(() => sv.onclick(null, true, danach), () => { closeModal(); openTermin(id); }); return; }
     applyTermin(res.row); saveSnapshot(); render(); closeModal();
-    if(danach) danach(res.row); else toast(isNew ? "Termin angelegt" : "Termin gespeichert");
+    if(danach) danach(res.row); else { toast(isNew ? "Termin angelegt" : "Termin gespeichert"); if(isNew && nachSpeichern) nachSpeichern(res.row); }
   };
 }
 
@@ -930,6 +940,13 @@ function openKunde(id, opts){
           <div class="what"><b>${esc(t.schulungsart||"Termin")}</b><br><span>${esc([t.ort, t.bericht?.art, t.bericht?.nr && "Nr. "+t.bericht.nr].filter(Boolean).join(" · "))}</span></div>
           <div class="todos">${td.length ? td.map(x=>`<span class="chip ${isOver(t)?"c-over":"c-offen"}">${ITEMS[x]}</span>`).join("") : terminStatusChip(t)}</div></div>`;}).join("")}</div>`
           : `<div class="empty">Für diesen Kunden sind noch keine Termine eingetragen.</div>`}</div>`}
+      ${isNew || !emailsDa ? "" : (() => { const ms = [...emails.values()].filter(e => e.kundeId === id && e.status === "offen").sort((a,b) => b.datum.localeCompare(a.datum));
+        return `<div><div class="sec-h" style="margin-top:4px"><h3>Offene E-Mails (${ms.length})</h3></div>
+        ${ms.length ? `<div class="klist">${ms.map(e => `<div class="trow" data-km="${esc(e.id)}">
+          <div class="when">${fmtDate(String(e.datum).slice(0,10))}<small>${esc(e.vonName || e.von)}</small></div>
+          <div class="what"><b>${esc(e.betreff || "(ohne Betreff)")}</b><br><span>${esc(e.auszug.replace(/\s+/g, " ").slice(0, 90))}</span></div>
+          <div class="todos">${e.kategorie === "terminanfrage" ? `<span class="chip ${AMPEL[mailAmpel(e)]?.[0] || "c-sp"}">📅 Terminanfrage</span>` : `<span class="chip c-offen">offen</span>`}</div></div>`).join("")}</div>`
+          : `<div class="empty">Keine offenen E-Mails von diesem Kunden.</div>`}</div>`; })()}
       ${isNew || ag !== "eigen" ? "" : (() => { const hs = [...hotels.values()].filter(h => termine.get(h.terminId)?.kundeId === id).sort((a,b) => (termine.get(b.terminId)?.datum||"").localeCompare(termine.get(a.terminId)?.datum||""));
         return `<div><div class="sec-h" style="margin-top:4px"><h3>Hotelbuchungen (${hs.length})</h3>${canWrite() && ts.length ? `<button class="btn small" type="button" id="k_newh">+ Hotelbuchung</button>` : ""}</div>
         ${hs.length ? `<div class="klist">${hs.map(h => { const tt = termine.get(h.terminId); return `<div class="trow" data-kh="${esc(h.id)}">
@@ -973,6 +990,7 @@ function openKunde(id, opts){
   redrawHon();
 
   document.querySelectorAll("[data-kt]").forEach(el => el.onclick = () => openTermin(el.dataset.kt));
+  document.querySelectorAll("[data-km]").forEach(el => el.onclick = () => openEmail(el.dataset.km, () => openKunde(id)));
   const nt = $("#k_newt"); if(nt) nt.onclick = () => openTermin(null, id);
   document.querySelectorAll("[data-kh]").forEach(el => el.onclick = () => openHotel(el.dataset.kh, null, () => openKunde(id)));
   const nh = $("#k_newh"); if(nh) nh.onclick = () => openHotel(null, null, () => openKunde(id), id);
@@ -1576,6 +1594,289 @@ async function kalenderVieleTermine(liste, name){
   await icsTeilen(`${dateiName(name)}.ics`, icsBauen(ereignisse, "Kundendatenbank Termine"), name);
 }
 
+/* ---------- E-Mails aus dem Postfach (automatischer Abruf, Erweiterung 10) ---------- */
+// Werden alle 10 Minuten von der Supabase-Funktion "mail-abruf" aus dem Postfach gelesen,
+// nach den Kriterien gefiltert und dem Kunden zugeordnet. Hier: Anzeige, Zuordnung,
+// Machbarkeit der Wunschtermine und Termin anlegen.
+const MAIL_TAGE = 60;   // erledigte E-Mails so lange in der App anzeigen
+function rowToEmail(r){ return {id:r.id, messageId:r.message_id||"", datum:r.datum||"", von:r.von_email||"", vonName:r.von_name||"", an:r.an||"",
+  betreff:r.betreff||"", auszug:r.auszug||"", kundeId:r.kunde_id||"", zuordnung:r.zuordnung||"", kategorie:r.kategorie||"allgemein",
+  stichworte:r.stichworte||"", wuensche:Array.isArray(r.terminwuensche) ? r.terminwuensche : [], status:r.status||"offen",
+  erledigtAm:r.erledigt_am||"", terminId:r.termin_id||"", stamp:r.geaendert_am}; }
+const offeneEmails = () => [...emails.values()].filter(e => e.status === "offen");
+const emailsVon = kid => [...emails.values()].filter(e => e.kundeId === kid && e.status === "offen").sort((a,b) => b.datum.localeCompare(a.datum));
+const fmtZeit = iso => { if(!iso) return "–"; const d = new Date(iso); return isNaN(d) ? "–" : d.toLocaleString("de-DE", {day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit"}); };
+const WT = ["So","Mo","Di","Mi","Do","Fr","Sa"];
+const isoPlus = (iso, n) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0,10); };
+const wtag = iso => new Date(iso + "T12:00:00Z").getUTCDay();
+const fmtTag = iso => `${WT[wtag(iso)]} ${fmtDate(iso)}`;
+
+// Feiertage: bundesweit (nicht machbar) und in einzelnen Bundesländern (Hinweis)
+const feiertagCache = new Map();
+function feiertage(j){
+  if(feiertagCache.has(j)) return feiertagCache.get(j);
+  const a = j % 19, b = Math.floor(j / 100), c = j % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const ostern = `${j}-${String(Math.floor((h + l - 7 * m + 114) / 31)).padStart(2,"0")}-${String(((h + l - 7 * m + 114) % 31) + 1).padStart(2,"0")}`;
+  const ft = new Map([
+    [`${j}-01-01`, {name:"Neujahr"}], [isoPlus(ostern, -2), {name:"Karfreitag"}], [isoPlus(ostern, 1), {name:"Ostermontag"}],
+    [`${j}-05-01`, {name:"Tag der Arbeit"}], [isoPlus(ostern, 39), {name:"Christi Himmelfahrt"}], [isoPlus(ostern, 50), {name:"Pfingstmontag"}],
+    [`${j}-10-03`, {name:"Tag der Deutschen Einheit"}], [`${j}-12-25`, {name:"1. Weihnachtstag"}], [`${j}-12-26`, {name:"2. Weihnachtstag"}],
+    [`${j}-01-06`, {name:"Heilige Drei Könige", regional:true}], [isoPlus(ostern, 60), {name:"Fronleichnam", regional:true}],
+    [`${j}-10-31`, {name:"Reformationstag", regional:true}], [`${j}-11-01`, {name:"Allerheiligen", regional:true}]
+  ]);
+  feiertagCache.set(j, ft); return ft;
+}
+const feiertag = iso => feiertage(+iso.slice(0,4)).get(iso) || null;
+// Belegt = geplanter oder durchgeführter Termin, den Jürgen Franz selbst hält (Trainer leer)
+const belegtAm = iso => [...termine.values()].filter(t => t.datum === iso && t.status !== "abgesagt" && !t.trainer);
+const terminKurz = t => `${kName(t.kundeId)}${t.schulungsart ? " – " + t.schulungsart : ""}`;
+function tagPruefen(iso){
+  const w = wtag(iso), ft = feiertag(iso);
+  const p = {iso, belegt: belegtAm(iso), wochenende: w === 0 || w === 6, feiertag: ft, vortag: belegtAm(isoPlus(iso, -1)), folgetag: belegtAm(isoPlus(iso, 1))};
+  p.werktag = !p.wochenende && !(ft && !ft.regional);
+  p.frei = p.werktag && !p.belegt.length;
+  return p;
+}
+// Freie Werktage in der Nähe eines Datums (nächste zuerst, nichts in der Vergangenheit)
+function freieTage(um, n, nurDanach){
+  const heute = todayISO(), out = [];
+  for(let i = 0; i <= 30 && out.length < n; i++){
+    for(const s of nurDanach || i === 0 ? [i] : [i, -i]){
+      const d = isoPlus(um, s);
+      if(d > heute && tagPruefen(d).frei && !out.includes(d)) out.push(d);
+      if(out.length >= n) break;
+    }
+  }
+  return out.sort();
+}
+const AMPEL = {gruen:["c-erledigt","🟢 machbar"], gelb:["c-offen","🟡 mit Einschränkung"], rot:["c-over","🔴 nicht frei"], grau:["c-entfaellt","⚪ vergangen"]};
+function machbarkeit(w){
+  const heute = todayISO();
+  if(!w?.von || (w.bis || w.von) < heute) return {ampel:"grau", text:"Der Wunschtermin liegt in der Vergangenheit.", vorschlaege:[]};
+  const von = w.von < heute ? heute : w.von, bis = w.bis || w.von;
+  if(w.art === "tag" || von === bis){
+    const p = tagPruefen(von);
+    if(p.belegt.length) return {ampel:"rot", text:`Belegt: ${p.belegt.map(terminKurz).join(", ")}`, vorschlaege: freieTage(von, 3)};
+    if(p.feiertag && !p.feiertag.regional) return {ampel:"rot", text:`Feiertag: ${p.feiertag.name}`, vorschlaege: freieTage(von, 3)};
+    const h = [];
+    if(p.wochenende) h.push(wtag(von) === 6 ? "Samstag" : "Sonntag");
+    if(p.feiertag) h.push(`${p.feiertag.name} (Feiertag in einigen Bundesländern)`);
+    if(p.vortag.length) h.push(`Vortag belegt: ${p.vortag.map(terminKurz).join(", ")}`);
+    if(p.folgetag.length) h.push(`Folgetag belegt: ${p.folgetag.map(terminKurz).join(", ")}`);
+    return h.length ? {ampel:"gelb", text: h.join(" · "), vorschlaege: p.wochenende ? freieTage(von, 3) : []} : {ampel:"gruen", text:"Der Tag ist frei.", vorschlaege:[]};
+  }
+  const tage = []; for(let d = von; d <= bis && tage.length < 62; d = isoPlus(d, 1)) tage.push(tagPruefen(d));
+  const werktage = tage.filter(p => p.werktag), frei = werktage.filter(p => p.frei), belegt = werktage.filter(p => p.belegt.length);
+  const liste = ps => ps.slice(0, 6).map(p => fmtTag(p.iso)).join(", ") + (ps.length > 6 ? " …" : "");
+  if(!werktage.length) return {ampel:"gelb", text:"Im Zeitraum liegen keine Werktage.", vorschlaege: freieTage(isoPlus(bis, 1), 3, true)};
+  // Konkreter mehrtägiger Termin (z. B. 12.–14.03.): alle Tage werden gebraucht
+  if(w.art === "zeitraum" && werktage.length <= 5){
+    if(!belegt.length) return {ampel:"gruen", text: werktage.length === 1 ? "Der Werktag ist frei." : `Alle ${werktage.length} Werktage sind frei.`, vorschlaege:[]};
+    if(frei.length) return {ampel:"gelb", text:`Frei: ${liste(frei)} · belegt: ${belegt.map(p => `${fmtTag(p.iso)} (${p.belegt.map(terminKurz).join(", ")})`).join(", ")}`, vorschlaege: frei.map(p => p.iso)};
+    return {ampel:"rot", text:`Alle Tage belegt: ${belegt.map(p => `${fmtTag(p.iso)} (${p.belegt.map(terminKurz).join(", ")})`).join(", ")}`, vorschlaege: freieTage(isoPlus(bis, 1), 3, true)};
+  }
+  // Flexibler Wunschzeitraum (Kalenderwoche, Monat): mindestens ein freier Werktag genügt
+  if(!frei.length) return {ampel:"rot", text:`Kein freier Werktag (${belegt.length} belegt).`, vorschlaege: freieTage(isoPlus(bis, 1), 3, true)};
+  return {ampel: frei.length >= 2 ? "gruen" : "gelb", text:`${frei.length} von ${werktage.length} Werktagen frei.`, vorschlaege: frei.slice(0, 5).map(p => p.iso)};
+}
+const wunschText = w => w.art === "woche" ? `${w.kw || "Kalenderwoche"} (${fmtDate(w.von)} – ${fmtDate(w.bis)})` : w.art === "monat" ? (w.monat || `${fmtDate(w.von)} – ${fmtDate(w.bis)}`)
+  : w.von === w.bis ? fmtTag(w.von) : `${fmtTag(w.von)} – ${fmtTag(w.bis)}`;
+function wunschZeile(e, w){
+  const m = machbarkeit(w), [cls, label] = AMPEL[m.ampel];
+  const knopf = d => canWrite() ? `<button class="btn small" type="button" data-mail-termin="${esc(e.id)}" data-datum="${d}" title="Termin an diesem Tag anlegen">${esc(fmtTag(d))}</button>` : `<span class="chip c-geplant">${esc(fmtTag(d))}</span>`;
+  const direkt = m.ampel !== "rot" && m.ampel !== "grau" && (w.art === "tag" || w.von === w.bis || w.art === "zeitraum") && canWrite()
+    ? `<button class="btn small primary" type="button" data-mail-termin="${esc(e.id)}" data-datum="${w.von < todayISO() ? todayISO() : w.von}">+ Termin</button>` : "";
+  return `<div class="wunsch"><span class="chip ${cls}">${label}</span><b>${esc(wunschText(w))}</b>${direkt}
+    <span class="wunsch-t">${esc(m.text)}</span>
+    ${m.vorschlaege.length ? `<span class="vorschl"><span class="sub-l">${m.ampel === "gruen" || m.ampel === "gelb" ? "Freie Tage:" : "Freie Ausweichtermine:"}</span>${m.vorschlaege.map(knopf).join("")}</span>` : ""}</div>`;
+}
+// Bestes Ampel-Ergebnis einer E-Mail (für die Übersicht)
+function mailAmpel(e){
+  const r = (e.wuensche || []).map(w => machbarkeit(w).ampel);
+  return ["gruen","gelb","rot","grau"].find(a => r.includes(a)) || "";
+}
+const apfelMail = () => /Macintosh|iPhone|iPad/.test(navigator.userAgent);
+function mailLink(e){
+  const id = (e.messageId || "").replace(/^<|>$/g, "");
+  return id.includes("@") && !/^\d+-\d+@/.test(id) ? `message:%3C${encodeURIComponent(id)}%3E` : "";
+}
+function emailKarte(e, voll){
+  const k = e.kundeId ? kunden.get(e.kundeId) : null;
+  const zu = e.status !== "offen";
+  const kundeHtml = k
+    ? `<span class="sub-l">Kunde:</span><button class="link" type="button" data-kunde="${esc(k.id)}"><b>${esc(k.name)}</b></button>${kChip(k.id)}${e.zuordnung === "domain" ? `<span class="sub-l">(über die Firmen-Domain erkannt)</span>` : ""}
+       ${canWrite() && !zu ? `<button class="linkbtn" type="button" data-mail-umordnen="${esc(e.id)}">ändern</button>` : ""}`
+    : `<span class="chip c-over">nicht zugeordnet</span>${canWrite() ? `<select data-mail-kunde="${esc(e.id)}" aria-label="Kunde zuordnen"><option value="">Kunde zuordnen …</option>${kundeOptions("", "")}</select>` : ""}`;
+  const link = apfelMail() ? mailLink(e) : "";
+  const vorschau = e.auszug.replace(/\s+/g, " ").slice(0, 180);
+  return `<article class="mail ${e.kategorie === "terminanfrage" ? "anfrage" : ""} ${zu ? "zu" : ""}" data-mail="${esc(e.id)}">
+    <div class="mail-h"><span><b>${esc(e.vonName || e.von)}</b>${e.vonName ? ` &lt;${esc(e.von)}&gt;` : ""}</span><span class="num">${esc(fmtZeit(e.datum))}</span></div>
+    <div class="mail-betreff">${e.kategorie === "terminanfrage" ? `<span class="chip c-sp">📅 Terminanfrage</span> ` : ""}${esc(e.betreff || "(ohne Betreff)")}${zu ? ` <span class="chip c-entfaellt">${e.status === "ignoriert" ? "ignoriert" : "erledigt"}${e.erledigtAm ? " " + fmtDate(e.erledigtAm.slice(0,10)) : ""}</span>` : ""}</div>
+    <div class="mail-kunde" ${k && !zu ? `data-umordnen-box="${esc(e.id)}"` : ""}>${kundeHtml}</div>
+    ${e.auszug ? (voll ? `<div class="mail-voll">${esc(e.auszug)}</div>` : `<details class="mail-text"><summary>${esc(vorschau)}${e.auszug.length > 180 ? " …" : ""}</summary><div class="mail-voll">${esc(e.auszug)}</div></details>`) : ""}
+    ${e.wuensche.length ? `<div class="wunsch-liste">${e.wuensche.map(w => wunschZeile(e, w)).join("")}</div>` : ""}
+    ${e.stichworte ? `<div class="sub-l">Stichworte: ${esc(e.stichworte)}</div>` : ""}
+    <div class="mail-akt">
+      ${canWrite() && !zu ? `<button class="btn small" type="button" data-mail-status="${esc(e.id)}" data-v="erledigt">✓ Erledigt</button>
+        <button class="btn small" type="button" data-mail-termin="${esc(e.id)}">+ Termin anlegen</button>` : ""}
+      ${e.terminId && termine.has(e.terminId) ? `<button class="btn small" type="button" data-termin="${esc(e.terminId)}">📅 Termin ${esc(fmtDate(termine.get(e.terminId).datum))}</button>` : ""}
+      <button class="btn small" type="button" data-mail-antwort="${esc(e.id)}">↩︎ Antworten</button>
+      ${link ? `<a class="btn small" href="${esc(link)}">In Apple Mail öffnen</a>` : ""}
+      ${canWrite() && !zu ? `<button class="btn small" type="button" data-mail-status="${esc(e.id)}" data-v="ignoriert" title="Gehört nicht in die Kundendatenbank">Ignorieren</button>` : ""}
+      ${canWrite() && zu ? `<button class="btn small" type="button" data-mail-status="${esc(e.id)}" data-v="offen">Wieder öffnen</button>` : ""}
+    </div>
+  </article>`;
+}
+
+function abrufStand(){
+  try { return JSON.parse(einstellungen.get("mail_abruf_stand") || "null"); } catch(e){ return null; }
+}
+function renderEmails(){
+  if(!emailsDa) return `<div class="empty"><strong>E-Mail-Abruf noch nicht eingerichtet</strong>Bitte zuerst <b>supabase-erweiterung-10.sql</b> in Supabase ausführen und die Funktion „mail-abruf“ einrichten (Anleitung, Schritt 8).</div>`;
+  const st = abrufStand();
+  const offen = offeneEmails();
+  const n = {offen: offen.length, anfragen: offen.filter(e => e.kategorie === "terminanfrage").length, ohne: offen.filter(e => !e.kundeId).length,
+    erledigt: [...emails.values()].filter(e => e.status !== "offen").length};
+  const liste = (ui.efilter === "erledigt" ? [...emails.values()].filter(e => e.status !== "offen")
+    : ui.efilter === "anfragen" ? offen.filter(e => e.kategorie === "terminanfrage")
+    : ui.efilter === "ohne" ? offen.filter(e => !e.kundeId) : offen)
+    .sort((a,b) => ui.efilter === "erledigt" ? (b.erledigtAm || b.datum).localeCompare(a.erledigtAm || a.datum) : b.datum.localeCompare(a.datum));
+  const standText = !st ? `Noch kein Abruf erfolgt. Nach der Einrichtung wird das Postfach alle 10 Minuten geprüft.`
+    : `Letzter Abruf: ${esc(fmtZeit(st.zeit))}${st.fehler ? "" : ` · ${st.neu || 0} neue E-Mail${st.neu === 1 ? "" : "s"}${st.rest ? ` · ${st.rest} weitere folgen beim nächsten Abruf` : ""}`}${st.hinweis ? " · " + esc(st.hinweis) : ""}`;
+  return `<div class="abruf">
+      <span class="hint">✉️ ${standText}</span>
+      <span class="actions">${canWrite() ? `<button class="btn small" type="button" id="em_jetzt">↻ Jetzt abrufen</button><button class="btn small" type="button" id="em_kriterien">⚙️ Kriterien</button>` : ""}</span>
+    </div>
+    ${st?.fehler ? `<div class="note bad">Abruf fehlgeschlagen: ${esc(st.fehler)}</div>` : ""}
+    <div class="filters"><span class="seg segf" role="group" aria-label="Filter">${[["offen","Offen"],["anfragen","Terminanfragen"],["ohne","Nicht zugeordnet"],["erledigt","Erledigt"]].map(([v,l]) =>
+      `<button type="button" data-efilter="${v}" aria-pressed="${ui.efilter===v}">${l} <span class="num">${n[v]}</span></button>`).join("")}</span></div>
+    ${liste.length ? liste.map(e => emailKarte(e)).join("") : `<div class="empty">${ui.efilter === "erledigt" ? `In den letzten ${MAIL_TAGE} Tagen wurden keine E-Mails erledigt.` : "Keine offenen E-Mails."}</div>`}
+    <p class="er-hint">Die Ampel vergleicht die Wunschtermine mit den Terminen in dieser App, die Sie selbst halten (Trainer „${TRAINER_STANDARD}“). Urlaub und private Termine kennt die App nicht. Bitte vor der Zusage kurz im Kalender prüfen.</p>`;
+}
+
+async function emailAendern(id, patch){
+  const {data, error} = await sb.from("emails").update(patch).eq("id", id).select();
+  if(error){ toast(errText(error)); return null; }
+  if(data?.[0]) emails.set(data[0].id, rowToEmail(data[0]));
+  saveSnapshot(); render();
+  return data?.[0] || null;
+}
+function emailStatus(id, v){
+  const patch = {status: v, erledigt_am: v === "offen" ? null : new Date().toISOString()};
+  return emailAendern(id, patch).then(r => { if(r) toast(v === "erledigt" ? "E-Mail erledigt" : v === "ignoriert" ? "E-Mail ignoriert" : "E-Mail wieder offen"); return r; });
+}
+function emailAntworten(e){
+  const a = document.createElement("a");
+  const betreff = /^(re|aw|antw)\s*:/i.test(e.betreff) ? e.betreff : "AW: " + e.betreff;
+  a.href = `mailto:${encodeURIComponent(e.von).replace(/%40/g, "@")}?subject=${encodeURIComponent(betreff)}`;
+  a.hidden = true; document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 1000);
+}
+function terminAusEmail(id, datum){
+  const e = emails.get(id); if(!e || !canWrite()) return;
+  if(!datum){
+    const w = e.wuensche.find(x => (x.bis || x.von) >= todayISO());
+    if(w){ const m = machbarkeit(w); datum = (w.art === "tag" || w.von === w.bis) ? w.von : (m.vorschlaege[0] || w.von); }
+    if(datum && datum < todayISO()) datum = "";
+  }
+  const entwurf = {datum: datum || todayISO(), notizen: `Aus E-Mail vom ${fmtDate(String(e.datum).slice(0,10))} von ${e.vonName || e.von}: „${e.betreff}“`};
+  closeModal();
+  openTermin(null, e.kundeId || "", entwurf, row => {
+    emailAendern(id, {status: "erledigt", erledigt_am: new Date().toISOString(), termin_id: row.id, ...(e.kundeId ? {} : {kunde_id: row.kunde_id, zuordnung: "manuell"})})
+      .then(r => toast(r ? "Termin angelegt, E-Mail erledigt" : "Termin angelegt"));
+  });
+}
+// Knöpfe in E-Mail-Karten (Ansicht, Kundenfenster, E-Mail-Fenster)
+function bindEmails(root, nachher){
+  root.querySelectorAll("[data-mail-status]").forEach(b => b.onclick = async e => { e.stopPropagation(); b.disabled = true; await emailStatus(b.dataset.mailStatus, b.dataset.v); if(nachher) nachher(); });
+  root.querySelectorAll("[data-mail-termin]").forEach(b => b.onclick = e => { e.stopPropagation(); terminAusEmail(b.dataset.mailTermin, b.dataset.datum || ""); });
+  root.querySelectorAll("[data-mail-antwort]").forEach(b => b.onclick = e => { e.stopPropagation(); const m = emails.get(b.dataset.mailAntwort); if(m) emailAntworten(m); });
+  root.querySelectorAll("[data-mail-kunde]").forEach(s => s.onchange = async () => {
+    if(!s.value) return; s.disabled = true;
+    const r = await emailAendern(s.dataset.mailKunde, {kunde_id: s.value, zuordnung: "manuell"});
+    if(r) toast(`E-Mail zugeordnet: ${kName(s.value)}`);
+    if(nachher) nachher();
+  });
+  root.querySelectorAll("[data-mail-umordnen]").forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    const box = root.querySelector(`[data-umordnen-box="${CSS.escape(b.dataset.mailUmordnen)}"]`); if(!box) return;
+    const m = emails.get(b.dataset.mailUmordnen);
+    box.innerHTML = `<select data-mail-kunde="${esc(m.id)}" aria-label="Kunde zuordnen"><option value="">Kunde wählen …</option>${kundeOptions("", m.kundeId)}</select>`;
+    bindEmails(box, nachher);
+  });
+}
+function openEmail(id, zurueck){
+  const e = emails.get(id); if(!e) return;
+  openDialog = {type:"email", id, stamp: e.stamp};
+  showModal(`
+    <div class="modal-h"><h2>E-Mail</h2><button class="x" type="button" aria-label="Schließen">×</button></div>
+    <div class="modal-b">${emailKarte(e, true)}</div>`);
+  const zu = () => { closeModal(); if(zurueck) zurueck(); };
+  $("#modalRoot").querySelector(".x").onclick = zu;
+  const box = $("#modalRoot .modal-b");
+  bindEmails(box, () => { if(emails.get(id)?.status === "offen" && openDialog?.type === "email") openEmail(id, zurueck); else zu(); });
+  box.querySelectorAll("[data-kunde]").forEach(el => el.onclick = () => { closeModal(); openKunde(el.dataset.kunde); });
+  box.querySelectorAll("[data-termin]").forEach(el => el.onclick = () => { closeModal(); openTermin(el.dataset.termin); });
+}
+function mailHinweis(){
+  if(!emailsDa) return "";
+  const o = offeneEmails(); if(!o.length) return "";
+  const a = o.filter(e => e.kategorie === "terminanfrage").length, ohne = o.filter(e => !e.kundeId).length;
+  return `<button type="button" class="mail-banner" data-goto="emails">✉️ <b>${o.length} offene E-Mail${o.length === 1 ? "" : "s"}</b>${a ? ` · davon ${a} Terminanfrage${a === 1 ? "" : "n"}` : ""}${ohne ? ` · ${ohne} nicht zugeordnet` : ""}<span>anzeigen →</span></button>`;
+}
+function bindEmailView(){
+  const v = $("#view");
+  bindEmails(v);
+  v.querySelectorAll("[data-efilter]").forEach(b => b.onclick = () => { ui.efilter = b.dataset.efilter; render(); });
+  const jetzt = $("#em_jetzt");
+  if(jetzt) jetzt.onclick = async () => {
+    jetzt.disabled = true;
+    const {error} = await sb.rpc("mail_abruf_starten");
+    if(error){ jetzt.disabled = false; toast(/function|schema/i.test(error.message) ? "Die Datenbank ist noch nicht erweitert (Erweiterung 10 fehlt)." : errText(error)); return; }
+    toast("Abruf gestartet – neue E-Mails erscheinen in wenigen Sekunden");
+    setTimeout(() => { const b = $("#em_jetzt"); if(b) b.disabled = false; }, 15000);
+  };
+  const kr = $("#em_kriterien"); if(kr) kr.onclick = openMailKriterien;
+}
+// Kriterien für den Abruf (in den Einstellungen der Datenbank gespeichert)
+const MAIL_STANDARD = {mail_aktiv:"1", mail_modus:"alle", mail_unbekannte:"1", mail_ordner:"INBOX", mail_start_tage:"30",
+  mail_stichworte:"Schulung, Termin, Terminanfrage, Unterweisung, ADR, Gefahrgut, Fortbildung, Kurs, Seminar, Begehung, Audit, Angebot, Anfrage, Gefahrgutbeauftragter, Ladungssicherung, IATA, IMDG",
+  mail_ausschluss:"noreply, no-reply, donotreply, do-not-reply, newsletter, mailer-daemon, postmaster, Abwesenheitsnotiz, Automatische Antwort, Out of Office, Unzustellbar, Undeliverable, Delivery Status Notification"};
+function openMailKriterien(){
+  const g = key => einstellungen.has(key) ? einstellungen.get(key) : MAIL_STANDARD[key];
+  openDialog = {type:"mailkriterien"};
+  const dis = canWrite() ? "" : "disabled";
+  showModal(`
+    <div class="modal-h"><h2>Kriterien für den E-Mail-Abruf</h2><button class="x" type="button" data-close aria-label="Schließen">×</button></div>
+    <div class="modal-b">
+      <label class="chk" for="em_aktiv"><input type="checkbox" id="em_aktiv" ${g("mail_aktiv") !== "0" ? "checked" : ""} ${dis}> Postfach automatisch abrufen (alle 10 Minuten)</label>
+      <div class="field"><label for="em_modus">E-Mails von bekannten Kunden</label><select id="em_modus" ${dis}>
+        <option value="alle" ${g("mail_modus") !== "stichwort" ? "selected" : ""}>alle übernehmen</option>
+        <option value="stichwort" ${g("mail_modus") === "stichwort" ? "selected" : ""}>nur mit einem der Stichworte übernehmen</option></select></div>
+      <label class="chk" for="em_unbekannte"><input type="checkbox" id="em_unbekannte" ${g("mail_unbekannte") !== "0" ? "checked" : ""} ${dis}> Unbekannte Absender mit Stichwort übernehmen (als „nicht zugeordnet“, z. B. Neukunden-Anfragen)</label>
+      <div class="field"><label for="em_stichworte">Stichworte (durch Komma getrennt; „Schulung“ findet auch „Schulungstermin“)</label><textarea id="em_stichworte" rows="3" ${dis}>${esc(g("mail_stichworte"))}</textarea></div>
+      <div class="field"><label for="em_ausschluss">Nie übernehmen, wenn Absender oder Betreff enthält (durch Komma getrennt)</label><textarea id="em_ausschluss" rows="3" ${dis}>${esc(g("mail_ausschluss"))}</textarea></div>
+      <div class="grid">
+        <div class="field"><label for="em_ordner">Postfach-Ordner</label><input id="em_ordner" type="text" value="${esc(g("mail_ordner"))}" placeholder="INBOX" ${dis}></div>
+        <div class="field"><label for="em_start">Beim ersten Abruf E-Mails der letzten … Tage</label><input id="em_start" type="number" min="1" max="365" inputmode="numeric" value="${esc(g("mail_start_tage"))}" ${dis}></div>
+      </div>
+      <p class="er-hint">Newsletter, Verteiler und automatische Antworten werden immer übergangen. Zugeordnet wird über die E-Mail-Adressen der Kunden (auch 2. Ansprechpartner) und – wenn eindeutig – über die Firmen-Domain (z. B. @spedition-mueller.de). Das Postfach wird nur gelesen: E-Mails bleiben ungelesen und werden nicht verschoben.</p>
+    </div>
+    <div class="modal-f"><div class="r"><button class="btn" type="button" data-close>${canWrite() ? "Abbrechen" : "Schließen"}</button>${canWrite() ? `<button class="btn primary" type="button" id="em_save">Speichern</button>` : ""}</div></div>`);
+  const sv = $("#em_save");
+  if(sv) sv.onclick = async () => {
+    const tage = parseInt($("#em_start").value, 10);
+    if(!(tage >= 1 && tage <= 365)){ toast("Bitte eine Zahl zwischen 1 und 365 Tagen eingeben"); $("#em_start").focus(); return; }
+    const norm = s => s.split(/[,;\n]+/).map(x => x.trim()).filter(Boolean).join(", ");
+    const werte = {mail_aktiv: $("#em_aktiv").checked ? "1" : "0", mail_modus: $("#em_modus").value, mail_unbekannte: $("#em_unbekannte").checked ? "1" : "0",
+      mail_stichworte: norm($("#em_stichworte").value), mail_ausschluss: norm($("#em_ausschluss").value), mail_ordner: $("#em_ordner").value.trim() || "INBOX", mail_start_tage: String(tage)};
+    if(werte.mail_modus === "stichwort" && !werte.mail_stichworte){ toast("Bitte mindestens ein Stichwort eintragen"); $("#em_stichworte").focus(); return; }
+    sv.disabled = true;
+    try { for(const [k, v] of Object.entries(werte)) await einstellungSpeichern(k, v); saveSnapshot(); closeModal(); render(); toast("Kriterien gespeichert – gelten ab dem nächsten Abruf"); }
+    catch(e){ sv.disabled = false; toast(errText(e)); }
+  };
+}
+
 /* ---------- Laden & Echtzeit ---------- */
 async function fetchAll(table, sortierung = "id"){
   const out = []; const size = 1000;
@@ -1592,12 +1893,17 @@ async function loadAll(){
   try {
     // Hotelbuchungen und Einstellungen sind optional (fehlen, solange die Datenbank-Erweiterung 06 nicht ausgeführt ist)
     const optional = (tab, sortierung) => fetchAll(tab, sortierung).catch(e => { console.warn(`Tabelle ${tab} nicht geladen:`, e?.message || e); return null; });
-    const [ks, ts, hs, es] = await Promise.all([fetchAll("kunden"), fetchAll("termine"), optional("hotelbuchungen"), optional("einstellungen", "schluessel")]);
+    // E-Mails: alle offenen und die der letzten Wochen (Erweiterung 10, optional)
+    const seit = new Date(Date.now() - MAIL_TAGE * 864e5).toISOString();
+    const mailsLaden = sb.from("emails").select("*").or(`status.eq.offen,datum.gte."${seit}",erledigt_am.gte."${seit}"`).order("datum", {ascending:false}).limit(2000)
+      .then(({data, error}) => { if(error) throw error; return data; }).catch(e => { console.warn("Tabelle emails nicht geladen:", e?.message || e); return null; });
+    const [ks, ts, hs, es, ms] = await Promise.all([fetchAll("kunden"), fetchAll("termine"), optional("hotelbuchungen"), optional("einstellungen", "schluessel"), mailsLaden]);
     kunden = new Map(ks.map(r => [r.id, rowToKunde(r)]));
     termine = new Map(ts.map(r => [r.id, rowToTermin(r)]));
     // Konnte eine optionale Tabelle nicht geladen werden, bisherigen Stand behalten statt ihn zu leeren
     if(hs) hotels = new Map(hs.map(r => [r.id, rowToHotel(r)]));
     if(es) einstellungen = new Map(es.map(r => [r.schluessel, r.wert]));
+    if(ms){ emails = new Map(ms.map(r => [r.id, rowToEmail(r)])); emailsDa = true; }
     loaded = true; offlineMode = false;
     saveSnapshot(); setStatus("");
     render();
@@ -1632,6 +1938,10 @@ function subscribe(){
     .on("postgres_changes", {event:"*", schema:"public", table:"hotelbuchungen"}, p => {
       if(p.eventType === "DELETE") hotels.delete(p.old.id); else hotels.set(p.new.id, rowToHotel(p.new));
       notifyRemoteChange("hotel", p.new?.id || p.old?.id);
+      saveSnapshot(); render();
+    })
+    .on("postgres_changes", {event:"*", schema:"public", table:"emails"}, p => {
+      if(p.eventType === "DELETE") emails.delete(p.old.id); else { emails.set(p.new.id, rowToEmail(p.new)); emailsDa = true; }
       saveSnapshot(); render();
     })
     .on("postgres_changes", {event:"*", schema:"public", table:"einstellungen"}, p => {
@@ -1695,7 +2005,7 @@ $("#logoutBtn").onclick = async () => {
   try { localStorage.removeItem(SNAP_KEY); } catch(e){}
   if(channel){ sb.removeChannel(channel); channel = null; }
   await sb.auth.signOut();
-  kunden.clear(); termine.clear(); hotels.clear(); einstellungen.clear(); plan = null; loaded = false;
+  kunden.clear(); termine.clear(); hotels.clear(); einstellungen.clear(); emails.clear(); emailsDa = false; plan = null; loaded = false;
 };
 
 $("#setupForm").addEventListener("submit", e => {
