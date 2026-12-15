@@ -51,6 +51,11 @@ create policy "Freigegebene Benutzer" on public.emails
   for all to authenticated using (public.ist_erlaubt()) with check (public.ist_erlaubt());
 revoke all on public.emails from anon;
 grant select, insert, update, delete on public.emails to authenticated;
+-- Die Abruf-Funktion arbeitet mit der Rolle service_role: sie liest Kunden und Einstellungen
+-- und legt E-Mails an (in neueren Supabase-Projekten nicht automatisch erlaubt)
+grant usage on schema public to service_role;
+grant select on public.kunden to service_role;
+grant select, insert, update on public.einstellungen, public.emails to service_role;
 
 -- Echtzeit-Synchronisation
 do $$
