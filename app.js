@@ -7,7 +7,7 @@
 
 // Versionsnummer der App: Jahr.Version.Update (z. B. 26.12.01) – bei jeder Veröffentlichung
 // zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "26.12.08";
+const APP_VERSION = "26.12.09";
 // Läuft die Seite in der installierten iPhone/iPad/Mac-App (Capacitor)? Dann wird nativ.js nachgeladen.
 const ISTNATIV = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
 let nativ = null;
@@ -42,7 +42,21 @@ const HON_FELDER = {
 };
 const STROBER_ART = {gb:"Gb-Kunde", schulung:"Schulungskunde", ihk:"Onlineschulung IHK"};
 // Welche Honorarfelder gelten: bei Strober haben nur Gb-Kunden Bürotag und Bericht-Zuschlag
-const honFelder = (ag, art) => ag === "strober" ? HON_FELDER.strober.filter(([key]) => !["buerotag","bericht_prozent"].includes(key) || art === "gb") : HON_FELDER.eigen;
+// Onlineschulung IHK: Abrechnung nach Stunden oder Pauschale, ohne Kilometersatz
+const HON_FELDER_IHK = [["stundensatz","Stundensatz (€)"],["halbtag","Pauschale Halbtagesschulung (€)"],["tagessatz","Pauschale Tagesschulung (€)"]];
+const honFelder = (ag, art) => ag === "strober" ? (art === "ihk" ? HON_FELDER_IHK : HON_FELDER.strober.filter(([key]) => !["buerotag","bericht_prozent"].includes(key) || art === "gb")) : HON_FELDER.eigen;
+const isOnline = id => { const k = kunden.get(id); return k?.auftraggeber === "strober" && k?.stroberArt === "ihk"; };
+// Trainer: leer = Jürgen Franz, "?" = anderer Trainer, noch nicht bekannt
+const TRAINER_STANDARD = "Jürgen Franz", TRAINER_OFFEN = "?";
+const TRAINER_VORSCHLAG = ["Stanley Seelig"];
+const trainerText = t => !t?.trainer ? TRAINER_STANDARD : t.trainer === TRAINER_OFFEN ? "noch offen" : t.trainer;
+// Onlineschulung: Abrechnungsart und Honorar des Termins
+const ONLINE_ART = {stunden:"nach Stunden", halbtag:"Halbtagesschulung (Pauschale)", tag:"Tagesschulung (Pauschale)"};
+function onlineHonorar(o){
+  const satz = nnum(o?.satz); if(!o?.art || satz === null) return null;
+  if(o.art === "stunden"){ const h = nnum(o.stunden); return h === null ? null : h * satz; }
+  return satz;
+}
 const isGb = id => { const k = kunden.get(id); return k?.auftraggeber === "strober" && k?.stroberArt === "gb"; };
 // Gesamttagessatz = Tagessatz + Bericht-Zuschlag in %
 function gesamtTagessatz(hon){
@@ -52,8 +66,8 @@ function gesamtTagessatz(hon){
 }
 const fmtPct = v => (+v).toLocaleString("de-DE", {maximumFractionDigits:2}) + " %";
 const agLabel = k => k?.auftraggeber === "strober" ? "Strober und Partner" + (STROBER_ART[k.stroberArt] ? " · " + STROBER_ART[k.stroberArt] : "") : "Eigene Kunden";
-const HON_KURZ = {tagessatz:"Tagessatz", stundensatz:"Stundensatz", km:"km", seminarunterlagen:"Unterlagen", uebernachtung:"Übernachtung", buerotag:"Bürotag JB", bericht_prozent:"Bericht", jahrespauschale:"Jahrespauschale"};
-const HON_ALL = ["tagessatz","bericht_prozent","stundensatz","km","seminarunterlagen","uebernachtung","buerotag","jahrespauschale"];
+const HON_KURZ = {tagessatz:"Tagessatz", stundensatz:"Stundensatz", km:"km", seminarunterlagen:"Unterlagen", uebernachtung:"Übernachtung", buerotag:"Bürotag JB", bericht_prozent:"Bericht", jahrespauschale:"Jahrespauschale", halbtag:"Halbtag"};
+const HON_ALL = ["tagessatz","bericht_prozent","stundensatz","km","seminarunterlagen","uebernachtung","buerotag","jahrespauschale","halbtag"];
 // Vorbelegung für neue Kunden bzw. beim Umstellen (nur leere Felder)
 const HON_STANDARD = {eigen:{km:0.70}, strober:{km:0.65}, gb:{tagessatz:700, bericht_prozent:25, buerotag:700}, schulung:{tagessatz:800}};
 const SNAP_KEY = "kdb_snapshot_v1";
@@ -89,7 +103,8 @@ function honSummary(k){
     .filter(([key]) => k.hon?.[key] !== "" && k.hon?.[key] != null)
     .map(([key]) => {
       if(key === "bericht_prozent"){ const g = gesamtTagessatz(k.hon); return g ? `Bericht ${fmtPct(g.prozent)} (${fmtEur(g.bericht)}) · Gesamttagessatz ${fmtEur(g.gesamt)}` : `Bericht ${fmtPct(k.hon[key])}`; }
-      return `${HON_KURZ[key]} ${key==="km" ? fmtKm(k.hon[key]) : fmtEur(k.hon[key])}`;
+      const kurz = k.stroberArt === "ihk" && k.auftraggeber === "strober" ? ({tagessatz:"Tagespauschale", halbtag:"Halbtagespauschale"}[key] || HON_KURZ[key]) : HON_KURZ[key];
+      return `${kurz} ${key==="km" ? fmtKm(k.hon[key]) : fmtEur(k.hon[key])}`;
     });
   const hi = k.honInd || {};
   if(hi.betrag !== "" && hi.betrag != null) parts.push(`Individuell ${fmtEur(hi.betrag)}${hi.art==="stunde"?" je Std.":hi.art==="pauschal"?" pauschal":""}`);
@@ -159,6 +174,7 @@ function rowToTermin(r){ return {
   km:r.km ?? "", strecke:r.strecke||"", univelop:{st:r.univelop_status||"offen", datum:r.univelop_datum||""},
   schulungsinhalte:r.schulungsinhalte||"", teilnehmerListe:Array.isArray(r.teilnehmer_liste) ? r.teilnehmer_liste : [],
   hotelNoetig:!!r.hotel_noetig, hotelErinnert:r.hotel_erinnert_am || "",
+  trainer:r.trainer || "", online:{art:r.online_art || "", stunden:r.online_stunden ?? "", satz:r.online_satz ?? ""},
   stamp:r.geaendert_am }; }
 function terminToRow(t){ return {
   kunde_id:t.kundeId, datum:t.datum, uhrzeit:t.uhrzeit||"", ort:t.ort||"", teilnehmer:nint(t.teilnehmer),
@@ -168,6 +184,7 @@ function terminToRow(t){ return {
   rechnung_status:t.rechnung.st, rechnung_datum:nz(t.rechnung.datum), rechnung_nr:t.rechnung.nummer||"", rechnung_betrag:nnum(t.rechnung.betrag), bezahlt_am:nz(t.rechnung.bezahltAm),
   km:nnum(t.km), strecke:t.strecke||"", univelop_status:t.univelop?.st||"offen", univelop_datum:nz(t.univelop?.datum),
   schulungsinhalte:t.schulungsinhalte||"", hotel_noetig:!!t.hotelNoetig,
+  trainer:t.trainer||"", online_art:t.online?.art||"", online_stunden:t.online?.art === "stunden" ? nnum(t.online?.stunden) : null, online_satz:t.online?.art ? nnum(t.online?.satz) : null,
   teilnehmer_liste:(t.teilnehmerListe||[]).map(p => ({anrede:p.anrede||"", vorname:(p.vorname||"").trim(), name:(p.name||"").trim()})).filter(p => p.vorname || p.name) }; }
 
 function rowToHotel(r){ return {id:r.id, terminId:r.termin_id, hotel:r.hotel||"", adresse:r.adresse||"", telefon:r.telefon||"",
@@ -385,7 +402,7 @@ function renderTermine(tList){
     if(ui.status === "abgeschlossen" && (open || t.status === "abgesagt" || !past)) return false;
     if(ui.status === "geplant" && (t.status === "abgesagt" || past)) return false;
     if(ui.status === "abgesagt" && t.status !== "abgesagt") return false;
-    if(q){ const hay = [kName(t.kundeId), t.schulungsart, t.ort, t.notizen, t.rechnung?.nummer, t.bericht?.nr, t.bericht?.art, t.strecke, t.schulungsinhalte, (t.teilnehmerListe||[]).map(tnText).join(" ")].join(" ").toLowerCase(); if(!hay.includes(q)) return false; }
+    if(q){ const hay = [kName(t.kundeId), t.schulungsart, t.ort, t.notizen, t.rechnung?.nummer, t.bericht?.nr, t.bericht?.art, t.strecke, t.schulungsinhalte, t.trainer ? trainerText(t) : "", (t.teilnehmerListe||[]).map(tnText).join(" ")].join(" ").toLowerCase(); if(!hay.includes(q)) return false; }
     return true;
   }).sort((a,b) => {
     const x = (a.datum||"") + (a.uhrzeit||""), y = (b.datum||"") + (b.uhrzeit||"");
@@ -412,9 +429,9 @@ function renderTermine(tList){
     <tbody>${rows.map(t => `<tr data-termin="${esc(t.id)}" tabindex="0">
       <td class="num">${fmtDate(t.datum)}${t.uhrzeit?`<span class="sub">${esc(t.uhrzeit)} Uhr</span>`:""}</td>
       <td>${esc(kName(t.kundeId))}<span class="sub">${esc([agLabel(kunden.get(t.kundeId)), t.ort].filter(Boolean).join(" · "))}</span></td>
-      <td>${esc(t.schulungsart||"–")}</td>
+      <td>${esc(t.schulungsart||"–")}${t.trainer ? `<span class="sub">Trainer: ${esc(trainerText(t))}</span>` : ""}${isOnline(t.kundeId) && t.online?.art ? `<span class="sub">Online · ${esc(ONLINE_ART[t.online.art])}${onlineHonorar(t.online) !== null ? " · " + esc(fmtEur(onlineHonorar(t.online))) : ""}</span>` : ""}</td>
       <td class="num">${t.teilnehmer!==""?esc(t.teilnehmer):"–"}</td>
-      <td class="num">${t.km!==""&&t.km!=null?esc(fmtEdit(t.km)):"–"}</td>
+      <td class="num">${isOnline(t.kundeId) ? "online" : t.km!==""&&t.km!=null?esc(fmtEdit(t.km)):"–"}</td>
       <td>${terminStatusChip(t)}</td>
       <td>${itemChip(t,"bericht")}</td>
       <td>${itemChip(t,"bescheinigung")}</td>
@@ -558,12 +575,25 @@ function openTermin(id, presetKunde, entwurf){
         ${field("t_datum","Datum",t.datum,"date","required")}
         ${field("t_uhrzeit","Uhrzeit",t.uhrzeit,"time")}
         ${field("t_ort","Ort",t.ort)}
-        ${field("t_km","Gefahrene Kilometer",fmtEdit(t.km),"text",'inputmode="decimal" placeholder="z. B. 420"')}
-        <div class="field" style="grid-column:span 2"><label for="t_strecke">Strecke</label><input id="t_strecke" type="text" value="${esc(t.strecke||"")}" placeholder="z. B. Koblenz – Waldkraiburg und zurück" ${dis}></div>
+        <div class="field" id="t_km_box"><label for="t_km">Gefahrene Kilometer</label><input id="t_km" type="text" value="${esc(fmtEdit(t.km))}" inputmode="decimal" placeholder="z. B. 420" ${dis}></div>
+        <div class="field" style="grid-column:span 2" id="t_strecke_box"><label for="t_strecke">Strecke</label><input id="t_strecke" type="text" value="${esc(t.strecke||"")}" placeholder="z. B. Koblenz – Waldkraiburg und zurück" ${dis}></div>
         <div class="field wide"><label for="t_art">Schulungsart</label><input id="t_art" list="arten" value="${esc(t.schulungsart||"")}" placeholder="Auswählen oder frei eingeben" ${dis}><datalist id="arten">${SCHULUNGSARTEN.map(a=>`<option value="${esc(a)}">`).join("")}</datalist></div>
         <div class="field"><label for="t_status">Terminstatus</label><select id="t_status" ${dis}>${[["geplant","geplant"],["durchgefuehrt","durchgeführt"],["abgesagt","abgesagt"]].map(([v,l])=>`<option value="${v}" ${t.status===v?"selected":""}>${l}</option>`).join("")}</select></div>
+        <div class="field"><label for="t_trainer">Trainer</label><select id="t_trainer" ${dis}>
+          <option value="">${TRAINER_STANDARD} (Standard)</option>
+          ${TRAINER_VORSCHLAG.map(n => `<option value="${esc(n)}" ${t.trainer===n?"selected":""}>${esc(n)}</option>`).join("")}
+          <option value="__anders" ${t.trainer && !TRAINER_VORSCHLAG.includes(t.trainer) ? "selected" : ""}>Anderer Trainer …</option></select></div>
+        <div class="field" id="t_trainer_box" ${t.trainer && !TRAINER_VORSCHLAG.includes(t.trainer) ? "" : "hidden"}><label for="t_trainer_name">Name des Trainers</label><input id="t_trainer_name" type="text" value="${esc(t.trainer && t.trainer !== TRAINER_OFFEN && !TRAINER_VORSCHLAG.includes(t.trainer) ? t.trainer : "")}" placeholder="leer lassen, wenn noch nicht bekannt" ${dis}></div>
         <label class="chk" for="t_hotel"><input type="checkbox" id="t_hotel" ${t.hotelNoetig?"checked":""} ${dis}> Hotelübernachtung erforderlich</label>
       </div>
+      <fieldset id="online_box" hidden><legend>Onlineschulung · Abrechnung</legend>
+        <div class="grid">
+          <div class="field"><label for="on_art">Abrechnung</label><select id="on_art" ${dis}><option value="">– bitte wählen –</option>${Object.entries(ONLINE_ART).map(([v,l]) => `<option value="${v}" ${t.online?.art===v?"selected":""}>${l}</option>`).join("")}</select></div>
+          <div class="field" id="on_std_box"><label for="on_std">Dauer (Stunden)</label><input id="on_std" type="text" inputmode="decimal" placeholder="z. B. 3,5" value="${esc(fmtEdit(t.online?.stunden))}" ${dis}></div>
+          <div class="field"><label for="on_satz" id="on_satz_l">Stundensatz (€)</label><input id="on_satz" type="text" inputmode="decimal" value="${esc(fmtEdit(t.online?.satz))}" ${dis}></div>
+          <div class="field wide hint" id="on_summe"></div>
+        </div>
+      </fieldset>
       <fieldset><legend>Bericht ${seg("bericht", stOf(t,"bericht"))}</legend>
         <div class="grid">
           <div class="field"><label for="b_art">Berichtsart</label><select id="b_art" ${dis}><option value="">– wählen –</option>${BERICHTSARTEN.map(a=>`<option ${t.bericht?.art===a?"selected":""}>${a}</option>`).join("")}${t.bericht?.art && !BERICHTSARTEN.includes(t.bericht.art) ? `<option selected>${esc(t.bericht.art)}</option>` : ""}</select></div>
@@ -638,7 +668,27 @@ function openTermin(id, presetKunde, entwurf){
     $("#t_hon").innerHTML = k ? `${agChip(k.auftraggeber||"eigen", k.stroberArt)} <span>${h ? esc(h) : "Keine Honorarsätze hinterlegt."}${fahrt}</span>` : "";
     $("#t_hon").hidden = !k;
     $("#univelop_box").hidden = !(k && k.auftraggeber === "strober" && k.stroberArt === "gb");
+    const online = !!k && isOnline(k.id);
+    $("#t_km_box").hidden = online; $("#t_strecke_box").hidden = online;
+    $("#online_box").hidden = !online;
+    if(online) onlineZeigen(false);
   };
+  // Onlineschulung: Satz aus den Honorarsätzen des Kunden vorbelegen, Honorar berechnen
+  const onlineZeigen = (artGewechselt) => {
+    const k = kunden.get($("#t_kunde").value), art = $("#on_art").value;
+    $("#on_std_box").hidden = art !== "stunden";
+    $("#on_satz_l").textContent = art === "stunden" ? "Stundensatz (€)" : "Pauschale (€)";
+    $("#on_satz").closest(".field").hidden = !art;
+    const quelle = {stunden:"stundensatz", halbtag:"halbtag", tag:"tagessatz"}[art];
+    if(art && quelle && (artGewechselt || !$("#on_satz").value.trim()) && k?.hon?.[quelle] !== "" && k?.hon?.[quelle] != null) $("#on_satz").value = fmtEdit(k.hon[quelle]);
+    const betrag = onlineHonorar({art, stunden: $("#on_std").value, satz: $("#on_satz").value});
+    $("#on_summe").innerHTML = !art ? "Bitte wählen: nach Stunden, Halbtages- oder Tagesschulung." : betrag === null ? "" :
+      `<b>Honorar: ${art === "stunden" ? `${esc($("#on_std").value.trim())} Std. × ${esc(fmtEur(nnum($("#on_satz").value)))} = ` : ""}${esc(fmtEur(betrag))}</b>`;
+  };
+  $("#on_art").onchange = () => onlineZeigen(true);
+  $("#on_std").addEventListener("input", () => onlineZeigen(false));
+  $("#on_satz").addEventListener("input", () => onlineZeigen(false));
+  $("#t_trainer").onchange = () => { $("#t_trainer_box").hidden = $("#t_trainer").value !== "__anders"; if(!$("#t_trainer_box").hidden) $("#t_trainer_name").focus(); };
   $("#t_km").addEventListener("input", showHon);
   $("#t_ag").onchange = () => { tAg = $("#t_ag").value; const cur = $("#t_kunde").value; $("#t_kunde").innerHTML = `<option value="">Kunde wählen …</option>${isNew && canWrite() ? NEU_KUNDE_OPTS : ""}${kundeOptions(tAg, cur)}${isNew && canWrite() ? "</optgroup>" : ""}`; showHon(); };
   $("#t_kunde").onchange = () => {
@@ -788,8 +838,14 @@ function openTermin(id, presetKunde, entwurf){
     if(!datum){ toast("Bitte ein Datum eingeben"); $("#t_datum").focus(); return; }
     const betrag = $("#r_betrag").value.trim();
     if(betrag && nnum(betrag) === null){ toast("Bitte den Betrag als Zahl eingeben, z. B. 950,00"); $("#r_betrag").focus(); return; }
-    const kmWert = $("#t_km").value.trim();
+    const online = isOnline(kid);
+    const kmWert = online ? "" : $("#t_km").value.trim();
     if(kmWert && nnum(kmWert) === null){ toast("Bitte die Kilometer als Zahl eingeben, z. B. 420"); $("#t_km").focus(); return; }
+    const on = online ? {art: $("#on_art").value, stunden: $("#on_std").value.trim(), satz: $("#on_satz").value.trim()} : {art:"", stunden:"", satz:""};
+    if(on.art === "stunden" && on.stunden && nnum(on.stunden) === null){ toast("Bitte die Dauer als Zahl eingeben, z. B. 3,5"); $("#on_std").focus(); return; }
+    if(on.art && on.satz && nnum(on.satz) === null){ toast("Bitte den Satz als Zahl eingeben, z. B. 95,00"); $("#on_satz").focus(); return; }
+    const tw = $("#t_trainer").value;
+    const trainer = tw === "__anders" ? ($("#t_trainer_name").value.trim() || TRAINER_OFFEN) : tw;
     const model = {
       kundeId: kid, datum, uhrzeit: $("#t_uhrzeit").value, ort: $("#t_ort").value.trim(),
       teilnehmer: $("#t_tn").value, schulungsart: $("#t_art").value.trim(), status: $("#t_status").value,
@@ -797,7 +853,7 @@ function openTermin(id, presetKunde, entwurf){
       bericht: {st: segState.bericht, datum: $("#b_datum").value, info: $("#b_info").value.trim(), art: $("#b_art").value, nr: $("#b_nr").value.trim(), entwurf: $("#b_entwurf").value},
       bescheinigung: {st: segState.bescheinigung, datum: $("#s_datum").value, anzahl: $("#s_anz").value, info: $("#s_info").value.trim()},
       rechnung: {st: segState.rechnung, datum: $("#r_datum").value, nummer: $("#r_nr").value.trim(), betrag, bezahltAm: $("#r_bez").value},
-      km: kmWert, strecke: $("#t_strecke").value.trim(),
+      km: kmWert, strecke: online ? "" : $("#t_strecke").value.trim(), trainer, online: on,
       schulungsinhalte: inhaltListe($("#s_inhalte").value),
       teilnehmerListe: (tnLesen(), tnListe),
       univelop: {st: segState.univelop, datum: $("#u_datum").value},
@@ -1005,14 +1061,15 @@ async function kalenderEintrag({titel, datum, zeit, notiz, uid}){
   toast("Kalendereintrag erstellt – Datei öffnen, um ihn in den Kalender zu übernehmen");
 }
 $("#btnExport").onclick = async () => {
-  const cols = ["Datum","Uhrzeit","Kunde","Auftraggeber","Kunden-Nr.","Ort","Schulungsart","Teilnehmer","Terminstatus","Bericht","Bericht Datum","Bericht Entwurf","Berichtsart","Berichts-Nr.","Bescheinigungen","Bescheinigungen Datum","Anzahl","Rechnung","Rechnungsdatum","Rechnungs-Nr.","Betrag","Bezahlt am","Kilometer","Strecke","Kilometersatz","Fahrtkosten","UNIVELOP","UNIVELOP Datum","Schulungsinhalte","Teilnehmernamen","Hotel","Offene ToDos","Notizen"];
+  const cols = ["Datum","Uhrzeit","Kunde","Auftraggeber","Kunden-Nr.","Ort","Schulungsart","Trainer","Teilnehmer","Terminstatus","Bericht","Bericht Datum","Bericht Entwurf","Berichtsart","Berichts-Nr.","Bescheinigungen","Bescheinigungen Datum","Anzahl","Rechnung","Rechnungsdatum","Rechnungs-Nr.","Betrag","Bezahlt am","Kilometer","Strecke","Kilometersatz","Fahrtkosten","Online-Abrechnung","Stunden","Stundensatz / Pauschale","Online-Honorar","UNIVELOP","UNIVELOP Datum","Schulungsinhalte","Teilnehmernamen","Hotel","Offene ToDos","Notizen"];
   const q = csvQ;
   const rows = [...termine.values()].sort((a,b)=>(a.datum||"").localeCompare(b.datum||"")).map(t => [
-    fmtDate(t.datum), t.uhrzeit, kName(t.kundeId), agLabel(kunden.get(t.kundeId)), kunden.get(t.kundeId)?.kundennr, t.ort, t.schulungsart, t.teilnehmer, t.status,
+    fmtDate(t.datum), t.uhrzeit, kName(t.kundeId), agLabel(kunden.get(t.kundeId)), kunden.get(t.kundeId)?.kundennr, t.ort, t.schulungsart, trainerText(t), t.teilnehmer, t.status,
     stOf(t,"bericht"), t.bericht?.datum?fmtDate(t.bericht.datum):"", t.bericht?.entwurf?fmtDate(t.bericht.entwurf):"", t.bericht?.art, t.bericht?.nr, stOf(t,"bescheinigung"), t.bescheinigung?.datum?fmtDate(t.bescheinigung.datum):"", t.bescheinigung?.anzahl,
     stOf(t,"rechnung"), t.rechnung?.datum?fmtDate(t.rechnung.datum):"", t.rechnung?.nummer, t.rechnung?.betrag!==""?String(t.rechnung.betrag).replace(".",","):"", t.rechnung?.bezahltAm?fmtDate(t.rechnung.bezahltAm):"",
     fmtEdit(t.km), t.strecke, fmtEdit(kunden.get(t.kundeId)?.hon?.km),
     (nnum(t.km) !== null && nnum(kunden.get(t.kundeId)?.hon?.km) !== null) ? fmtEdit((nnum(t.km) * nnum(kunden.get(t.kundeId).hon.km)).toFixed(2)) : "",
+    ONLINE_ART[t.online?.art] || "", t.online?.art === "stunden" ? fmtEdit(t.online.stunden) : "", fmtEdit(t.online?.satz), onlineHonorar(t.online) !== null ? fmtEdit(onlineHonorar(t.online).toFixed(2)) : "",
     isGb(t.kundeId) ? stOf(t,"univelop") : "", t.univelop?.datum ? fmtDate(t.univelop.datum) : "",
     inhaltListe(t.schulungsinhalte), (t.teilnehmerListe||[]).map(tnText).join("; "),
     t.hotelNoetig ? (hotelsFor(t.id).some(h => h.status === "gebucht") ? "gebucht" : "offen") : "",
