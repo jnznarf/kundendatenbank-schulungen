@@ -7,7 +7,7 @@
 
 // Versionsnummer der App: Jahr.Version.Update (z. B. 26.12.01) – bei jeder Veröffentlichung
 // zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "26.12.13";
+const APP_VERSION = "26.12.14";
 // Läuft die Seite in der installierten iPhone/iPad/Mac-App (Capacitor)? Dann wird nativ.js nachgeladen.
 const ISTNATIV = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
 let nativ = null;
@@ -686,6 +686,7 @@ function openTermin(id, presetKunde, entwurf, nachSpeichern){
     if(online) onlineZeigen(false);
   };
   // Onlineschulung: Satz aus den Honorarsätzen des Kunden vorbelegen, Honorar berechnen
+  let autoBetrag = onlineHonorar(t.online);
   const onlineZeigen = (artGewechselt) => {
     const k = kunden.get($("#t_kunde").value), art = $("#on_art").value;
     $("#on_std_box").hidden = art !== "stunden";
@@ -694,8 +695,13 @@ function openTermin(id, presetKunde, entwurf, nachSpeichern){
     const quelle = {stunden:"stundensatz", halbtag:"halbtag", tag:"tagessatz"}[art];
     if(art && quelle && (artGewechselt || !$("#on_satz").value.trim()) && k?.hon?.[quelle] !== "" && k?.hon?.[quelle] != null) $("#on_satz").value = fmtEdit(k.hon[quelle]);
     const betrag = onlineHonorar({art, stunden: $("#on_std").value, satz: $("#on_satz").value});
+    // Honorar automatisch als Rechnungsbetrag übernehmen, solange der Betrag nicht von Hand geändert wurde
+    if(betrag !== null && canWrite()){
+      const rb = $("#r_betrag"), alt = nnum(rb.value);
+      if(alt === null || (autoBetrag !== null && Math.abs(alt - autoBetrag) < 0.005)){ if(alt === null || Math.abs(alt - betrag) >= 0.005) rb.value = fmtEdit(betrag.toFixed(2)); autoBetrag = betrag; }
+    }
     $("#on_summe").innerHTML = !art ? "Bitte wählen: nach Stunden, Halbtages- oder Tagesschulung." : betrag === null ? "" :
-      `<b>Honorar: ${art === "stunden" ? `${esc($("#on_std").value.trim())} Std. × ${esc(fmtEur(nnum($("#on_satz").value)))} = ` : ""}${esc(fmtEur(betrag))}</b>`;
+      `<b>Honorar: ${art === "stunden" ? `${esc($("#on_std").value.trim())} Std. × ${esc(fmtEur(nnum($("#on_satz").value)))} = ` : ""}${esc(fmtEur(betrag))}</b>${nnum($("#r_betrag").value) !== null && Math.abs(nnum($("#r_betrag").value) - betrag) < 0.005 ? " · als Rechnungsbetrag übernommen" : ""}`;
   };
   $("#on_art").onchange = () => onlineZeigen(true);
   $("#on_std").addEventListener("input", () => onlineZeigen(false));
