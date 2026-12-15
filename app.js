@@ -7,7 +7,7 @@
 
 // Versionsnummer der App: Jahr.Version.Update (z. B. 26.12.01) – bei jeder Veröffentlichung
 // zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "26.12.07";
+const APP_VERSION = "26.12.08";
 // Läuft die Seite in der installierten iPhone/iPad/Mac-App (Capacitor)? Dann wird nativ.js nachgeladen.
 const ISTNATIV = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
 let nativ = null;
@@ -40,7 +40,7 @@ const HON_FELDER = {
   eigen: [["tagessatz","Tagessatz (€)"],["km","Kilometersatz (€ pro km)"],["seminarunterlagen","Seminarunterlagen (€)"],["uebernachtung","Übernachtungspauschale (€)"],["buerotag","Bürotagessatz Jahresbericht (€)"],["jahrespauschale","Jahrespauschale (€)"]],
   strober: [["tagessatz","Tagessatz (€)"],["bericht_prozent","Bericht-Zuschlag (% vom Tagessatz)"],["stundensatz","Stundensatz (€)"],["km","Kilometersatz (€ pro km)"],["buerotag","Strober Bürotag (€)"]]
 };
-const STROBER_ART = {gb:"Gb-Kunde", schulung:"Schulungskunde"};
+const STROBER_ART = {gb:"Gb-Kunde", schulung:"Schulungskunde", ihk:"Onlineschulung IHK"};
 // Welche Honorarfelder gelten: bei Strober haben nur Gb-Kunden Bürotag und Bericht-Zuschlag
 const honFelder = (ag, art) => ag === "strober" ? HON_FELDER.strober.filter(([key]) => !["buerotag","bericht_prozent"].includes(key) || art === "gb") : HON_FELDER.eigen;
 const isGb = id => { const k = kunden.get(id); return k?.auftraggeber === "strober" && k?.stroberArt === "gb"; };
@@ -133,6 +133,7 @@ const nnum = v => (v === "" || v == null || isNaN(deNum(v))) ? null : deNum(v);
 const fmtEdit = v => (v === "" || v == null) ? "" : String(v).replace(".", ",");
 
 function rowToKunde(r){ return {id:r.id, name:r.name, ansprechpartner:r.ansprechpartner||"", telefon:r.telefon||"", mobil:r.mobil||"", email:r.email||"",
+  ansprechpartner2:r.ansprechpartner2||"", telefon2:r.telefon2||"", email2:r.email2||"",
   kundennr:r.kundennr||"", strasse:r.strasse||"", ort:r.ort||"", notizen:r.notizen||"",
   auftraggeber:r.auftraggeber||"eigen", stroberArt:r.strober_art||"",
   hon:Object.fromEntries(HON_ALL.map(key => [key, r["hon_"+key] ?? ""])),
@@ -143,6 +144,7 @@ function kundeToRow(k){
   const art = ag === "strober" && STROBER_ART[k.stroberArt] ? k.stroberArt : "";
   const erlaubt = new Set(honFelder(ag, art).map(x => x[0]));
   const r = {name:k.name, ansprechpartner:k.ansprechpartner||"", telefon:k.telefon||"", mobil:k.mobil||"", email:k.email||"",
+    ansprechpartner2:k.ansprechpartner2||"", telefon2:k.telefon2||"", email2:k.email2||"",
     kundennr:k.kundennr||"", strasse:k.strasse||"", ort:k.ort||"", notizen:k.notizen||"", auftraggeber:ag, strober_art:art,
     hon_individuell_betrag:nnum(k.honInd?.betrag), hon_individuell_art:k.honInd?.art||"", hon_individuell_text:k.honInd?.text||""};
   for(const key of HON_ALL) r["hon_"+key] = erlaubt.has(key) ? nnum(k.hon?.[key]) : null;
@@ -424,7 +426,7 @@ function renderTermine(tList){
 
 function renderKunden(tList){
   const q = ui.kq.trim().toLowerCase();
-  const list = [...kunden.values()].filter(k => (!ui.kag || (k.auftraggeber||"eigen") === ui.kag) && (!q || [k.name,k.ansprechpartner,k.ort,k.email,k.kundennr,k.telefon,k.mobil].join(" ").toLowerCase().includes(q))).sort((a,b)=>a.name.localeCompare(b.name,"de"));
+  const list = [...kunden.values()].filter(k => (!ui.kag || (k.auftraggeber||"eigen") === ui.kag) && (!q || [k.name,k.ansprechpartner,k.ort,k.email,k.kundennr,k.telefon,k.mobil,k.ansprechpartner2,k.telefon2,k.email2].join(" ").toLowerCase().includes(q))).sort((a,b)=>a.name.localeCompare(b.name,"de"));
   const cnt = ag => [...kunden.values()].filter(k => !ag || (k.auftraggeber||"eigen") === ag).length;
   const filters = `<div class="filters">
     <span class="seg segf" role="group" aria-label="Auftraggeber">${[["","Alle"],["strober","Strober und Partner"],["eigen","Eigene Kunden"]].map(([v,l]) => `<button type="button" data-kag="${v}" aria-pressed="${ui.kag===v}">${l} <span class="num">${cnt(v)}</span></button>`).join("")}</span>
@@ -438,7 +440,7 @@ function renderKunden(tList){
     const next = ts.filter(t => t.datum > today && t.status !== "abgesagt").sort((a,b)=>a.datum.localeCompare(b.datum))[0];
     return `<button type="button" class="kcard" data-kunde="${esc(k.id)}">
       <div class="kc-h"><h3>${esc(k.name)}</h3>${agChip(k.auftraggeber||"eigen", k.stroberArt)}</div>
-      <div class="meta">${k.ansprechpartner?`<span>${esc(k.ansprechpartner)}</span>`:""}${k.telefon?`<span class="mono">${esc(k.telefon)}</span>`:""}${k.mobil?`<span class="mono">${esc(k.mobil)} <small>(mobil)</small></span>`:""}${k.email?`<span>${esc(k.email)}</span>`:""}${k.ort?`<span>${esc(k.ort)}</span>`:""}</div>
+      <div class="meta">${k.ansprechpartner?`<span>${esc(k.ansprechpartner)}</span>`:""}${k.telefon?`<span class="mono">${esc(k.telefon)}</span>`:""}${k.mobil?`<span class="mono">${esc(k.mobil)} <small>(mobil)</small></span>`:""}${k.email?`<span>${esc(k.email)}</span>`:""}${(k.ansprechpartner2||k.telefon2||k.email2)?`<span class="ap2">2. Ansprechpartner: ${esc([k.ansprechpartner2, k.telefon2, k.email2].filter(Boolean).join(" · "))}</span>`:""}${k.ort?`<span>${esc(k.ort)}</span>`:""}</div>
       ${honSummary(k) ? `<div class="hon">${esc(honSummary(k))}</div>` : ""}
       <div class="foot"><span class="chip c-geplant">${ts.length} Termin${ts.length===1?"":"e"}</span>${open?`<span class="chip c-offen">${open} ToDo${open===1?"":"s"} offen</span>`:`<span class="chip c-erledigt">nichts offen</span>`}${next?`<span class="chip c-geplant">nächster: ${fmtDate(next.datum)}</span>`:""}</div>
     </button>`;}).join("")}</div>`;
@@ -535,11 +537,11 @@ function notifyRemoteChange(type, id){
   }
 }
 
-function openTermin(id, presetKunde){
+function openTermin(id, presetKunde, entwurf){
   const isNew = !id;
   if(isNew && !kunden.size){ toast("Bitte zuerst einen Kunden anlegen"); openKunde(null); return; }
   const t = isNew ? {kundeId: presetKunde || ui.kunde || "", datum: todayISO(), status:"geplant", teilnehmer:"",
-      bericht:{st:"offen"}, bescheinigung:{st:"offen", anzahl:""}, rechnung:{st:"offen", betrag:""}} : termine.get(id);
+      bericht:{st:"offen"}, bescheinigung:{st:"offen", anzahl:""}, rechnung:{st:"offen", betrag:""}, ...(entwurf || {})} : termine.get(id);
   if(!t) return;
   openDialog = {type:"termin", id, stamp: t.stamp};
   let tAg = t.kundeId ? agOf(t.kundeId) : (ui.ag || "");
@@ -551,7 +553,7 @@ function openTermin(id, presetKunde){
       <div id="conflictBox" hidden></div>
       <div class="grid">
         <div class="field"><label for="t_ag">Auftraggeber</label><select id="t_ag" ${dis}><option value="">Alle</option>${Object.entries(AUFTRAGGEBER).map(([v,l])=>`<option value="${v}" ${tAg===v?"selected":""}>${l}</option>`).join("")}</select></div>
-        <div class="field" style="grid-column:span 2"><label for="t_kunde">Kunde</label><select id="t_kunde" required ${dis}><option value="">Kunde wählen …</option>${kundeOptions(tAg, t.kundeId)}</select></div>
+        <div class="field" style="grid-column:span 2"><label for="t_kunde">Kunde</label><select id="t_kunde" required ${dis}><option value="">Kunde wählen …</option>${isNew && canWrite() ? NEU_KUNDE_OPTS : ""}${kundeOptions(tAg, t.kundeId)}${isNew && canWrite() ? "</optgroup>" : ""}</select></div>
         <div class="field wide hint" id="t_hon"></div>
         ${field("t_datum","Datum",t.datum,"date","required")}
         ${field("t_uhrzeit","Uhrzeit",t.uhrzeit,"time")}
@@ -638,8 +640,17 @@ function openTermin(id, presetKunde){
     $("#univelop_box").hidden = !(k && k.auftraggeber === "strober" && k.stroberArt === "gb");
   };
   $("#t_km").addEventListener("input", showHon);
-  $("#t_ag").onchange = () => { tAg = $("#t_ag").value; const cur = $("#t_kunde").value; $("#t_kunde").innerHTML = `<option value="">Kunde wählen …</option>${kundeOptions(tAg, cur)}`; showHon(); };
-  $("#t_kunde").onchange = () => { const k = kunden.get($("#t_kunde").value); if(k && !$("#t_ag").value){ /* Auftraggeber bleibt "Alle" */ } showHon(); };
+  $("#t_ag").onchange = () => { tAg = $("#t_ag").value; const cur = $("#t_kunde").value; $("#t_kunde").innerHTML = `<option value="">Kunde wählen …</option>${isNew && canWrite() ? NEU_KUNDE_OPTS : ""}${kundeOptions(tAg, cur)}${isNew && canWrite() ? "</optgroup>" : ""}`; showHon(); };
+  $("#t_kunde").onchange = () => {
+    const wahl = $("#t_kunde").value;
+    if(istNeu(wahl)){
+      // Neuen Kunden anlegen, danach mit den bisherigen Eingaben zum Termin zurück
+      const art = wahl.split(":")[1] || "";
+      const entwurf = {datum: $("#t_datum").value, uhrzeit: $("#t_uhrzeit").value, schulungsart: $("#t_art").value.trim(), ort: $("#t_ort").value.trim()};
+      closeModal();
+      openKunde(null, {ag: art ? "strober" : "eigen", art, danach: kid => openTermin(null, kid, entwurf)});
+      return;
+    } const k = kunden.get($("#t_kunde").value); if(k && !$("#t_ag").value){ /* Auftraggeber bleibt "Alle" */ } showHon(); };
   showHon();
   // ---- Teilnehmerliste ----
   let tnListe = (t.teilnehmerListe || []).map(p => ({...p}));
@@ -807,9 +818,10 @@ function honorFields(ag, art, hon){
     field("h_"+key, label, fmtEdit(hon?.[key]), "text", 'inputmode="decimal" placeholder="' + (key==="km" ? "0,65" : key==="bericht_prozent" ? "25" : "0,00") + '"')).join("");
 }
 
-function openKunde(id){
+// opts (nur neue Kunden): {ag, art} vorbelegen, danach(kundeId) wird nach dem Speichern aufgerufen
+function openKunde(id, opts){
   const isNew = !id;
-  const k = isNew ? {auftraggeber: ui.kag || "eigen", hon:{}, honInd:{}} : kunden.get(id);
+  const k = isNew ? {auftraggeber: opts?.ag || ui.kag || "eigen", stroberArt: opts?.art || "", hon:{}, honInd:{}} : kunden.get(id);
   if(!k) return;
   openDialog = {type:"kunde", id, stamp: k.stamp};
   const ts = isNew ? [] : [...termine.values()].filter(t => t.kundeId === id).sort((a,b)=>(b.datum||"").localeCompare(a.datum||""));
@@ -839,6 +851,9 @@ function openKunde(id){
         ${field("k_tel","Telefon",k.telefon,"tel")}
         ${field("k_mobil","Telefon mobil",k.mobil,"tel")}
         ${field("k_mail","E-Mail",k.email,"email")}
+        ${field("k_ap2","2. Ansprechpartner",k.ansprechpartner2)}
+        ${field("k_tel2","Telefon 2. Ansprechpartner",k.telefon2,"tel")}
+        ${field("k_mail2","E-Mail 2. Ansprechpartner",k.email2,"email")}
         ${field("k_kdnr","Kunden-Nr.",k.kundennr)}
         ${field("k_str","Straße",k.strasse)}
         ${field("k_ort","PLZ / Ort",k.ort)}
@@ -928,6 +943,7 @@ function openKunde(id){
     const hiBetrag = $("#hi_betrag").value.trim();
     if(hiBetrag && nnum(hiBetrag) === null){ toast("Bitte beim individuellen Honorar eine Zahl eingeben"); $("#hi_betrag").focus(); return; }
     const model = {name, ansprechpartner: $("#k_ap").value.trim(), telefon: $("#k_tel").value.trim(), mobil: $("#k_mobil").value.trim(), email: $("#k_mail").value.trim(),
+      ansprechpartner2: $("#k_ap2").value.trim(), telefon2: $("#k_tel2").value.trim(), email2: $("#k_mail2").value.trim(),
       kundennr: $("#k_kdnr").value.trim(), strasse: $("#k_str").value.trim(), ort: $("#k_ort").value.trim(), notizen: $("#k_notiz").value.trim(),
       auftraggeber: ag, stroberArt: art, hon, honInd: {betrag: hiBetrag, art: $("#hi_art").value, text: $("#hi_text").value.trim()}};
     sv.disabled = true;
@@ -937,6 +953,7 @@ function openKunde(id){
     if(res.conflict){ showConflict(() => sv.onclick(null, true), () => { closeModal(); openKunde(id); }); return; }
     applyKunde(res.row); saveSnapshot(); render(); closeModal();
     toast(isNew ? "Kunde angelegt" : "Kunde gespeichert");
+    if(isNew && opts?.danach) opts.danach(res.row.id);
   };
 }
 
@@ -1253,17 +1270,30 @@ function planLesenKalender(text, jahr){
   return {eintraege, uebersprungen};
 }
 
+// Neue Kunden beim Import anlegen: eigener Kunde oder Strober und Partner (je Kundenart)
+const NEU_OPTIONEN = [["__neu", "➕ neu anlegen: eigener Kunde"], ...Object.entries(STROBER_ART).map(([art, l]) => ["__neu:" + art, "➕ neu anlegen: Strober und Partner · " + l])];
+const istNeu = v => typeof v === "string" && v.startsWith("__neu");
+const NEU_KUNDE_OPTS = `<optgroup label="Neuen Kunden anlegen">${NEU_OPTIONEN.map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</optgroup><optgroup label="Vorhandene Kunden">`;
+function neuerKundeRow(firma, wahl){
+  const art = wahl.split(":")[1] || "";
+  const k = {name: firma, ort: firma.includes(", ") ? firma.split(", ").slice(1).join(", ") : "", auftraggeber: art ? "strober" : "eigen", stroberArt: art, hon: {}, honInd: {}};
+  // Standard-Honorarsätze wie beim Anlegen im Kundenfenster
+  for(const src of [HON_STANDARD[k.auftraggeber], art ? HON_STANDARD[art] : null]) Object.assign(k.hon, src || {});
+  const r = kundeToRow(k);
+  for(const key of ["ansprechpartner2","telefon2","email2"]) delete r[key];   // funktioniert auch vor Erweiterung 08
+  return r;
+}
 function planAuswerten(){
   if(!plan) return;
   const heute = todayISO();
   for(const e of plan.eintraege){
     const kid = plan.zuordnung[e.firma];
-    e.kundeId = kid && kid !== "__neu" ? kid : "";
+    e.kundeId = kid && !istNeu(kid) ? kid : "";
     e.vorhanden = e.kundeId ? [...termine.values()].find(t => t.kundeId === e.kundeId && t.datum === e.datum && (e.quelle === "kalender" || (t.schulungsart||"") === (e.art||""))) : null;
     e.status = !kid ? "fehlt" : e.vorhanden ? "vorhanden" : "neu";
   }
   // Künftige, geplante App-Termine der zugeordneten Kunden im Planungsjahr, die in Numbers nicht (mehr) vorkommen
-  const kids = new Set(Object.values(plan.zuordnung).filter(v => v && v !== "__neu"));
+  const kids = new Set(Object.values(plan.zuordnung).filter(v => v && !istNeu(v)));
   const inNumbers = new Set(plan.eintraege.filter(e => e.kundeId).map(e => e.kundeId + "|" + e.datum));
   plan.fehlen = [...termine.values()].filter(t => kids.has(t.kundeId) && t.status === "geplant" && t.datum >= heute && t.datum.startsWith(String(plan.jahr)) && !inNumbers.has(t.kundeId + "|" + t.datum))
     .sort((a,b) => a.datum.localeCompare(b.datum));
@@ -1285,7 +1315,7 @@ function renderPlanung(){
       <div class="plan-sum"><span class="chip c-erledigt">${n("neu")} neu</span><span class="chip c-geplant">${n("vorhanden")} schon vorhanden</span>${n("fehlt") ? `<span class="chip c-over">${n("fehlt")} ohne Kundenzuordnung</span>` : ""}${plan.uebersprungen.length ? `<span class="chip c-entfaellt">${plan.uebersprungen.length} ohne Datum übersprungen</span>` : ""}<span class="sub-l">Datei: ${esc(plan.datei)} · Jahr ${plan.jahr}</span></div>
       <h3>1. Kunden zuordnen ${offeneZuordnung ? `<span class="chip c-over">${offeneZuordnung} offen</span>` : `<span class="chip c-erledigt">alle zugeordnet</span>`}</h3>
       <div class="tablebox"><table class="t-plan"><thead><tr><th>Firma in Numbers</th><th>Kunde in der App</th><th>Termine</th></tr></thead><tbody>
-        ${firmen.map(f => `<tr><td>${esc(f)}</td><td><select data-zuord="${esc(f)}" ${dis}><option value="">– nicht übernehmen –</option><option value="__neu" ${plan.zuordnung[f]==="__neu"?"selected":""}>➕ als neuen eigenen Kunden anlegen</option>${kOpts(plan.zuordnung[f])}</select></td><td class="num">${plan.eintraege.filter(e => e.firma === f).length}</td></tr>`).join("")}
+        ${firmen.map(f => `<tr><td>${esc(f)}</td><td><select data-zuord="${esc(f)}" ${dis}><option value="">– nicht übernehmen –</option>${NEU_OPTIONEN.map(([v, l]) => `<option value="${v}" ${plan.zuordnung[f]===v?"selected":""}>${l}</option>`).join("")}${kOpts(plan.zuordnung[f])}</select></td><td class="num">${plan.eintraege.filter(e => e.firma === f).length}</td></tr>`).join("")}
       </tbody></table></div>
       <h3>2. Termine prüfen</h3>
       <div class="tablebox plan-scroll"><table class="t-plan"><thead><tr><th>Datum</th><th>Firma</th><th>Art</th><th>Status</th></tr></thead><tbody>
@@ -1297,7 +1327,7 @@ function renderPlanung(){
         <div class="klist">${plan.fehlen.map(t => `<label class="trow plan-fehlt"><input type="checkbox" data-absagen="${esc(t.id)}" ${dis}><span class="when">${fmtDate(t.datum)}</span><span class="what"><b>${esc(kName(t.kundeId))}</b><br><span>${esc(t.schulungsart || "")}</span></span></label>`).join("")}</div>
         ${canWrite() ? `<div class="tn-actions"><button class="btn small" type="button" id="np_absagen">Ausgewählte als „abgesagt“ markieren</button></div>` : ""}` : ""}
       <div class="tn-actions plan-go">
-        ${canWrite() ? `<button class="btn primary" type="button" id="np_import" ${n("neu") || firmen.some(f => plan.zuordnung[f] === "__neu") ? "" : "disabled"}>${n("neu") + plan.eintraege.filter(e => e.status === "fehlt" && plan.zuordnung[e.firma] === "__neu").length} Termine übernehmen</button>` : ""}
+        ${canWrite() ? `<button class="btn primary" type="button" id="np_import" ${n("neu") || firmen.some(f => istNeu(plan.zuordnung[f])) ? "" : "disabled"}>${n("neu") + plan.eintraege.filter(e => e.status === "fehlt" && istNeu(plan.zuordnung[e.firma])).length} Termine übernehmen</button>` : ""}
         <button class="btn" type="button" id="np_ics_plan">📅 Kalenderdatei für diese ${plan.eintraege.filter(e => e.status !== "fehlt").length} Termine</button>
         <button class="btn" type="button" id="np_verwerfen">Vorschau schließen</button>
       </div>
@@ -1406,9 +1436,9 @@ async function planUebernehmen(btn){
   btn.disabled = true;
   try {
     // 1) neue Kunden anlegen
-    const neueFirmen = Object.entries(plan.zuordnung).filter(([, v]) => v === "__neu").map(([f]) => f);
+    const neueFirmen = Object.entries(plan.zuordnung).filter(([, v]) => istNeu(v)).map(([f]) => f);
     if(neueFirmen.length){
-      const {data, error} = await sb.from("kunden").insert(neueFirmen.map(f => ({name: f, ort: f.includes(", ") ? f.split(", ").slice(1).join(", ") : "", auftraggeber: "eigen"}))).select();
+      const {data, error} = await sb.from("kunden").insert(neueFirmen.map(f => neuerKundeRow(f, plan.zuordnung[f]))).select();
       if(error) throw error;
       for(const r of data){ applyKunde(r); const f = neueFirmen.find(x => x === r.name); if(f) plan.zuordnung[f] = r.id; }
     }
