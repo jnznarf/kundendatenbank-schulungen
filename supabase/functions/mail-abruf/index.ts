@@ -22,22 +22,33 @@ import { STANDARD, adressen, htmlZuText, mailPruefen } from "./mailfilter.js";
 const MAX_GROESSE = 5 * 1024 * 1024;   // größere E-Mails (Anhänge): nur Kopfdaten
 const ZEITBUDGET_MS = 100_000;         // danach weiter beim nächsten Abruf
 const AUSZUG_ZEICHEN = 4000;
+const GESAMTFRIST_MS = 120_000;        // spätestens dann Abbruch mit Fehlermeldung (Supabase-Grenze: 150 s)
+
+// Wartet höchstens ms Millisekunden, sonst Fehler mit dem Namen des Schritts
+function mitFrist<T>(p: PromiseLike<T>, ms: number, schritt: string): Promise<T> {
+  let t: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    Promise.resolve(p).finally(() => clearTimeout(t)),
+    new Promise<T>((_, nein) => { t = setTimeout(() => nein(new Error(`Zeitüberschreitung bei „${schritt}“`)), ms); }),
+  ]);
+}
 
 const antwort = (status: number, daten: unknown) =>
   new Response(JSON.stringify(daten), { status, headers: { "Content-Type": "application/json" } });
 
 Deno.serve(async (req) => {
   const start = Date.now();
+  // Nur Aufrufe mit dem Geheimnis aus dem Tresor zulassen
+  const geheimnis = req.headers.get("x-abruf-geheimnis") || "";
+  if (geheimnis.length < 32) return antwort(401, { fehler: "nicht berechtigt" });
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
     auth: { persistSession: false },
   });
+  const { data: ok, error: pErr } = await mitFrist(sb.rpc("mail_abruf_pruefen", { geheimnis }), 15_000, "Prüfung des Geheimnisses");
+  if (ok !== true) return antwort(401, { fehler: "nicht berechtigt", grund: pErr?.message });
 
-  // Nur Aufrufe mit dem Geheimnis aus dem Tresor zulassen
-  const geheimnis = req.headers.get("x-abruf-geheimnis") || "";
-  const { data: ok } = await sb.rpc("mail_abruf_pruefen", { geheimnis });
-  if (!geheimnis || ok !== true) return antwort(401, { fehler: "nicht berechtigt" });
-
-  const { data: zeilen } = await sb.from("einstellungen").select("schluessel, wert").like("schluessel", "mail_%");
+  let schritt = "Einstellungen lesen";
+  const { data: zeilen } = await mitFrist(sb.from("einstellungen").select("schluessel, wert").like("schluessel", "mail_%"), 15_000, schritt);
   const einst: Record<string, string> = { ...STANDARD };
   for (const z of zeilen || []) if (z.wert !== "" || z.schluessel === "mail_abruf_stand") einst[z.schluessel] = z.wert;
   let stand: Record<string, unknown> = {};
@@ -45,7 +56,8 @@ Deno.serve(async (req) => {
 
   const standSpeichern = async (neu: Record<string, unknown>) => {
     stand = { ...stand, ...neu, zeit: new Date().toISOString() };
-    await sb.from("einstellungen").upsert({ schluessel: "mail_abruf_stand", wert: JSON.stringify(stand) });
+    await mitFrist(sb.from("einstellungen").upsert({ schluessel: "mail_abruf_stand", wert: JSON.stringify(stand) }), 15_000, "Stand speichern")
+      .catch((e) => console.error("Stand nicht gespeichert:", e));
   };
 
   if (einst.mail_aktiv === "0") {
@@ -65,21 +77,37 @@ Deno.serve(async (req) => {
   }
 
   const ordner = einst.mail_ordner || "INBOX";
+  const port = +(Deno.env.get("IMAP_PORT") || 993);
   const client = new ImapFlow({
-    host, port: +(Deno.env.get("IMAP_PORT") || 993), secure: true,
-    auth: { user, pass }, logger: false, disableAutoIdle: true,
+    host: host.trim(), port, secure: true,
+    auth: { user: user.trim(), pass }, logger: false, disableAutoIdle: true,
+    connectionTimeout: 20_000, greetingTimeout: 15_000, socketTimeout: 60_000,
   });
   let neu = 0, geprueft = 0, rest = 0;
   let uidValidity = String(stand.uidValidity || ""), letzteUid = Number(stand.letzteUid || 0);
+  await standSpeichern({ laeuft: true, schritt: "Start" });
+  // Notbremse: Fehlermeldung speichern, bevor Supabase die Funktion abbricht
+  let fertig = false;
+  const notbremse = setTimeout(() => {
+    if (fertig) return;
+    console.error("Zeitüberschreitung bei", schritt);
+    try { client.close(); } catch { /* egal */ }
+  }, GESAMTFRIST_MS);
   try {
-    await client.connect();
+    schritt = `Verbindung und Anmeldung am Postfach (${host.trim()}:${port})`;
+    console.log(schritt);
+    await mitFrist(client.connect(), 45_000, schritt);
     // Nur lesend öffnen: E-Mails bleiben ungelesen, nichts wird verschoben oder gelöscht
-    const lock = await client.getMailboxLock(ordner, { readOnly: true });
+    schritt = `Ordner „${ordner}“ öffnen`;
+    console.log(schritt);
+    const lock = await mitFrist(client.getMailboxLock(ordner, { readOnly: true }), 30_000, schritt);
     try {
       const box = client.mailbox as { uidValidity: bigint | number };
       // Neues Postfach, anderer Ordner oder Postfach neu aufgebaut: von vorn beginnen
       if (String(box.uidValidity) !== uidValidity || stand.ordner !== ordner) { uidValidity = String(box.uidValidity); letzteUid = 0; }
       let uids: number[];
+      schritt = "E-Mails suchen";
+      console.log(schritt);
       if (letzteUid) {
         uids = ((await client.search({ uid: `${letzteUid + 1}:*` }, { uid: true })) || []) as number[];
       } else {
@@ -92,6 +120,7 @@ Deno.serve(async (req) => {
       for (let i = 0; i < uids.length; i++) {
         if (Date.now() - start > ZEITBUDGET_MS) { rest = uids.length - i; break; }
         const uid = uids[i];
+        schritt = `E-Mail ${i + 1} von ${uids.length} lesen`;
         const kopf = await client.fetchOne(String(uid), { uid: true, envelope: true, size: true }, { uid: true });
         if (!kopf) { letzteUid = uid; continue; }
         let mail: { von: string; vonName: string; an: string; betreff: string; text: string; datum: string; header: Record<string, string>; messageId: string };
@@ -149,21 +178,27 @@ Deno.serve(async (req) => {
         }
         letzteUid = uid;
       }
-      await standSpeichern({ ordner, uidValidity, letzteUid, neu, geprueft, rest, fehler: null, hinweis: null });
+      await standSpeichern({ ordner, uidValidity, letzteUid, neu, geprueft, rest, fehler: null, hinweis: null, laeuft: false, schritt: null });
     } finally {
       lock.release();
     }
-    await client.logout();
+    fertig = true; clearTimeout(notbremse);
+    await mitFrist(client.logout(), 10_000, "Abmelden").catch(() => {});
+    console.log("fertig", { neu, geprueft, rest });
     return antwort(200, { neu, geprueft, rest });
   } catch (e) {
+    fertig = true; clearTimeout(notbremse);
+    console.error("Fehler bei", schritt, e);
     try { client.close(); } catch { /* bereits geschlossen */ }
     const msg = String((e as Error)?.message || e);
     const text = /auth|login|credentials|AUTHENTICATIONFAILED/i.test(msg)
-      ? "Anmeldung am Postfach fehlgeschlagen – bitte Benutzername und Passwort prüfen"
-      : /ENOTFOUND|getaddrinfo|ECONNREFUSED|timed? ?out/i.test(msg)
+      ? "Anmeldung am Postfach fehlgeschlagen – bitte IMAP_USER und IMAP_PASSWORT prüfen"
+      : /ENOTFOUND|getaddrinfo|ECONNREFUSED|EHOSTUNREACH/i.test(msg)
       ? `Postfach-Server nicht erreichbar (${host}) – bitte IMAP_HOST prüfen`
-      : msg;
-    await standSpeichern({ fehler: text, neu, geprueft });
+      : /Zeitüberschreitung/.test(msg) ? msg
+      : /greeting|timed? ?out|ETIMEDOUT/i.test(msg) ? `Keine Antwort vom Postfach-Server (${host}) bei „${schritt}“`
+      : `${msg} (bei: ${schritt})`;
+    await standSpeichern({ fehler: text, neu, geprueft, laeuft: false });
     return antwort(500, { fehler: text });
   }
 });

@@ -7,7 +7,7 @@
 
 // Versionsnummer der App: Jahr.Version.Update (z. B. 26.12.01) – bei jeder Veröffentlichung
 // zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "26.12.10";
+const APP_VERSION = "26.12.11";
 // Läuft die Seite in der installierten iPhone/iPad/Mac-App (Capacitor)? Dann wird nativ.js nachgeladen.
 const ISTNATIV = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
 let nativ = null;
@@ -1742,13 +1742,17 @@ function renderEmails(){
     : ui.efilter === "anfragen" ? offen.filter(e => e.kategorie === "terminanfrage")
     : ui.efilter === "ohne" ? offen.filter(e => !e.kundeId) : offen)
     .sort((a,b) => ui.efilter === "erledigt" ? (b.erledigtAm || b.datum).localeCompare(a.erledigtAm || a.datum) : b.datum.localeCompare(a.datum));
+  // Abruf gestartet, aber nicht beendet: läuft noch (bis 3 Minuten) oder wurde von Supabase abgebrochen
+  const haengt = st?.laeuft && Date.now() - new Date(st.zeit).getTime() > 3 * 60e3;
   const standText = !st ? `Noch kein Abruf erfolgt. Nach der Einrichtung wird das Postfach alle 10 Minuten geprüft.`
+    : st.laeuft && !haengt ? `Abruf läuft … (${esc(st.schritt || "Start")}, seit ${esc(fmtZeit(st.zeit))})`
     : `Letzter Abruf: ${esc(fmtZeit(st.zeit))}${st.fehler ? "" : ` · ${st.neu || 0} neue E-Mail${st.neu === 1 ? "" : "s"}${st.rest ? ` · ${st.rest} weitere folgen beim nächsten Abruf` : ""}`}${st.hinweis ? " · " + esc(st.hinweis) : ""}`;
   return `<div class="abruf">
       <span class="hint">✉️ ${standText}</span>
       <span class="actions">${canWrite() ? `<button class="btn small" type="button" id="em_jetzt">↻ Jetzt abrufen</button><button class="btn small" type="button" id="em_kriterien">⚙️ Kriterien</button>` : ""}</span>
     </div>
-    ${st?.fehler ? `<div class="note bad">Abruf fehlgeschlagen: ${esc(st.fehler)}</div>` : ""}
+    ${st?.fehler && !st.laeuft ? `<div class="note bad">Abruf fehlgeschlagen: ${esc(st.fehler)}</div>` : ""}
+    ${haengt ? `<div class="note bad">Der Abruf vom ${esc(fmtZeit(st.zeit))} wurde nicht beendet. Zuletzt bei: ${esc(st.schritt || "Start")}.</div>` : ""}
     <div class="filters"><span class="seg segf" role="group" aria-label="Filter">${[["offen","Offen"],["anfragen","Terminanfragen"],["ohne","Nicht zugeordnet"],["erledigt","Erledigt"]].map(([v,l]) =>
       `<button type="button" data-efilter="${v}" aria-pressed="${ui.efilter===v}">${l} <span class="num">${n[v]}</span></button>`).join("")}</span></div>
     ${liste.length ? liste.map(e => emailKarte(e)).join("") : `<div class="empty">${ui.efilter === "erledigt" ? `In den letzten ${MAIL_TAGE} Tagen wurden keine E-Mails erledigt.` : "Keine offenen E-Mails."}</div>`}
