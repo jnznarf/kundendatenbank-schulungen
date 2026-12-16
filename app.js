@@ -7,7 +7,7 @@
 
 // Versionsnummer der App: Jahr.Version.Update (z. B. 26.12.01) – bei jeder Veröffentlichung
 // zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "26.12.17";
+const APP_VERSION = "26.12.18";
 // Läuft die Seite in der installierten iPhone/iPad/Mac-App (Capacitor)? Dann wird nativ.js nachgeladen.
 const ISTNATIV = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
 let nativ = null;
@@ -925,10 +925,11 @@ function openKunde(id, opts){
       <div class="field wide" id="k_gb_box" ${ag==="eigen"?"":"hidden"}><label>Kundenart (mehrere möglich)</label>
         <div class="k-arten">
           <label class="chk" for="k_art_schulung"><input type="checkbox" id="k_art_schulung" data-eigenart="schulung" ${(k.kundenarten||[]).includes("schulung")?"checked":""} ${dis}> Schulungskunde</label>
-          <label class="chk" for="k_gb"><input type="checkbox" id="k_gb" ${k.gbKunde?"checked":""} ${dis}> Gb-Kunde <span class="sub-l">(Gefahrgutbeauftragter – Reiter „Jahresberichte“)</span></label>
+          <label class="chk" for="k_gb"><input type="checkbox" id="k_gb" ${k.gbKunde?"checked":""} ${dis}> Gb-Kunde</label>
           <label class="chk" for="k_art_beratung"><input type="checkbox" id="k_art_beratung" data-eigenart="beratung" ${(k.kundenarten||[]).includes("beratung")?"checked":""} ${dis}> Beratungskunde</label>
           <label class="chk" for="k_art_ihk"><input type="checkbox" id="k_art_ihk" data-eigenart="ihk" ${(k.kundenarten||[]).includes("ihk")?"checked":""} ${dis}> IHK-Kunde</label>
         </div>
+        <p class="k-hinweis">Gb-Kunde = Gefahrgutbeauftragter, erscheint im Reiter „Jahresberichte“.</p>
       </div>
       <div class="field" id="k_art_box" ${ag==="strober"?"":"hidden"}><label>Kundenart bei Strober und Partner</label>
         <span class="seg segf" id="k_art" role="group" aria-label="Kundenart">${Object.entries(STROBER_ART).map(([v,l]) => `<button type="button" data-v="${v}" aria-pressed="${art===v}" ${dis}>${l}</button>`).join("")}</span>

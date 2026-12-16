@@ -152,9 +152,10 @@ button.link:hover{text-decoration:underline}
 .card h2{margin-bottom:10px}
 .card p{margin:0 0 8px}
 .chk{display:flex;align-items:center;gap:8px;font-size:14px;align-self:end;min-height:40px;cursor:pointer}
-.k-arten{display:flex;flex-wrap:wrap;gap:0 18px}
-.k-arten .chk{min-height:34px;align-self:auto}
-.k-arten .sub-l{font-size:12px}
+.k-arten{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:2px 18px}
+.field .k-arten .chk{display:flex;align-items:center;gap:8px;min-height:36px;align-self:auto;font-size:14px;font-weight:400;color:var(--fg);white-space:nowrap}
+.field .k-arten input[type=checkbox]{width:18px;height:18px;min-width:18px;min-height:0;padding:0;margin:0;border-radius:4px;flex:none;accent-color:var(--accent)}
+.k-hinweis{font-size:12px;color:var(--muted);margin:2px 0 0}
 .chk input{width:18px;height:18px}
 .plan-steps{margin:0 0 12px;padding-left:20px;color:var(--muted);font-size:14px;display:flex;flex-direction:column;gap:4px}
 .plan-res{margin-top:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
