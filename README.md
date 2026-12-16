@@ -6,7 +6,7 @@ Daten in Supabase (Postgres, Region Frankfurt) mit Echtzeit-Synchronisation
 zwischen Mac, iPhone und iPad.
 
 - Einrichtung: siehe `ANLEITUNG.html` (im Browser öffnen)
-- Datenbank-Schema: `supabase-einrichtung.sql`, danach `supabase-erweiterung-01.sql` bis `supabase-erweiterung-13.sql`
+- Datenbank-Schema: `supabase-einrichtung.sql`, danach `supabase-erweiterung-01.sql` bis `supabase-erweiterung-15.sql` (15 erst nach Einrichtung der Zwei-Faktor-Anmeldung)
 - Verbindungsdaten: `config.js`
 - E-Mail-Abruf (Reiter „E-Mails“): Edge Function `supabase/functions/mail-abruf` liest das Postfach (IMAP) alle 10 Minuten,
   filtert nach den Kriterien aus der App (`mailfilter.js`), ordnet die E-Mails Kunden zu und erkennt Wunschtermine.
@@ -16,6 +16,10 @@ zwischen Mac, iPhone und iPad.
   Die Machbarkeit (Ampel) berechnet die App live gegen die Termine. Einrichtung: `ANLEITUNG.html`, Schritt 8.
   Zugangsdaten nur als Supabase-Secrets `IMAP_HOST`, `IMAP_USER`, `IMAP_PASSWORT` (optional `IMAP_PORT`, `IMAP_NAME`);
   weitere Postfächer mit `IMAP2_…` bis `IMAP5_…` (Erweiterung 11 speichert das Postfach je E-Mail).
+- Archivieren: in der App archivierte E-Mails verschiebt die Abruf-Funktion in den Archiv-Ordner des Postfachs (Erweiterung 14).
+- Sicherung: Edge Function `supabase/functions/sicherung` (Name in Supabase: `sicherung`) speichert alle 10 Minuten die Änderungen
+  und täglich alles als JSON im privaten Storage-Bucket `sicherungen` (30 Tage); Zeitpläne in Erweiterung 14.
+- Zwei-Faktor-Anmeldung (TOTP, Supabase MFA) beim Anmelden und bei jedem App-Start; Erweiterung 15 verlangt `aal2` in `ist_erlaubt()`.
 - Veröffentlichung: GitHub Pages (https://jnznarf.github.io/kundendatenbank-schulungen/), automatisch bei jedem Push auf `main`
 - Bei jeder Veröffentlichung `APP_VERSION` in `app.js` und `VERSION` in `sw.js` erhöhen (automatische Aktualisierung der Geräte)
 

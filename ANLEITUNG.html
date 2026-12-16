@@ -240,6 +240,42 @@ a{color:inherit}
 </div>
 
 <div class="step">
+  <h2><span class="n">9</span>Zwei-Faktor-Anmeldung, Sicherung, Archiv und Auswertung</h2>
+  <h3>a) Datenbank erweitern</h3>
+  <ol>
+    <li>Supabase → <b class="ui">SQL Editor</b> → Inhalt von <code>supabase-erweiterung-14.sql</code> einfügen → <b class="ui">Run</b>. Unten erscheinen zwei Zeitpläne (<code>sicherung-…</code>) und zwei neue Spalten.</li>
+  </ol>
+  <h3>b) E-Mail-Abruf aktualisieren (für „Archivieren“)</h3>
+  <ol>
+    <li>Supabase → <b class="ui">Edge Functions</b> → die Abruf-Funktion (bei Ihnen <code>smart-endpoint</code>) → <b class="ui">Code</b>.</li>
+    <li><code>index.ts</code> vollständig durch den Inhalt von <code>supabase/functions/mail-abruf/index.ts</code> ersetzen → <b class="ui">Deploy</b>.</li>
+  </ol>
+  <h3>c) Sicherungs-Funktion anlegen</h3>
+  <ol>
+    <li>Supabase → <b class="ui">Edge Functions</b> → <b class="ui">Deploy a new function</b> → <b class="ui">Via Editor</b>.</li>
+    <li>Oben als Namen <b>genau</b> <code>sicherung</code> eintragen (nicht den vorgeschlagenen Namen stehen lassen).</li>
+    <li>Den Beispielcode in <code>index.ts</code> vollständig ersetzen durch den Inhalt von <code>supabase/functions/sicherung/index.ts</code> → <b class="ui">Deploy function</b>.</li>
+    <li>In der Funktion unter <b class="ui">Details</b> <b class="ui">Enforce JWT verification</b> <b>ausschalten</b> und speichern (Schutz über das Geheimnis wie beim E-Mail-Abruf).</li>
+    <li>In der App oben auf <b class="ui">Sicherheit</b> → <b class="ui">Jetzt komplett sichern</b>. Nach einigen Sekunden erscheint die erste Vollsicherung in der Liste.</li>
+  </ol>
+  <p>Danach sichert Supabase alle 10 Minuten die Änderungen und jede Nacht (ca. 2:47 Uhr) alles komplett, 30 Tage lang. Herunterladen unter <b class="ui">Sicherheit</b>.</p>
+  <h3>d) Zwei-Faktor-Anmeldung</h3>
+  <ol>
+    <li>Beim nächsten Start zeigt die App einen QR-Code. Auf dem iPhone die App <b>Passwörter</b> öffnen → Eintrag hinzufügen bzw. <b class="ui">Codes</b> → QR-Code scannen (auf dem iPhone selbst: <b class="ui">Auf diesem Gerät zur Code-App hinzufügen</b>). Google oder Microsoft Authenticator gehen ebenso.</li>
+    <li>Den 6-stelligen Code eingeben. Ab jetzt fragt die App bei jeder Anmeldung und bei jedem Start nach dem aktuellen Code.</li>
+    <li>Wenn alle Benutzer eingerichtet sind: <code>supabase-erweiterung-15.sql</code> im SQL Editor ausführen. Dann gibt die Datenbank Daten nur nach bestätigtem Code heraus.</li>
+    <li>Notfall (Handy verloren): Supabase → <b class="ui">Authentication</b> → <b class="ui">Users</b> → Benutzer → bei „Multi-Factor“ den Faktor löschen.</li>
+  </ol>
+  <h3>e) E-Mails archivieren und in iCloud sichern</h3>
+  <ul>
+    <li><b class="ui">🗄 Archivieren</b>: E-Mail wird erledigt und beim nächsten Abruf im Postfach in den Ordner „Archiv“ verschoben (mehrere: Häkchen → <b class="ui">Markierte archivieren</b>).</li>
+    <li><b class="ui">☁︎ In iCloud sichern</b>: erzeugt ein PDF (Absender, Datum, Betreff, Kunde, Text) und öffnet das Teilen-Menü → <b class="ui">In Dateien sichern</b> → iCloud Drive → Kundenordner. Am Mac wird das PDF heruntergeladen.</li>
+  </ul>
+  <h3>f) Auswertung</h3>
+  <p>Reiter <b class="ui">Auswertung</b>: Anteil eigene Firma / Strober und Partner, eigene Kunden nach Schulungs-, Gb-, Beratungs- und IHK-Kunden, Strober-Kunden nach Gb- und Schulungskunden. Die Kundenarten eigener Kunden werden im Kundenfenster angehakt.</p>
+</div>
+
+<div class="step">
   <h2><span class="n">i</span>Datenschutz</h2>
   <ul>
     <li>Die Daten liegen in Frankfurt (EU). Supabase bietet einen Auftragsverarbeitungsvertrag (DPA) an: im Dashboard unter <b class="ui">Organization Settings → Legal Documents</b>. Für Kundendaten sollten Sie ihn abschließen.</li>
@@ -260,6 +296,9 @@ a{color:inherit}
     <code>supabase-erweiterung-10.sql</code><span>Datenbank-Erweiterung für den E-Mail-Abruf (Schritt 8)</span>
     <code>supabase-erweiterung-11.sql</code><span>mehrere Postfächer beim E-Mail-Abruf (Schritt 8)</span>
     <code>supabase-erweiterung-13.sql</code><span>E-Mails löschen (in den Papierkorb des Postfachs)</span>
+    <code>supabase-erweiterung-14.sql</code><span>Archiv, Kundenarten, automatische Sicherung (Schritt 9)</span>
+    <code>supabase-erweiterung-15.sql</code><span>Zwei-Faktor-Anmeldung in der Datenbank verlangen (Schritt 9)</span>
+    <code>supabase/functions/sicherung/</code><span>Sicherungs-Funktion (Schritt 9)</span>
     <code>supabase/functions/mail-abruf/</code><span>Abruf-Funktion für das Postfach (Schritt 8)</span>
     <code>sw.js, manifest.webmanifest</code><span>Installation als App und Offline-Start</span>
     <code>vendor/</code><span>Supabase-Bibliothek (lokal, kein Fremdabruf)</span>

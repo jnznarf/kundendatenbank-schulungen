@@ -152,6 +152,9 @@ button.link:hover{text-decoration:underline}
 .card h2{margin-bottom:10px}
 .card p{margin:0 0 8px}
 .chk{display:flex;align-items:center;gap:8px;font-size:14px;align-self:end;min-height:40px;cursor:pointer}
+.k-arten{display:flex;flex-wrap:wrap;gap:0 18px}
+.k-arten .chk{min-height:34px;align-self:auto}
+.k-arten .sub-l{font-size:12px}
 .chk input{width:18px;height:18px}
 .plan-steps{margin:0 0 12px;padding-left:20px;color:var(--muted);font-size:14px;display:flex;flex-direction:column;gap:4px}
 .plan-res{margin-top:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
@@ -245,6 +248,28 @@ legend{font-family:var(--f-head);font-weight:650;font-size:15px;padding:0 6px;di
 .gate-card .brand{margin-bottom:4px}
 .gate-card p{margin:0;color:var(--muted);font-size:14px}
 .gate-card .btn{width:100%}
+.mfa-qr{display:flex;flex-direction:column;align-items:center;gap:8px}
+.mfa-qr img{width:200px;height:200px;background:#fff;border-radius:8px;padding:6px}
+.mfa-secret{text-align:center;font-size:13px}
+.mfa-secret code{font-size:13px;word-break:break-all;user-select:all}
+#mfa_code{font-size:22px;letter-spacing:4px;text-align:center}
+.aw-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px}
+.aw-stat{cursor:default}
+.aw-karte{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;margin-bottom:12px}
+.aw-karte h2{font-size:16px;margin:0 0 2px}
+.aw-karte .hint{margin:0 0 12px;color:var(--muted);font-size:13px}
+.aw-balken{display:flex;flex-direction:column;gap:10px}
+.aw-zeile{display:grid;grid-template-columns:minmax(120px,190px) 1fr auto;align-items:center;gap:12px}
+.aw-l{font-size:14px;display:flex;flex-direction:column}
+.aw-l .sub-l{font-size:12px}
+.aw-spur{height:14px;background:var(--line);border-radius:4px;overflow:hidden;display:block}
+.aw-wert{display:block;height:100%;background:var(--accent);border-radius:0 4px 4px 0;min-width:2px}
+.aw-z{font-size:14px;white-space:nowrap;text-align:right;min-width:118px}
+.aw-z .num{color:var(--muted);font-size:12px;margin-left:4px}
+@media (max-width:520px){.aw-zeile{grid-template-columns:1fr auto}.aw-spur{grid-column:1 / -1;grid-row:2}}
+.sich-liste{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.sich-liste li{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:14px}
+.sich-liste .num{color:var(--muted);font-size:12px}
 @media (prefers-reduced-motion:no-preference){.modal{animation:pop .14s ease-out}@keyframes pop{from{transform:translateY(6px);opacity:.6}}}
 /* E-Mails aus dem Postfach */
 .tab.hat-anfrage .cnt{background:var(--accent);color:var(--accent-ink)}
@@ -308,6 +333,23 @@ a.btn{text-decoration:none;color:inherit}
   </form>
 </section>
 
+<!-- Zwei-Faktor-Anmeldung (Code-App) -->
+<section class="gate" id="mfa" hidden>
+  <form class="gate-card" id="mfaForm">
+    <div class="brand"><img class="brand-logo" src="icons/logo.png" alt="" width="62" height="48"><h1 id="mfaTitel">Bestätigungscode</h1></div>
+    <p id="mfaMsg">Bitte den 6-stelligen Code aus Ihrer Code-App eingeben.</p>
+    <div id="mfaQr" class="mfa-qr" hidden>
+      <img id="mfaQrImg" alt="QR-Code für die Code-App" width="200" height="200">
+      <a class="btn" id="mfaUri" href="#" hidden>Auf diesem Gerät zur Code-App hinzufügen</a>
+      <p class="mfa-secret">Oder Schlüssel von Hand eingeben:<br><code id="mfaSecret"></code></p>
+    </div>
+    <div class="field"><label for="mfa_code">6-stelliger Code</label><input id="mfa_code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required></div>
+    <button class="btn primary" type="submit" id="mfaBtn">Bestätigen</button>
+    <button class="btn" type="button" id="mfaOhne" hidden>Ohne Code fortfahren</button>
+    <button class="linkbtn" type="button" id="mfaAbmelden">Abmelden</button>
+  </form>
+</section>
+
 <!-- Neues Passwort setzen (nach Link aus E-Mail) -->
 <section class="gate" id="newpw" hidden>
   <form class="gate-card" id="newpwForm">
@@ -324,7 +366,7 @@ a.btn{text-decoration:none;color:inherit}
     <div class="brand">
       <img class="brand-logo" src="icons/logo.png" alt="" width="62" height="48">
       <div><h1>Kundendatenbank Schulungen</h1>
-        <p><span class="dot" id="syncDot"></span><span id="syncText">Verbinde …</span> · <span id="userMail"></span> · <button class="linkbtn" type="button" id="logoutBtn">Abmelden</button> · <span id="appVersion" class="ver"></span></p></div>
+        <p><span class="dot" id="syncDot"></span><span id="syncText">Verbinde …</span> · <span id="userMail"></span> · <button class="linkbtn" type="button" id="sicherheitBtn">Sicherheit</button> · <button class="linkbtn" type="button" id="logoutBtn">Abmelden</button> · <span id="appVersion" class="ver"></span></p></div>
     </div>
     <div class="actions">
       <button class="btn" id="btnExport" type="button">CSV-Export</button>
@@ -340,6 +382,7 @@ a.btn{text-decoration:none;color:inherit}
     <button class="tab" role="tab" data-view="jahresberichte" type="button">Jahresberichte<span class="cnt" id="cntJb">0</span></button>
     <button class="tab" role="tab" data-view="planung" type="button">Terminplanung</button>
     <button class="tab" role="tab" data-view="hotels" type="button">Hotels<span class="cnt" id="cntHotels">0</span></button>
+    <button class="tab" role="tab" data-view="auswertung" type="button">Auswertung</button>
   </nav>
   <div id="status"></div>
   <main id="view"><div class="empty"><strong>Daten werden geladen …</strong></div></main>

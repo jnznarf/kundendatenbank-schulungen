@@ -5,6 +5,8 @@
 // E-Mails in der Tabelle „emails“ als offene E-Mails beim Kunden ab.
 // In der App gelöschte E-Mails (Status „loeschen“, Erweiterung 13) werden
 // im Postfach in den Papierkorb verschoben und danach aus „emails“ entfernt.
+// Archivierte E-Mails (postfach_aktion „archivieren“, Erweiterung 14) werden
+// in den Archiv-Ordner des Postfachs verschoben.
 //
 // Aufruf: alle 10 Minuten durch die Datenbank (pg_cron, Erweiterung 10)
 // und über „Jetzt abrufen“ in der App. Jeder Aufruf muss das Geheimnis
@@ -44,7 +46,7 @@ const antwort = (status: number, daten: unknown) =>
 
 type Postfach = { key: string; vor: string; name: string; host: string; user: string; pass: string; port: number };
 type PfStand = { name?: string; ordner?: string; uidValidity?: string; letzteUid?: number; neu?: number; geprueft?: number;
-  rest?: number; geloescht?: number; fehler?: string | null; hinweis?: string | null; zeit?: string };
+  rest?: number; geloescht?: number; archiviert?: number; fehler?: string | null; hinweis?: string | null; zeit?: string };
 
 // Postfächer aus den Secrets: IMAP_… (1), IMAP2_… bis IMAP5_…
 function postfaecherLesen(): { liste: Postfach[]; unvollstaendig: string[] } {
@@ -61,7 +63,7 @@ function postfaecherLesen(): { liste: Postfach[]; unvollstaendig: string[] } {
   return { liste, unvollstaendig };
 }
 
-type Loeschauftrag = { id: string; message_id: string; ordner: string; uid: number | null; postfach: string };
+type Loeschauftrag = { id: string; message_id: string; ordner: string; uid: number | null; postfach: string; status?: string; postfach_aktion?: string };
 const ohneKlammern = (m: string) => String(m || "").trim().replace(/^<|>$/g, "").toLowerCase();
 // Ersatz-Kennung „uidValidity-uid@ordner“ (E-Mails ohne Message-ID) – siehe unten beim Speichern
 const ersatzKennung = (m: string) => /^\d+-\d+@/.test(m || "");
@@ -78,16 +80,29 @@ async function papierkorbFinden(client: any): Promise<string> {
   return "Trash";
 }
 
-// Löschaufträge eines Postfachs: E-Mail per UID suchen (zur Sicherheit über die Message-ID prüfen),
-// in den Papierkorb verschieben. Rückgabe: erledigte Aufträge (verschoben oder im Postfach nicht mehr vorhanden)
+// Archiv-Ordner finden (Sonderordner \Archive, sonst üblicher Name), notfalls „Archiv“ anlegen
 // deno-lint-ignore no-explicit-any
-async function inPapierkorb(client: any, auftraege: Loeschauftrag[], frist: (s: string) => (p: PromiseLike<any>) => Promise<any>) {
-  const erledigt: string[] = [], fehler: Record<string, string> = {};
-  const papierkorb = await frist("Papierkorb suchen")(papierkorbFinden(client));
+async function archivFinden(client: any): Promise<string> {
+  const boxen = (await client.list()) as { path: string; specialUse?: string; flags?: Set<string> }[];
+  const sonder = boxen.find((b) => b.specialUse === "\\Archive" || b.flags?.has?.("\\Archive"));
+  if (sonder) return sonder.path;
+  const name = boxen.find((b) => /^(inbox[./])?(archiv|archive|archives)$/i.test(b.path));
+  if (name) return name.path;
+  await client.mailboxCreate("Archiv");
+  return "Archiv";
+}
+
+// Aufträge eines Postfachs: E-Mail per UID suchen (zur Sicherheit über die Message-ID prüfen) und in den
+// Zielordner (Papierkorb oder Archiv) verschieben. Rückgabe: erledigte Aufträge (verschoben oder im Postfach
+// nicht mehr vorhanden) und die neue UID im Zielordner
+// deno-lint-ignore no-explicit-any
+async function verschieben(client: any, auftraege: Loeschauftrag[], zielFinden: (c: any) => Promise<string>, frist: (s: string) => (p: PromiseLike<any>) => Promise<any>) {
+  const erledigt: string[] = [], fehler: Record<string, string> = {}, neueUid: Record<string, number> = {};
+  const papierkorb = await frist("Zielordner suchen")(zielFinden(client));
   const nachOrdner = new Map<string, Loeschauftrag[]>();
   for (const a of auftraege) nachOrdner.set(a.ordner || "INBOX", [...(nachOrdner.get(a.ordner || "INBOX") || []), a]);
   for (const [ordner, liste] of nachOrdner) {
-    // Liegt die E-Mail schon im Papierkorb: nur aus der App entfernen
+    // Liegt die E-Mail schon im Zielordner: nichts zu verschieben
     if (ordner === papierkorb) { erledigt.push(...liste.map((a) => a.id)); continue; }
     let lock;
     try { lock = await frist(`Ordner „${ordner}“ zum Verschieben öffnen`)(client.getMailboxLock(ordner)); }
@@ -110,7 +125,11 @@ async function inPapierkorb(client: any, auftraege: Loeschauftrag[], frist: (s: 
               uid = treffer.length ? treffer[0] : null;
             }
           }
-          if (uid) await frist("In den Papierkorb verschieben")(client.messageMove(String(uid), papierkorb, { uid: true }));
+          if (uid) {
+            const r = await frist("Verschieben")(client.messageMove(String(uid), papierkorb, { uid: true })) as { uidMap?: Map<number, number> } | false;
+            const neu = r && r.uidMap?.get?.(uid);
+            if (neu) neueUid[a.id] = Number(neu);
+          }
           erledigt.push(a.id);   // verschoben – oder im Postfach schon nicht mehr vorhanden
         } catch (e) {
           fehler[a.id] = String((e as Error)?.message || e);
@@ -120,7 +139,7 @@ async function inPapierkorb(client: any, auftraege: Loeschauftrag[], frist: (s: 
       lock.release();
     }
   }
-  return { erledigt, fehler, papierkorb };
+  return { erledigt, fehler, ziel: papierkorb, neueUid };
 }
 
 Deno.serve(async (req) => {
@@ -151,10 +170,19 @@ Deno.serve(async (req) => {
       .catch((e) => console.error("Stand nicht gespeichert:", e));
   };
 
-  // In der App gelöschte E-Mails (Erweiterung 13; fehlt die Spalte, gibt es keine Aufträge)
-  const { data: loeschDaten } = await mitFrist(
-    sb.from("emails").select("id, message_id, ordner, uid, postfach").eq("status", "loeschen").limit(500), 15_000, "Löschaufträge lesen")
-    .catch(() => ({ data: null }));
+  // In der App gelöschte (Erweiterung 13) und archivierte (Erweiterung 14) E-Mails
+  const auftragSpalten = "id, message_id, ordner, uid, postfach, status";
+  let loeschDaten: unknown[] | null = null;
+  try {
+    const r = await mitFrist(sb.from("emails").select(auftragSpalten + ", postfach_aktion").or("status.eq.loeschen,postfach_aktion.eq.archivieren").limit(500), 15_000, "Aufträge lesen");
+    if (r.error) throw r.error;
+    loeschDaten = r.data as unknown[];
+  } catch {
+    // Erweiterung 14 noch nicht ausgeführt: nur Löschaufträge
+    const r = await mitFrist(sb.from("emails").select(auftragSpalten).eq("status", "loeschen").limit(500), 15_000, "Löschaufträge lesen")
+      .catch(() => ({ data: null }));
+    loeschDaten = (r.data as unknown[]) || null;
+  }
   const loeschAuftraege = (loeschDaten || []) as Loeschauftrag[];
   const abrufAus = einst.mail_aktiv === "0";
   if (abrufAus && !loeschAuftraege.length) {
@@ -216,18 +244,39 @@ Deno.serve(async (req) => {
     try {
       await setzeSchritt(`Verbindung und Anmeldung am Postfach (${pf.host}:${pf.port})`, mehrere);
       await mitFrist(client.connect(), 40_000, schritt);
-      // In der App gelöschte E-Mails in den Papierkorb verschieben, dann aus der Datenbank entfernen
-      if (auftraege.length) {
-        await setzeSchritt(`${auftraege.length} gelöschte E-Mail${auftraege.length === 1 ? "" : "s"} in den Papierkorb verschieben`, true);
+      const fr = (s: string) => (p: PromiseLike<any>) => mitFrist(p, 30_000, schrittName(pf, s));
+      // In der App archivierte E-Mails in den Archiv-Ordner verschieben
+      const archiv = auftraege.filter((a) => a.status !== "loeschen" && a.postfach_aktion === "archivieren");
+      if (archiv.length) {
+        await setzeSchritt(`${archiv.length} E-Mail${archiv.length === 1 ? "" : "s"} ins Archiv verschieben`, true);
         try {
-          const r = await inPapierkorb(client, auftraege, (s) => (p) => mitFrist(p, 30_000, schrittName(pf, s)));
+          const r = await verschieben(client, archiv, archivFinden, fr);
+          for (const id of r.erledigt) {
+            const { error } = await sb.from("emails").update({ postfach_aktion: "", ordner: r.ziel, uid: r.neueUid[id] ?? null,
+              archiviert_am: new Date().toISOString(), loesch_fehler: "" }).eq("id", id);
+            if (error) throw new Error("Speichern fehlgeschlagen: " + error.message);
+          }
+          for (const [id, text] of Object.entries(r.fehler)) await sb.from("emails").update({ loesch_fehler: ("Archivieren: " + text).slice(0, 300) }).eq("id", id);
+          erg.archiviert = r.erledigt.length;
+          if (Object.keys(r.fehler).length) erg.hinweis = `${Object.keys(r.fehler).length} E-Mail(s) konnten nicht archiviert werden`;
+        } catch (e) {
+          console.error("Archivieren fehlgeschlagen:", e);
+          erg.hinweis = "Archivieren im Postfach fehlgeschlagen: " + String((e as Error)?.message || e);
+        }
+      }
+      // In der App gelöschte E-Mails in den Papierkorb verschieben, dann aus der Datenbank entfernen
+      const loeschen = auftraege.filter((a) => a.status === "loeschen");
+      if (loeschen.length) {
+        await setzeSchritt(`${loeschen.length} gelöschte E-Mail${loeschen.length === 1 ? "" : "s"} in den Papierkorb verschieben`, true);
+        try {
+          const r = await verschieben(client, loeschen, papierkorbFinden, fr);
           if (r.erledigt.length) {
             const { error } = await sb.from("emails").delete().in("id", r.erledigt);
             if (error) throw new Error("Entfernen aus der Datenbank fehlgeschlagen: " + error.message);
           }
           for (const [id, text] of Object.entries(r.fehler)) await sb.from("emails").update({ loesch_fehler: text.slice(0, 300) }).eq("id", id);
           erg.geloescht = r.erledigt.length;
-          if (Object.keys(r.fehler).length) erg.hinweis = `${Object.keys(r.fehler).length} E-Mail(s) konnten nicht in den Papierkorb verschoben werden`;
+          if (Object.keys(r.fehler).length) erg.hinweis = [erg.hinweis, `${Object.keys(r.fehler).length} E-Mail(s) konnten nicht in den Papierkorb verschoben werden`].filter(Boolean).join(" · ");
         } catch (e) {
           console.error("Löschen fehlgeschlagen:", e);
           erg.hinweis = "Löschen im Postfach fehlgeschlagen: " + String((e as Error)?.message || e);
@@ -236,7 +285,7 @@ Deno.serve(async (req) => {
       if (abrufAus) {
         fertig = true; clearTimeout(notbremse);
         await mitFrist(client.logout(), 10_000, "Abmelden").catch(() => {});
-        return { ...alt, name: pf.name, neu: 0, geprueft: 0, geloescht: erg.geloescht, fehler: null, hinweis: erg.hinweis || "Abruf ist ausgeschaltet", zeit: new Date().toISOString() };
+        return { ...alt, name: pf.name, neu: 0, geprueft: 0, geloescht: erg.geloescht, archiviert: erg.archiviert, fehler: null, hinweis: erg.hinweis || "Abruf ist ausgeschaltet", zeit: new Date().toISOString() };
       }
       // Lesend öffnen: E-Mails bleiben ungelesen, beim Abruf wird nichts verschoben oder gelöscht
       await setzeSchritt(`Ordner „${ordner}“ öffnen`);
@@ -354,20 +403,20 @@ Deno.serve(async (req) => {
 
   // Postfächer nacheinander; jedes bekommt seinen Anteil der Zeit,
   // nicht verbrauchte Zeit geht an die folgenden Postfächer
-  let neu = 0, geprueft = 0, rest = 0, geloescht = 0;
+  let neu = 0, geprueft = 0, rest = 0, geloescht = 0, archiviert = 0;
   const fehler: string[] = [];
   for (let i = 0; i < liste.length; i++) {
     const pf = liste[i];
     const frist = start + ZEITBUDGET_MS * (i + 1) / liste.length;
     const erg = await postfachAbrufen(pf, frist);
     pfStand[pf.key] = erg;
-    neu += erg.neu || 0; geprueft += erg.geprueft || 0; rest += erg.rest || 0; geloescht += erg.geloescht || 0;
+    neu += erg.neu || 0; geprueft += erg.geprueft || 0; rest += erg.rest || 0; geloescht += erg.geloescht || 0; archiviert += erg.archiviert || 0;
     if (erg.fehler) fehler.push(mehrere ? `${pf.name}: ${erg.fehler}` : erg.fehler);
   }
   if (unvollstaendig.length) fehler.push(`Zugangsdaten unvollständig: ${unvollstaendig.join("; ")}`);
   const fehlerText = fehler.length ? fehler.join(" · ") : null;
   const hinweise = liste.map((p) => pfStand[p.key]?.hinweis).filter((h) => h && h !== "Abruf ist ausgeschaltet");
-  await standSpeichern({ neu, geprueft, rest, geloescht, fehler: fehlerText, hinweis: abrufAus ? "Abruf ist ausgeschaltet" : (hinweise.join(" · ") || null), laeuft: false, schritt: null });
-  console.log("fertig", { neu, geprueft, rest, geloescht, fehler: fehlerText });
-  return antwort(liste.every((p) => pfStand[p.key]?.fehler) ? 500 : 200, { neu, geprueft, rest, geloescht, fehler: fehlerText });
+  await standSpeichern({ neu, geprueft, rest, geloescht, archiviert, fehler: fehlerText, hinweis: abrufAus ? "Abruf ist ausgeschaltet" : (hinweise.join(" · ") || null), laeuft: false, schritt: null });
+  console.log("fertig", { neu, geprueft, rest, geloescht, archiviert, fehler: fehlerText });
+  return antwort(liste.every((p) => pfStand[p.key]?.fehler) ? 500 : 200, { neu, geprueft, rest, geloescht, archiviert, fehler: fehlerText });
 });

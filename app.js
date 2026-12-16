@@ -7,7 +7,7 @@
 
 // Versionsnummer der App: Jahr.Version.Update (z. B. 26.12.01) – bei jeder Veröffentlichung
 // zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "26.12.15";
+const APP_VERSION = "26.12.16";
 // Läuft die Seite in der installierten iPhone/iPad/Mac-App (Capacitor)? Dann wird nativ.js nachgeladen.
 const ISTNATIV = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
 let nativ = null;
@@ -148,10 +148,13 @@ const deNum = v => { let x = String(v).trim().replace(/\s|€/g, ""); if(x.inclu
 const nnum = v => (v === "" || v == null || isNaN(deNum(v))) ? null : deNum(v);
 const fmtEdit = v => (v === "" || v == null) ? "" : String(v).replace(".", ",");
 
+// Kundenarten eigener Kunden (Erweiterung 14; Gb-Kunde steht weiter in „gb_kunde“)
+const EIGEN_ART = {schulung:"Schulungskunde", beratung:"Beratungskunde", ihk:"IHK-Kunde"};
 function rowToKunde(r){ return {id:r.id, name:r.name, ansprechpartner:r.ansprechpartner||"", telefon:r.telefon||"", mobil:r.mobil||"", email:r.email||"",
   ansprechpartner2:r.ansprechpartner2||"", telefon2:r.telefon2||"", email2:r.email2||"",
   kundennr:r.kundennr||"", strasse:r.strasse||"", ort:r.ort||"", notizen:r.notizen||"",
   auftraggeber:r.auftraggeber||"eigen", stroberArt:r.strober_art||"", gbKunde:!!r.gb_kunde,
+  kundenarten:Array.isArray(r.kundenarten) ? r.kundenarten.filter(a => EIGEN_ART[a]) : [],
   hon:Object.fromEntries(HON_ALL.map(key => [key, r["hon_"+key] ?? ""])),
   honInd:{betrag:r.hon_individuell_betrag ?? "", art:r.hon_individuell_art||"", text:r.hon_individuell_text||""},
   stamp:r.geaendert_am}; }
@@ -162,6 +165,7 @@ function kundeToRow(k){
   const r = {name:k.name, ansprechpartner:k.ansprechpartner||"", telefon:k.telefon||"", mobil:k.mobil||"", email:k.email||"",
     ansprechpartner2:k.ansprechpartner2||"", telefon2:k.telefon2||"", email2:k.email2||"",
     kundennr:k.kundennr||"", strasse:k.strasse||"", ort:k.ort||"", notizen:k.notizen||"", auftraggeber:ag, strober_art:art, gb_kunde: ag === "eigen" && !!k.gbKunde,
+    kundenarten: ag === "eigen" ? (k.kundenarten || []).filter(a => EIGEN_ART[a]) : [],
     hon_individuell_betrag:nnum(k.honInd?.betrag), hon_individuell_art:k.honInd?.art||"", hon_individuell_text:k.honInd?.text||""};
   for(const key of HON_ALL) r["hon_"+key] = erlaubt.has(key) ? nnum(k.hon?.[key]) : null;
   return r;
@@ -251,7 +255,7 @@ function setLive(state){
   dot.className = "dot " + ({live:"live", wait:"wait", off:"off"}[state] || "");
   txt.textContent = {live:"Live synchronisiert", wait:"Verbinde …", off:"Offline – nur Lesen"}[state] || "";
 }
-function show(id){ for(const s of ["setup","login","newpw","app"]) $("#"+s).hidden = s !== id; }
+function show(id){ for(const s of ["setup","login","newpw","mfa","app"]) $("#"+s).hidden = s !== id; }
 function errText(e){
   const m = (e?.message || "").toLowerCase();
   if(m.includes("failed to fetch") || m.includes("network")) return "Keine Verbindung. Bitte Internet prüfen.";
@@ -272,7 +276,7 @@ function loadSnapshot(){
 
 /* ---------- Routing ---------- */
 function setView(v, push=true){
-  view = ["todos","emails","termine","kunden","jahresberichte","planung","hotels"].includes(v) ? v : "todos";
+  view = ["todos","emails","termine","kunden","jahresberichte","planung","hotels","auswertung"].includes(v) ? v : "todos";
   document.querySelectorAll(".tab").forEach(b => b.setAttribute("aria-selected", b.dataset.view === view));
   if(push && location.hash !== "#"+view) history.replaceState(null, "", "#"+view);
   render();
@@ -299,6 +303,7 @@ function render(){
   else if(view === "planung") v.innerHTML = renderPlanung();
   else if(view === "hotels") v.innerHTML = renderHotels(tList);
   else if(view === "jahresberichte") v.innerHTML = renderJahresberichte();
+  else if(view === "auswertung") v.innerHTML = renderAuswertung();
   else if(view === "emails") v.innerHTML = renderEmails();
   else v.innerHTML = renderKunden(tList);
   bindView();
@@ -917,7 +922,14 @@ function openKunde(id, opts){
       <div class="field"><label>Auftraggeber</label>
         <span class="seg segf" id="k_ag" role="group" aria-label="Auftraggeber">${Object.entries(AUFTRAGGEBER).map(([v,l]) => `<button type="button" data-v="${v}" aria-pressed="${ag===v}" ${dis}>${l}</button>`).join("")}</span>
       </div>
-      <label class="chk" id="k_gb_box" for="k_gb" ${ag==="eigen"?"":"hidden"}><input type="checkbox" id="k_gb" ${k.gbKunde?"checked":""} ${dis}> Gb-Kunde (Gefahrgutbeauftragter – erscheint im Reiter „Jahresberichte“)</label>
+      <div class="field wide" id="k_gb_box" ${ag==="eigen"?"":"hidden"}><label>Kundenart (mehrere möglich)</label>
+        <div class="k-arten">
+          <label class="chk" for="k_art_schulung"><input type="checkbox" id="k_art_schulung" data-eigenart="schulung" ${(k.kundenarten||[]).includes("schulung")?"checked":""} ${dis}> Schulungskunde</label>
+          <label class="chk" for="k_gb"><input type="checkbox" id="k_gb" ${k.gbKunde?"checked":""} ${dis}> Gb-Kunde <span class="sub-l">(Gefahrgutbeauftragter – Reiter „Jahresberichte“)</span></label>
+          <label class="chk" for="k_art_beratung"><input type="checkbox" id="k_art_beratung" data-eigenart="beratung" ${(k.kundenarten||[]).includes("beratung")?"checked":""} ${dis}> Beratungskunde</label>
+          <label class="chk" for="k_art_ihk"><input type="checkbox" id="k_art_ihk" data-eigenart="ihk" ${(k.kundenarten||[]).includes("ihk")?"checked":""} ${dis}> IHK-Kunde</label>
+        </div>
+      </div>
       <div class="field" id="k_art_box" ${ag==="strober"?"":"hidden"}><label>Kundenart bei Strober und Partner</label>
         <span class="seg segf" id="k_art" role="group" aria-label="Kundenart">${Object.entries(STROBER_ART).map(([v,l]) => `<button type="button" data-v="${v}" aria-pressed="${art===v}" ${dis}>${l}</button>`).join("")}</span>
       </div>
@@ -1030,7 +1042,8 @@ function openKunde(id, opts){
     const model = {name, ansprechpartner: $("#k_ap").value.trim(), telefon: $("#k_tel").value.trim(), mobil: $("#k_mobil").value.trim(), email: $("#k_mail").value.trim(),
       ansprechpartner2: $("#k_ap2").value.trim(), telefon2: $("#k_tel2").value.trim(), email2: $("#k_mail2").value.trim(),
       kundennr: $("#k_kdnr").value.trim(), strasse: $("#k_str").value.trim(), ort: $("#k_ort").value.trim(), notizen: $("#k_notiz").value.trim(),
-      auftraggeber: ag, stroberArt: art, gbKunde: ag === "eigen" && $("#k_gb").checked, hon, honInd: {betrag: hiBetrag, art: $("#hi_art").value, text: $("#hi_text").value.trim()}};
+      auftraggeber: ag, stroberArt: art, gbKunde: ag === "eigen" && $("#k_gb").checked,
+      kundenarten: ag === "eigen" ? [...document.querySelectorAll("#k_gb_box [data-eigenart]:checked")].map(c => c.dataset.eigenart) : [], hon, honInd: {betrag: hiBetrag, art: $("#hi_art").value, text: $("#hi_text").value.trim()}};
     sv.disabled = true;
     const res = await saveRow("kunden", id, kundeToRow(model), openDialog?.stamp, force);
     sv.disabled = false;
@@ -1460,7 +1473,7 @@ function neuerKundeRow(firma, wahl){
   // Standard-Honorarsätze wie beim Anlegen im Kundenfenster
   for(const src of [HON_STANDARD[k.auftraggeber], art ? HON_STANDARD[art] : null]) Object.assign(k.hon, src || {});
   const r = kundeToRow(k);
-  for(const key of ["ansprechpartner2","telefon2","email2","gb_kunde"]) delete r[key];   // funktioniert auch vor Erweiterung 08
+  for(const key of ["ansprechpartner2","telefon2","email2","gb_kunde","kundenarten"]) delete r[key];   // funktioniert auch vor Erweiterung 08
   return r;
 }
 function planAuswerten(){
@@ -1704,10 +1717,10 @@ async function kalenderVieleTermine(liste, name){
 // nach den Kriterien gefiltert und dem Kunden zugeordnet. Hier: Anzeige, Zuordnung,
 // Machbarkeit der Wunschtermine und Termin anlegen.
 const MAIL_TAGE = 60;   // erledigte E-Mails so lange in der App anzeigen
-function rowToEmail(r){ return {id:r.id, messageId:r.message_id||"", datum:r.datum||"", von:r.von_email||"", vonName:r.von_name||"", an:r.an||"",
+function rowToEmail(r){ return {id:r.id, messageId:r.message_id||"", ordner:r.ordner||"", datum:r.datum||"", von:r.von_email||"", vonName:r.von_name||"", an:r.an||"",
   betreff:r.betreff||"", auszug:r.auszug||"", kundeId:r.kunde_id||"", zuordnung:r.zuordnung||"", kategorie:r.kategorie||"allgemein",
   stichworte:r.stichworte||"", wuensche:Array.isArray(r.terminwuensche) ? r.terminwuensche : [], status:r.status||"offen",
-  erledigtAm:r.erledigt_am||"", terminId:r.termin_id||"", postfach:r.postfach||"", loeschFehler:r.loesch_fehler||"", stamp:r.geaendert_am}; }
+  erledigtAm:r.erledigt_am||"", terminId:r.termin_id||"", postfach:r.postfach||"", loeschFehler:r.loesch_fehler||"", postfachAktion:r.postfach_aktion||"", archiviertAm:r.archiviert_am||"", stamp:r.geaendert_am}; }
 // Gelöscht (Status „loeschen“): wartet darauf, dass „mail-abruf“ sie im Postfach in den Papierkorb verschiebt
 const erledigteEmails = () => [...emails.values()].filter(e => e.status === "erledigt" || e.status === "ignoriert");
 const geloeschteEmails = () => [...emails.values()].filter(e => e.status === "loeschen");
@@ -1821,7 +1834,8 @@ function emailKarte(e, voll, wahl){
   const vorschau = e.auszug.replace(/\s+/g, " ").slice(0, 180);
   return `<article class="mail ${e.kategorie === "terminanfrage" ? "anfrage" : ""} ${zu ? "zu" : ""}" data-mail="${esc(e.id)}">
     <div class="mail-h"><span>${wahl ? `<input type="checkbox" class="mail-wahl" data-mail-wahl="${esc(e.id)}" ${mailWahl.has(e.id) ? "checked" : ""} aria-label="E-Mail markieren">` : ""}<b>${esc(e.vonName || e.von)}</b>${e.vonName ? ` &lt;${esc(e.von)}&gt;` : ""}</span><span>${e.postfach && mehrerePostfaecher() ? `<span class="chip c-pf" title="Eingegangen im Postfach">📥 ${esc(e.postfach)}</span> ` : ""}<span class="num">${esc(fmtZeit(e.datum))}</span></span></div>
-    <div class="mail-betreff">${e.kategorie === "terminanfrage" ? `<span class="chip c-sp">📅 Terminanfrage</span> ` : ""}${esc(e.betreff || "(ohne Betreff)")}${zu ? ` <span class="chip c-entfaellt">${e.status === "ignoriert" ? "ignoriert" : "erledigt"}${e.erledigtAm ? " " + fmtDate(e.erledigtAm.slice(0,10)) : ""}</span>` : ""}</div>
+    <div class="mail-betreff">${e.kategorie === "terminanfrage" ? `<span class="chip c-sp">📅 Terminanfrage</span> ` : ""}${esc(e.betreff || "(ohne Betreff)")}${zu ? ` <span class="chip c-entfaellt">${e.status === "ignoriert" ? "ignoriert" : "erledigt"}${e.erledigtAm ? " " + fmtDate(e.erledigtAm.slice(0,10)) : ""}</span>` : ""}${e.postfachAktion === "archivieren" ? ` <span class="chip c-geplant" title="Wird beim nächsten Abruf im Postfach ins Archiv verschoben">🗄 wird archiviert</span>` : e.archiviertAm ? ` <span class="chip c-erledigt" title="Im Postfach im Ordner ${esc(e.ordner || "Archiv")}">🗄 archiviert ${fmtDate(e.archiviertAm.slice(0,10))}</span>` : ""}</div>
+    ${e.loeschFehler && e.status !== "loeschen" ? `<div class="note bad">Postfach: ${esc(e.loeschFehler)}</div>` : ""}
     <div class="mail-kunde" ${k && !zu ? `data-umordnen-box="${esc(e.id)}"` : ""}>${kundeHtml}</div>
     ${e.auszug ? (voll ? `<div class="mail-voll">${esc(e.auszug)}</div>` : `<details class="mail-text"><summary>${esc(vorschau)}${e.auszug.length > 180 ? " …" : ""}</summary><div class="mail-voll">${esc(e.auszug)}</div></details>`) : ""}
     ${e.wuensche.length ? `<div class="wunsch-liste">${e.wuensche.map(w => wunschZeile(e, w)).join("")}</div>` : ""}
@@ -1834,6 +1848,8 @@ function emailKarte(e, voll, wahl){
       ${link ? `<a class="btn small" href="${esc(link)}">In Apple Mail öffnen</a>` : ""}
       ${canWrite() && !zu ? `<button class="btn small" type="button" data-mail-status="${esc(e.id)}" data-v="ignoriert" title="Gehört nicht in die Kundendatenbank">Ignorieren</button>` : ""}
       ${canWrite() && zu ? `<button class="btn small" type="button" data-mail-status="${esc(e.id)}" data-v="offen">Wieder öffnen</button>` : ""}
+      ${canWrite() && !e.archiviertAm && e.postfachAktion !== "archivieren" ? `<button class="btn small" type="button" data-mail-archiv="${esc(e.id)}" title="Erledigt und im Postfach in den Archiv-Ordner verschieben">🗄 Archivieren</button>` : ""}
+      <button class="btn small" type="button" data-mail-pdf="${esc(e.id)}" title="Als PDF sichern, z. B. in iCloud Drive im Kundenordner">☁︎ In iCloud sichern</button>
       ${canWrite() ? `<button class="btn small danger" type="button" data-mail-loeschen="${esc(e.id)}" title="Aus der App löschen und im Postfach in den Papierkorb verschieben">🗑 Löschen</button>` : ""}
     </div>
   </article>`;
@@ -1866,7 +1882,7 @@ function renderEmails(){
   const haengt = st?.laeuft && Date.now() - new Date(st.zeit).getTime() > 3 * 60e3;
   const standText = !st ? `Noch kein Abruf erfolgt. Nach der Einrichtung wird das Postfach alle 10 Minuten geprüft.`
     : st.laeuft && !haengt ? `Abruf läuft … (${esc(st.schritt || "Start")}, seit ${esc(fmtZeit(st.zeit))})`
-    : `Letzter Abruf: ${esc(fmtZeit(st.zeit))}${st.fehler ? "" : ` · ${st.neu || 0} neue E-Mail${st.neu === 1 ? "" : "s"}${st.rest ? ` · ${st.rest} weitere folgen beim nächsten Abruf` : ""}`}${st.geloescht ? ` · ${st.geloescht} in den Papierkorb verschoben` : ""}${st.hinweis ? " · " + esc(st.hinweis) : ""}`;
+    : `Letzter Abruf: ${esc(fmtZeit(st.zeit))}${st.fehler ? "" : ` · ${st.neu || 0} neue E-Mail${st.neu === 1 ? "" : "s"}${st.rest ? ` · ${st.rest} weitere folgen beim nächsten Abruf` : ""}`}${st.archiviert ? ` · ${st.archiviert} archiviert` : ""}${st.geloescht ? ` · ${st.geloescht} in den Papierkorb verschoben` : ""}${st.hinweis ? " · " + esc(st.hinweis) : ""}`;
   return `<div class="abruf">
       <span class="hint">✉️ ${standText}</span>
       <span class="actions">${canWrite() ? `<button class="btn small" type="button" id="em_jetzt">↻ Jetzt abrufen</button><button class="btn small" type="button" id="em_kriterien">⚙️ Kriterien</button>` : ""}</span>
@@ -1878,7 +1894,7 @@ function renderEmails(){
       `<button type="button" data-efilter="${v}" aria-pressed="${ui.efilter===v}">${l} <span class="num">${n[v]}</span></button>`).join("")}</span></div>
     ${geloeschtHinweis()}
     ${canWrite() && liste.length ? (() => { mailWahl = new Set([...mailWahl].filter(id => liste.some(e => e.id === id))); const alle = liste.every(e => mailWahl.has(e.id));
-      return `<div class="mail-auswahl"><label><input type="checkbox" id="em_alle" ${alle ? "checked" : ""}> Alle ${liste.length} auswählen</label><button class="btn small danger" type="button" id="em_loeschen" ${mailWahl.size ? "" : "disabled"}>🗑 Markierte löschen (${mailWahl.size})</button></div>`; })() : ""}
+      return `<div class="mail-auswahl"><label><input type="checkbox" id="em_alle" ${alle ? "checked" : ""}> Alle ${liste.length} auswählen</label><span class="actions"><button class="btn small" type="button" id="em_archiv" ${mailWahl.size ? "" : "disabled"}>🗄 Markierte archivieren (${mailWahl.size})</button><button class="btn small danger" type="button" id="em_loeschen" ${mailWahl.size ? "" : "disabled"}>🗑 Markierte löschen (${mailWahl.size})</button></span></div>`; })() : ""}
     ${liste.length ? liste.map(e => emailKarte(e, false, canWrite())).join("") : `<div class="empty">${ui.efilter === "erledigt" ? `In den letzten ${MAIL_TAGE} Tagen wurden keine E-Mails erledigt.` : "Keine offenen E-Mails."}</div>`}
     <p class="er-hint">Die Ampel vergleicht die Wunschtermine mit den Terminen in dieser App, die Sie selbst halten (Trainer „${TRAINER_STANDARD}“). Urlaub und private Termine kennt die App nicht. Bitte vor der Zusage kurz im Kalender prüfen.</p>`;
 }
@@ -1889,6 +1905,113 @@ function geloeschtHinweis(){
   const f = g.filter(e => e.loeschFehler);
   return `<div class="note ${f.length ? "bad" : ""}">🗑 ${g.length} gelöschte E-Mail${g.length === 1 ? " wird" : "s werden"} beim nächsten Abruf im Postfach in den Papierkorb verschoben.${f.length ? ` ${f.length} davon bisher nicht möglich: ${esc(f[0].loeschFehler)}${f.length > 1 ? " …" : ""}` : ""}</div>`;
 }
+// E-Mails archivieren: in der App erledigt, im Postfach verschiebt „mail-abruf“ sie in den Archiv-Ordner
+async function emailsArchivieren(ids){
+  ids = ids.filter(id => emails.has(id) && !emails.get(id).archiviertAm); if(!ids.length || !canWrite()) return false;
+  const jetzt = new Date().toISOString();
+  const {data, error} = await sb.from("emails").update({status: "erledigt", erledigt_am: jetzt, postfach_aktion: "archivieren", loesch_fehler: ""}).in("id", ids).select();
+  if(error){ toast(/postfach_aktion|archiviert_am|schema cache|column/i.test(error.message) ? "Archivieren ist noch nicht eingerichtet: bitte zuerst supabase-erweiterung-14.sql in Supabase ausführen." : errText(error)); return false; }
+  (data || []).forEach(r => emails.set(r.id, rowToEmail(r)));
+  ids.forEach(id => mailWahl.delete(id));
+  saveSnapshot(); render();
+  toast(`${ids.length} E-Mail${ids.length === 1 ? "" : "s"} archiviert – im Postfach in den Archiv-Ordner verschoben beim Abruf`);
+  sb.rpc("mail_abruf_starten").then(() => {}, () => {});
+  return true;
+}
+
+/* ---------- E-Mail als PDF (für iCloud Drive im Kundenordner, über das Teilen-Menü) ----------
+ * Kleiner eigener PDF-Erzeuger (Schrift Helvetica, Umlaute über WinAnsi), damit keine fremde Bibliothek nötig ist.
+ */
+const WINANSI = {"€":0x80,"‚":0x82,"„":0x84,"…":0x85,"‘":0x91,"’":0x92,"“":0x93,"”":0x94,"•":0x95,"–":0x96,"—":0x97,"™":0x99};
+function pdfText(str){
+  let out = "";
+  for(const ch of String(str)){
+    let c = ch.codePointAt(0);
+    if(WINANSI[ch]) c = WINANSI[ch]; else if(c > 255 || (c < 32 && c !== 9)) c = 63;
+    if(c === 9) c = 32;
+    const z = String.fromCharCode(c);
+    out += z === "(" || z === ")" || z === "\\" ? "\\" + z : z;
+  }
+  return out;
+}
+function pdfUmbruch(text, max){
+  const zeilen = [];
+  for(const absatz of String(text).replace(/\r/g, "").split("\n")){
+    if(!absatz.trim()){ zeilen.push(""); continue; }
+    let z = "";
+    for(const wort of absatz.split(/ +/)){
+      let w = wort;
+      while(w.length > max){ if(z){ zeilen.push(z); z = ""; } zeilen.push(w.slice(0, max)); w = w.slice(max); }
+      if(!z) z = w; else if((z + " " + w).length <= max) z += " " + w; else { zeilen.push(z); z = w; }
+    }
+    zeilen.push(z);
+  }
+  return zeilen;
+}
+// zeilen: [{t, fett, gross}] → PDF als Uint8Array
+function pdfErzeugen(zeilen){
+  const B = 595, H = 842, RAND = 56, ZH = 14;
+  const seiten = []; let akt = [], y = H - RAND;
+  for(const z of zeilen){
+    const h = z.gross ? 22 : ZH;
+    if(y - h < RAND){ seiten.push(akt); akt = []; y = H - RAND; }
+    y -= h; akt.push({...z, y});
+  }
+  seiten.push(akt);
+  const objekte = [];   // Inhalt je Objekt (ab Nummer 1)
+  const seitenNr = seiten.map((_, i) => 5 + i * 2);
+  objekte[1] = "<< /Type /Catalog /Pages 2 0 R >>";
+  objekte[2] = `<< /Type /Pages /Kids [${seitenNr.map(n => n + " 0 R").join(" ")}] /Count ${seiten.length} >>`;
+  objekte[3] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>";
+  objekte[4] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>";
+  seiten.forEach((seite, i) => {
+    const strom = seite.map(z => `BT /${z.fett ? "F2" : "F1"} ${z.gross ? 15 : 10} Tf ${RAND} ${z.y} Td (${pdfText(z.t)}) Tj ET`).join("\n")
+      + `\nBT /F1 8 Tf ${RAND} 30 Td (${pdfText(`Seite ${i + 1} von ${seiten.length}`)}) Tj ET`;
+    objekte[seitenNr[i]] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${B} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${seitenNr[i] + 1} 0 R >>`;
+    objekte[seitenNr[i] + 1] = `<< /Length ${strom.length} >>\nstream\n${strom}\nendstream`;
+  });
+  let pdf = "%PDF-1.4\n%\xe2\xe3\xcf\xd3\n"; const pos = [];
+  for(let n = 1; n < objekte.length; n++){ pos[n] = pdf.length; pdf += `${n} 0 obj\n${objekte[n]}\nendobj\n`; }
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objekte.length}\n0000000000 65535 f \n` + pos.slice(1).map(p => String(p).padStart(10, "0") + " 00000 n \n").join("");
+  pdf += `trailer\n<< /Size ${objekte.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  const bytes = new Uint8Array(pdf.length);
+  for(let i = 0; i < pdf.length; i++) bytes[i] = pdf.charCodeAt(i) & 255;
+  return bytes;
+}
+const pdfDateiName = s => String(s).replace(/[\/\\:*?"<>|\n\r\t]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
+function emailPdf(e){
+  const k = e.kundeId ? kunden.get(e.kundeId) : null;
+  const tag = String(e.datum).slice(0,10);
+  const z = [{t: e.betreff || "(ohne Betreff)", fett: true, gross: true}, {t: ""}];
+  const kopf = [["Von", e.vonName ? `${e.vonName} <${e.von}>` : e.von], ["An", e.an], ["Datum", fmtZeit(e.datum)], ["Kunde", k ? k.name : "nicht zugeordnet"],
+    ...(e.postfach ? [["Postfach", e.postfach]] : []), ...(e.stichworte ? [["Stichworte", e.stichworte]] : [])];
+  for(const [l, w] of kopf) pdfUmbruch(`${l}: ${w || "–"}`, 92).forEach((t, i) => z.push({t, fett: i === 0 && false}));
+  z.push({t: ""}, {t: "Nachricht", fett: true});
+  pdfUmbruch(e.auszug || "(Kein Text gespeichert – bitte die E-Mail im Postfach öffnen.)", 95).forEach(t => z.push({t}));
+  z.push({t: ""}, {t: `Gesichert aus der Kundendatenbank am ${fmtZeit(new Date().toISOString())}. Text ohne Anhänge (Auszug, max. 4000 Zeichen).`});
+  const name = pdfDateiName(`${tag} ${k ? k.name : (e.vonName || e.von)} - ${e.betreff || "E-Mail"}`) + ".pdf";
+  return {name, bytes: pdfErzeugen(z)};
+}
+async function emailInICloud(id){
+  const e = emails.get(id); if(!e) return;
+  const {name, bytes} = emailPdf(e);
+  if(nativ?.dateiTeilen) return nativ.dateiTeilen(name, bytes, name);
+  const datei = new File([bytes], name, {type: "application/pdf"});
+  try {
+    if(navigator.canShare && navigator.canShare({files: [datei]})){
+      await navigator.share({files: [datei], title: name});
+      return;
+    }
+  } catch(err){ if(err?.name === "AbortError") return; }
+  // Ohne Teilen-Menü (z. B. Mac-Browser): herunterladen, dann in iCloud Drive in den Kundenordner ziehen
+  // Beim Herunterladen Umlaute umschreiben (manche Browser verwerfen sonst den Dateinamen)
+  const a = document.createElement("a"); a.href = URL.createObjectURL(datei);
+  a.download = name.replace(/[äöüÄÖÜß]/g, c => ({ä:"ae",ö:"oe",ü:"ue",Ä:"Ae",Ö:"Oe",Ü:"Ue",ß:"ss"}[c])).replace(/[^\x20-\x7e]/g, "");
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  toast("PDF gespeichert – bitte in iCloud Drive in den Kundenordner legen");
+}
+
 // E-Mails löschen: in der App sofort weg, im Postfach verschiebt „mail-abruf“ sie in den Papierkorb
 async function emailsLoeschen(ids){
   ids = ids.filter(id => emails.has(id)); if(!ids.length || !canWrite()) return false;
@@ -1945,6 +2068,12 @@ function bindEmails(root, nachher){
     if(!ok) b.disabled = false;
     if(ok && nachher) nachher();
   });
+  root.querySelectorAll("[data-mail-archiv]").forEach(b => b.onclick = async e => {
+    e.stopPropagation(); b.disabled = true;
+    const ok = await emailsArchivieren([b.dataset.mailArchiv]);
+    if(!ok) b.disabled = false; else if(nachher) nachher();
+  });
+  root.querySelectorAll("[data-mail-pdf]").forEach(b => b.onclick = e => { e.stopPropagation(); emailInICloud(b.dataset.mailPdf); });
   root.querySelectorAll("[data-mail-antwort]").forEach(b => b.onclick = e => { e.stopPropagation(); const m = emails.get(b.dataset.mailAntwort); if(m) emailAntworten(m); });
   root.querySelectorAll("[data-mail-kunde]").forEach(s => s.onchange = async () => {
     if(!s.value) return; s.disabled = true;
@@ -1985,10 +2114,17 @@ function bindEmailView(){
   v.querySelectorAll("[data-efilter]").forEach(b => b.onclick = () => { ui.efilter = b.dataset.efilter; mailWahl.clear(); render(); });
   // Mehrere E-Mails markieren und löschen
   const loeschKnopf = $("#em_loeschen"), alle = $("#em_alle");
+  const archivKnopf = $("#em_archiv");
   const wahlZeigen = () => { if(!loeschKnopf) return; delete loeschKnopf.dataset.armed; loeschKnopf.disabled = !mailWahl.size; loeschKnopf.textContent = `🗑 Markierte löschen (${mailWahl.size})`;
+    if(archivKnopf){ archivKnopf.disabled = !mailWahl.size; archivKnopf.textContent = `🗄 Markierte archivieren (${mailWahl.size})`; }
     const boxen = [...v.querySelectorAll("[data-mail-wahl]")]; if(alle) alle.checked = boxen.length > 0 && boxen.every(x => x.checked); };
   v.querySelectorAll("[data-mail-wahl]").forEach(c => { c.onclick = e => e.stopPropagation(); c.onchange = () => { if(c.checked) mailWahl.add(c.dataset.mailWahl); else mailWahl.delete(c.dataset.mailWahl); wahlZeigen(); }; });
   if(alle) alle.onchange = () => { v.querySelectorAll("[data-mail-wahl]").forEach(c => { c.checked = alle.checked; if(alle.checked) mailWahl.add(c.dataset.mailWahl); else mailWahl.delete(c.dataset.mailWahl); }); wahlZeigen(); };
+  if(archivKnopf) archivKnopf.onclick = async () => {
+    if(!mailWahl.size) return;
+    archivKnopf.disabled = true;
+    if(!await emailsArchivieren([...mailWahl])) wahlZeigen();
+  };
   if(loeschKnopf) loeschKnopf.onclick = async () => {
     if(!mailWahl.size) return;
     if(!loeschKnopf.dataset.armed){ loeschKnopf.dataset.armed = "1"; loeschKnopf.textContent = `${mailWahl.size} E-Mail${mailWahl.size === 1 ? "" : "s"} wirklich löschen?`; return; }
@@ -2130,13 +2266,197 @@ function subscribe(){
 let hiddenAt = 0;
 document.addEventListener("visibilitychange", async () => {
   if(document.hidden){ hiddenAt = Date.now(); return; }
-  if(session && Date.now() - hiddenAt > 20000){ await loadAll(); subscribe(); }
+  if(session && appFreigegeben && Date.now() - hiddenAt > 20000){ await loadAll(); subscribe(); }
 });
-window.addEventListener("online", async () => { if(session){ setLive("wait"); await loadAll(); subscribe(); } });
+window.addEventListener("online", async () => { if(session && appFreigegeben){ setLive("wait"); await loadAll(); subscribe(); } });
 window.addEventListener("offline", () => { if(session) setLive("off"); });
+
+/* ---------- Zwei-Faktor-Anmeldung (Code-App, TOTP über Supabase) ----------
+ * Ohne eingerichteten Faktor: Einrichtung mit QR-Code erzwingen. Mit Faktor: Code bei der Anmeldung
+ * und bei jedem Start der App (in einer laufenden Sitzung, z. B. nach einem Update, nicht erneut).
+ * Die Datenbank verlangt nach supabase-erweiterung-15.sql zusätzlich Stufe „aal2“.
+ */
+const MFA_OK_KEY = "kdb_mfa_ok";
+let appFreigegeben = false;   // erst nach dem Code: Daten laden und Live-Abgleich
+let mfaInfo = null;   // {faktor, seit} für die Anzeige unter „Sicherheit“
+async function mfaPruefen(){
+  if(!sb.auth.mfa) return true;
+  let faktoren, alle, aal;
+  try {
+    const [f, a] = await Promise.all([sb.auth.mfa.listFactors(), sb.auth.mfa.getAuthenticatorAssuranceLevel()]);
+    if(f.error || a.error) throw f.error || a.error;
+    alle = f.data?.all || f.data?.totp || [];
+    faktoren = (f.data?.totp || []).filter(x => x.status === "verified"); aal = a.data || {};
+  } catch(e){
+    // Ohne Verbindung kann der Code nicht geprüft werden; die Datenbank schützt sich selbst (Stufe aal2)
+    console.warn("Zwei-Faktor-Prüfung nicht möglich:", e?.message || e);
+    return true;
+  }
+  mfaInfo = faktoren[0] ? {faktor: faktoren[0]} : null;
+  let bestaetigt = false; try { bestaetigt = sessionStorage.getItem(MFA_OK_KEY) === (session?.user?.id || "1"); } catch(e){}
+  if(faktoren.length && aal.currentLevel === "aal2" && bestaetigt) return true;
+  return new Promise(fertig => mfaDialog(faktoren[0] || null, alle, fertig));
+}
+async function mfaDialog(faktor, alle, fertig){
+  const msg = $("#mfaMsg"), btn = $("#mfaBtn"), feld = $("#mfa_code");
+  let factorId = faktor?.id || "";
+  $("#mfaQr").hidden = true; $("#mfaOhne").hidden = true; feld.value = ""; msg.style.color = "";
+  show("mfa");
+  if(!faktor){
+    // Einrichtung: übrig gebliebene, nicht bestätigte Versuche entfernen, dann neu anlegen
+    $("#mfaTitel").textContent = "Zwei-Faktor einrichten";
+    msg.textContent = "Einmalig: Öffnen Sie auf dem iPhone die App „Passwörter“ (oder Google/Microsoft Authenticator), fügen Sie einen Bestätigungscode hinzu und scannen Sie den QR-Code – auf dem iPhone selbst stattdessen auf „Auf diesem Gerät zur Code-App hinzufügen“ tippen. Danach den angezeigten 6-stelligen Code hier eingeben.";
+    for(const f of alle.filter(x => x.status !== "verified")) await sb.auth.mfa.unenroll({factorId: f.id}).catch(() => {});
+    const {data, error} = await sb.auth.mfa.enroll({factorType: "totp", friendlyName: "Kundendatenbank " + new Date().toISOString().slice(0,16).replace("T"," ")});
+    if(error){
+      msg.textContent = "Die Zwei-Faktor-Anmeldung konnte nicht eingerichtet werden: " + error.message + ". Bitte in Supabase unter Authentication → Multi-Factor „TOTP“ einschalten.";
+      msg.style.color = "var(--bad)"; $("#mfaOhne").hidden = false;
+    } else {
+      factorId = data.id;
+      $("#mfaQrImg").src = data.totp?.qr_code || ""; $("#mfaSecret").textContent = data.totp?.secret || "";
+      // Auf dem iPhone selbst lässt sich der QR-Code nicht scannen: Link öffnet die Passwörter-App
+      $("#mfaUri").hidden = !data.totp?.uri; if(data.totp?.uri) $("#mfaUri").href = data.totp.uri;
+      $("#mfaQr").hidden = false;
+    }
+  } else {
+    $("#mfaTitel").textContent = "Bestätigungscode";
+    msg.textContent = "Bitte den 6-stelligen Code aus Ihrer Code-App eingeben (Eintrag „Kundendatenbank“).";
+  }
+  setTimeout(() => feld.focus(), 50);
+  const fertigMachen = ok => { $("#mfaForm").onsubmit = null; $("#mfaOhne").onclick = null; fertig(ok); };
+  $("#mfaOhne").onclick = () => fertigMachen(true);
+  $("#mfaForm").onsubmit = async e => {
+    e.preventDefault();
+    const code = feld.value.replace(/\s/g, "");
+    if(!/^\d{6}$/.test(code)){ msg.textContent = "Bitte genau 6 Ziffern eingeben."; msg.style.color = "var(--bad)"; return; }
+    if(!factorId){ msg.textContent = "Kein Faktor vorhanden – bitte abmelden und neu anmelden."; return; }
+    btn.disabled = true;
+    const {error} = await sb.auth.mfa.challengeAndVerify({factorId, code});
+    btn.disabled = false;
+    if(error){
+      msg.textContent = /invalid|expired|code/i.test(error.message) ? "Der Code ist falsch oder abgelaufen. Bitte den aktuellen Code eingeben." : "Prüfung fehlgeschlagen: " + error.message;
+      msg.style.color = "var(--bad)"; feld.select(); return;
+    }
+    try { sessionStorage.setItem(MFA_OK_KEY, session?.user?.id || "1"); } catch(err){}
+    if(!faktor) toast("Zwei-Faktor-Anmeldung eingerichtet");
+    mfaInfo = {faktor: {id: factorId, friendly_name: faktor?.friendly_name || "", created_at: faktor?.created_at || new Date().toISOString()}};
+    fertigMachen(true);
+  };
+}
+$("#mfaAbmelden").onclick = () => $("#logoutBtn").click();
+
+/* ---------- Auswertung: Kundenverteilung in % ----------
+ * Gesamt: eigene Firma / Strober und Partner. Eigene Firma: Schulungs-, Gb-, Beratungs-, IHK-Kunden
+ * (Mehrfachnennung möglich). Strober und Partner: Gb- und Schulungskunden (ohne Onlineschulung IHK).
+ */
+const prozent = (n, basis) => basis ? Math.round(n / basis * 1000) / 10 : 0;
+const fmtProzent = p => String(p).replace(".", ",") + " %";
+function balken(zeilen, basis){
+  return `<div class="aw-balken">${zeilen.map(([label, n, hinweis]) => { const p = prozent(n, basis);
+    return `<div class="aw-zeile" title="${esc(label)}: ${n} von ${basis} Kunden (${fmtProzent(p)})">
+      <span class="aw-l">${esc(label)}${hinweis ? `<span class="sub-l">${esc(hinweis)}</span>` : ""}</span>
+      <span class="aw-spur" role="img" aria-label="${esc(label)} ${fmtProzent(p)}"><span class="aw-wert" style="width:${Math.min(100, p)}%"></span></span>
+      <span class="aw-z"><b>${fmtProzent(p)}</b> <span class="num">${n} von ${basis}</span></span></div>`; }).join("")}</div>`;
+}
+function renderAuswertung(){
+  const alle = [...kunden.values()];
+  const eigen = alle.filter(k => k.auftraggeber !== "strober"), strober = alle.filter(k => k.auftraggeber === "strober");
+  const stroberIhk = strober.filter(k => k.stroberArt === "ihk"), stroberOhneIhk = strober.filter(k => k.stroberArt !== "ihk");
+  const hat = (k, a) => a === "gb" ? k.gbKunde : (k.kundenarten || []).includes(a);
+  const ohneArt = eigen.filter(k => !k.gbKunde && !(k.kundenarten || []).length).length;
+  const sOhneArt = stroberOhneIhk.filter(k => !k.stroberArt).length;
+  if(!alle.length) return `<div class="empty">Noch keine Kunden angelegt.</div>`;
+  return `<div class="stats aw-stats">
+      <div class="stat aw-stat"><span class="n">${alle.length}</span><span class="l">Kunden gesamt</span></div>
+      <div class="stat aw-stat"><span class="n">${fmtProzent(prozent(eigen.length, alle.length))}</span><span class="l">Eigene Firma · ${eigen.length} Kunden</span></div>
+      <div class="stat aw-stat"><span class="n">${fmtProzent(prozent(strober.length, alle.length))}</span><span class="l">Strober und Partner · ${strober.length} Kunden</span></div>
+    </div>
+    <section class="aw-karte"><h2>Gesamt: Anteil eigene Firma und Strober und Partner</h2><p class="hint">Anteil an allen ${alle.length} Kunden</p>
+      ${balken([["Eigene Firma", eigen.length], ["Strober und Partner", strober.length, stroberIhk.length ? `davon ${stroberIhk.length} Onlineschulung IHK` : ""]], alle.length)}</section>
+    <section class="aw-karte"><h2>Eigene Firma nach Kundenart</h2><p class="hint">Anteil an ${eigen.length} eigenen Kunden · ein Kunde kann mehrere Kundenarten haben, die Summe kann daher über 100 % liegen</p>
+      ${eigen.length ? balken([["Schulungskunden", eigen.filter(k => hat(k, "schulung")).length], ["Gb-Kunden", eigen.filter(k => hat(k, "gb")).length],
+        ["Beratungskunden", eigen.filter(k => hat(k, "beratung")).length], ["IHK-Kunden", eigen.filter(k => hat(k, "ihk")).length],
+        ...(ohneArt ? [["Ohne Kundenart", ohneArt, "im Kundenfenster ergänzen"]] : [])], eigen.length) : `<div class="empty">Keine eigenen Kunden.</div>`}</section>
+    <section class="aw-karte"><h2>Strober und Partner nach Kundenart</h2><p class="hint">Anteil an ${stroberOhneIhk.length} Strober-Kunden ohne Onlineschulung IHK${stroberIhk.length ? ` (${stroberIhk.length} IHK-Kunde${stroberIhk.length === 1 ? "" : "n"} nicht enthalten)` : ""}</p>
+      ${stroberOhneIhk.length ? balken([["Gb-Kunden", stroberOhneIhk.filter(k => k.stroberArt === "gb").length], ["Schulungskunden", stroberOhneIhk.filter(k => k.stroberArt === "schulung").length],
+        ...(sOhneArt ? [["Ohne Kundenart", sOhneArt, "im Kundenfenster ergänzen"]] : [])], stroberOhneIhk.length) : `<div class="empty">Keine Strober-Kunden.</div>`}</section>
+    <p class="er-hint">Stand: ${esc(fmtDate(todayISO()))} · gezählt werden alle Kunden in der Datenbank.</p>`;
+}
+
+/* ---------- Sicherheit: Zwei-Faktor-Status und automatische Sicherungen (Erweiterung 14) ----------
+ * Die Funktion „sicherung“ legt alle 10 Minuten die Änderungen und täglich eine Vollsicherung
+ * im privaten Speicher „sicherungen“ ab (30 Tage). Hier: Stand anzeigen, herunterladen, jetzt sichern.
+ */
+function sicherungStand(){ try { return JSON.parse(einstellungen.get("sicherung_stand") || "null"); } catch(e){ return null; } }
+const fmtGroesse = n => n > 1e6 ? (n / 1e6).toFixed(1).replace(".", ",") + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB";
+async function sicherungLaden(pfad){
+  const {data, error} = await sb.storage.from("sicherungen").download(pfad);
+  if(error || !data){ toast("Herunterladen fehlgeschlagen: " + (error?.message || "keine Daten")); return; }
+  const name = "Kundendatenbank-Sicherung_" + pfad.replace(/^voll\//, "voll_").replace(/^aenderungen\//, "aenderungen_").replace(/\//g, "_");
+  if(nativ?.dateiTeilen) return nativ.dateiTeilen(name, new Uint8Array(await data.arrayBuffer()), name);
+  const datei = new File([data], name, {type: "application/json"});
+  try { if(navigator.canShare && navigator.canShare({files: [datei]}) && "ontouchend" in document){ await navigator.share({files: [datei], title: name}); return; } }
+  catch(err){ if(err?.name === "AbortError") return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(datei); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+}
+async function openSicherheit(){
+  openDialog = {type: "sicherheit"};
+  const st = sicherungStand();
+  const mfaText = !sb.auth.mfa ? "nicht verfügbar"
+    : mfaInfo?.faktor ? `✓ eingerichtet${mfaInfo.faktor.created_at ? " seit " + fmtDate(String(mfaInfo.faktor.created_at).slice(0,10)) : ""}`
+    : "nicht eingerichtet";
+  showModal(`
+    <div class="modal-h"><h2>Sicherheit</h2><button class="x" type="button" data-close aria-label="Schließen">×</button></div>
+    <div class="modal-b">
+      <fieldset><legend>Zwei-Faktor-Anmeldung</legend>
+        <p><b>${esc(mfaText)}</b> · Code aus der Code-App bei der Anmeldung und bei jedem Start der App.</p>
+        <p class="er-hint">Handy mit der Code-App verloren? In Supabase unter Authentication → Users → Benutzer → „Multi-Factor“ den Faktor löschen. Beim nächsten Anmelden richtet die App einen neuen ein.</p>
+      </fieldset>
+      <fieldset><legend>Automatische Sicherung</legend>
+        <p>${st ? `Letzte Vollsicherung: <b>${esc(fmtZeit(st.letzte_voll))}</b>${st.voll_groesse ? ` (${esc(fmtGroesse(st.voll_groesse))})` : ""}<br>Letzte Änderungssicherung: <b>${esc(st.letzte_aenderung ? fmtZeit(st.letzte_aenderung) : "–")}</b>${st.aenderung_anzahl ? ` (${st.aenderung_anzahl} geänderte Einträge)` : ""}<br>Zuletzt geprüft: ${esc(fmtZeit(st.letzte))}`
+          : "Noch keine Sicherung erfolgt. Bitte supabase-erweiterung-14.sql ausführen und die Funktion „sicherung“ anlegen (Anleitung)."}</p>
+        ${st?.fehler ? `<div class="note bad">${esc(st.fehler)}</div>` : ""}
+        <p class="er-hint">Alle 10 Minuten werden die Änderungen gesichert, jede Nacht alles komplett. Die Sicherungen liegen 30 Tage verschlüsselt im privaten Speicher Ihres Supabase-Projekts (Frankfurt).</p>
+        <div class="tn-actions" style="margin-top:0">${canWrite() ? `<button class="btn small" type="button" id="sich_jetzt">⟳ Jetzt komplett sichern</button>` : ""}</div>
+        <div id="sich_liste"><p class="er-hint">Sicherungen werden geladen …</p></div>
+      </fieldset>
+    </div>
+    <div class="modal-f"><div class="r"><button class="btn" type="button" data-close>Schließen</button></div></div>`);
+  const jetzt = $("#sich_jetzt");
+  if(jetzt) jetzt.onclick = async () => {
+    jetzt.disabled = true;
+    const {error} = await sb.rpc("sicherung_starten");
+    if(error){ jetzt.disabled = false; toast(/function|schema/i.test(error.message) ? "Die Sicherung ist noch nicht eingerichtet (Erweiterung 14 fehlt)." : errText(error)); return; }
+    toast("Sicherung gestartet – sie erscheint in wenigen Sekunden in der Liste");
+    setTimeout(() => { if(openDialog?.type === "sicherheit") openSicherheit(); }, 8000);
+  };
+  // Liste der Sicherungen (neueste zuerst)
+  const box = $("#sich_liste");
+  try {
+    const [v, a] = await Promise.all([
+      sb.storage.from("sicherungen").list("voll", {limit: 40, sortBy: {column: "name", order: "desc"}}),
+      sb.storage.from("sicherungen").list("aenderungen/" + new Date().toISOString().slice(0,10), {limit: 200, sortBy: {column: "name", order: "desc"}})]);
+    if(v.error) throw v.error;
+    const voll = (v.data || []).filter(f => /\.json$/.test(f.name)).sort((x, y) => y.name.localeCompare(x.name));
+    const heute = (a.data || []).filter(f => /\.json$/.test(f.name));
+    if(openDialog?.type !== "sicherheit" || !box.isConnected) return;
+    const zeit = n => { const m = n.match(/(\d{4}-\d{2}-\d{2})_(\d{2})(\d{2})/); return m ? fmtZeit(`${m[1]}T${m[2]}:${m[3]}:00Z`) : n; };
+    box.innerHTML = voll.length ? `<p style="margin:10px 0 0"><b>Vollsicherungen</b> (${voll.length}) · heute ${heute.length} Änderungssicherung${heute.length === 1 ? "" : "en"}</p>
+      <ul class="sich-liste">${voll.slice(0, 14).map(f => `<li><span>${esc(zeit(f.name))} <span class="num">${f.metadata?.size ? esc(fmtGroesse(f.metadata.size)) : ""}</span></span><button class="btn small" type="button" data-sich="voll/${esc(f.name)}">⬇︎ Herunterladen</button></li>`).join("")}</ul>`
+      : `<p class="er-hint">Noch keine Vollsicherung vorhanden.</p>`;
+    box.querySelectorAll("[data-sich]").forEach(b => b.onclick = async () => { b.disabled = true; await sicherungLaden(b.dataset.sich); b.disabled = false; });
+  } catch(e){
+    if(box.isConnected) box.innerHTML = `<p class="er-hint">Liste nicht verfügbar: ${esc(e?.message || String(e))}</p>`;
+  }
+}
+$("#sicherheitBtn").onclick = () => { if(session && !offlineMode) openSicherheit(); else toast("Nur mit Verbindung verfügbar"); };
 
 /* ---------- Anmeldung ---------- */
 async function startApp(){
+  appFreigegeben = false;
+  if(!(await mfaPruefen())) return;
+  appFreigegeben = true;
   show("app");
   $("#userMail").textContent = session.user?.email || "";
   setLive("wait");
@@ -2174,8 +2494,9 @@ $("#newpwForm").addEventListener("submit", async e => {
   startApp();
 });
 $("#logoutBtn").onclick = async () => {
-  try { localStorage.removeItem(SNAP_KEY); } catch(e){}
+  try { localStorage.removeItem(SNAP_KEY); sessionStorage.removeItem(MFA_OK_KEY); } catch(e){}
   if(channel){ sb.removeChannel(channel); channel = null; }
+  appFreigegeben = false;
   await sb.auth.signOut();
   kunden.clear(); termine.clear(); hotels.clear(); einstellungen.clear(); emails.clear(); jahresberichte.clear(); emailsDa = false; plan = null; loaded = false;
 };
