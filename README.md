@@ -17,7 +17,7 @@ zwischen Mac, iPhone und iPad.
   Zugangsdaten nur als Supabase-Secrets `IMAP_HOST`, `IMAP_USER`, `IMAP_PASSWORT` (optional `IMAP_PORT`, `IMAP_NAME`);
   weitere Postfächer mit `IMAP2_…` bis `IMAP5_…` (Erweiterung 11 speichert das Postfach je E-Mail).
 - Archivieren: in der App archivierte E-Mails verschiebt die Abruf-Funktion in den Archiv-Ordner des Postfachs (Erweiterung 14).
-- Sicherung: Edge Function `supabase/functions/sicherung` (Name in Supabase: `sicherung`) speichert alle 10 Minuten die Änderungen
+- Sicherung: Edge Function `supabase/functions/sicherung` (in Supabase bereitgestellt als `quick-service`; `sicherung_ausloesen()` ruft daher `/functions/v1/quick-service` auf) speichert alle 10 Minuten die Änderungen
   und täglich alles als JSON im privaten Storage-Bucket `sicherungen` (30 Tage); Zeitpläne in Erweiterung 14.
 - Zwei-Faktor-Anmeldung (TOTP, Supabase MFA) beim Anmelden und bei jedem App-Start; Erweiterung 15 verlangt `aal2` in `ist_erlaubt()`.
 - Veröffentlichung: GitHub Pages (https://jnznarf.github.io/kundendatenbank-schulungen/), automatisch bei jedem Push auf `main`
