@@ -7,7 +7,7 @@
 
 // Versionsnummer der App: Jahr.Version.Update (z. B. 26.12.01) – bei jeder Veröffentlichung
 // zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "26.12.16";
+const APP_VERSION = "26.12.17";
 // Läuft die Seite in der installierten iPhone/iPad/Mac-App (Capacitor)? Dann wird nativ.js nachgeladen.
 const ISTNATIV = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
 let nativ = null;
@@ -1999,17 +1999,18 @@ async function emailInICloud(id){
   if(nativ?.dateiTeilen) return nativ.dateiTeilen(name, bytes, name);
   const datei = new File([bytes], name, {type: "application/pdf"});
   try {
-    if(navigator.canShare && navigator.canShare({files: [datei]})){
+    // Teilen-Menü nur auf iPhone/iPad: dort gibt es „In Dateien sichern“ mit Ordnerwahl.
+    // Am Mac fehlt diese Möglichkeit im Teilen-Menü – dort wird gespeichert (Safari fragt nach dem Ordner,
+    // wenn in den Safari-Einstellungen „Bei jedem Download nachfragen“ gewählt ist).
+    if("ontouchend" in document && navigator.canShare && navigator.canShare({files: [datei]})){
       await navigator.share({files: [datei], title: name});
       return;
     }
   } catch(err){ if(err?.name === "AbortError") return; }
-  // Ohne Teilen-Menü (z. B. Mac-Browser): herunterladen, dann in iCloud Drive in den Kundenordner ziehen
-  // Beim Herunterladen Umlaute umschreiben (manche Browser verwerfen sonst den Dateinamen)
   const a = document.createElement("a"); a.href = URL.createObjectURL(datei);
-  a.download = name.replace(/[äöüÄÖÜß]/g, c => ({ä:"ae",ö:"oe",ü:"ue",Ä:"Ae",Ö:"Oe",Ü:"Ue",ß:"ss"}[c])).replace(/[^\x20-\x7e]/g, "");
+  a.download = name;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
-  toast("PDF gespeichert – bitte in iCloud Drive in den Kundenordner legen");
+  toast("PDF gespeichert – ggf. aus „Downloads“ in iCloud Drive in den Kundenordner ziehen");
 }
 
 // E-Mails löschen: in der App sofort weg, im Postfach verschiebt „mail-abruf“ sie in den Papierkorb
