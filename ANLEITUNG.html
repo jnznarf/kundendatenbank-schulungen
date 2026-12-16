@@ -201,6 +201,9 @@ a{color:inherit}
     <li>Erscheint „Abruf fehlgeschlagen“, nennt die Meldung den Grund (z. B. Passwort falsch oder Server-Name falsch). Nach der Korrektur unter <b class="ui">Secrets</b> erneut <b class="ui">Jetzt abrufen</b> drücken.</li>
   </ol>
 
+  <h3>E-Mails löschen</h3>
+  <p>Im Reiter „E-Mails“ hat jede E-Mail den Knopf <b class="ui">🗑 Löschen</b> (zweimal tippen zur Sicherheit). Mehrere E-Mails: Häkchen setzen oder <b class="ui">Alle auswählen</b>, dann <b class="ui">Markierte löschen</b>. Die E-Mails verschwinden sofort aus der App und werden beim nächsten Abruf (gleich danach) im Postfach in den <b>Papierkorb</b> verschoben. Von dort lassen sie sich im Mailprogramm wiederherstellen.</p>
+  <p>Einmalig einrichten: <code>supabase-erweiterung-13.sql</code> im SQL Editor ausführen und die Abruf-Funktion auf den neuen Stand bringen (Code von <code>index.ts</code> ersetzen wie in Schritt c, <b class="ui">Deploy</b>).</p>
   <h3>Weiteres Postfach hinzufügen</h3>
   <p>Für jedes weitere Postfach bei all-inkl (mit eigenem Benutzernamen und Passwort):</p>
   <ol>
@@ -256,6 +259,7 @@ a{color:inherit}
     <code>supabase-einrichtung.sql</code><span>Datenbank-Einrichtung (Schritt 2)</span>
     <code>supabase-erweiterung-10.sql</code><span>Datenbank-Erweiterung für den E-Mail-Abruf (Schritt 8)</span>
     <code>supabase-erweiterung-11.sql</code><span>mehrere Postfächer beim E-Mail-Abruf (Schritt 8)</span>
+    <code>supabase-erweiterung-13.sql</code><span>E-Mails löschen (in den Papierkorb des Postfachs)</span>
     <code>supabase/functions/mail-abruf/</code><span>Abruf-Funktion für das Postfach (Schritt 8)</span>
     <code>sw.js, manifest.webmanifest</code><span>Installation als App und Offline-Start</span>
     <code>vendor/</code><span>Supabase-Bibliothek (lokal, kein Fremdabruf)</span>

@@ -7,7 +7,7 @@
 
 // Versionsnummer der App: Jahr.Version.Update (z. B. 26.12.01) – bei jeder Veröffentlichung
 // zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "26.12.14";
+const APP_VERSION = "26.12.15";
 // Läuft die Seite in der installierten iPhone/iPad/Mac-App (Capacitor)? Dann wird nativ.js nachgeladen.
 const ISTNATIV = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
 let nativ = null;
@@ -1707,7 +1707,11 @@ const MAIL_TAGE = 60;   // erledigte E-Mails so lange in der App anzeigen
 function rowToEmail(r){ return {id:r.id, messageId:r.message_id||"", datum:r.datum||"", von:r.von_email||"", vonName:r.von_name||"", an:r.an||"",
   betreff:r.betreff||"", auszug:r.auszug||"", kundeId:r.kunde_id||"", zuordnung:r.zuordnung||"", kategorie:r.kategorie||"allgemein",
   stichworte:r.stichworte||"", wuensche:Array.isArray(r.terminwuensche) ? r.terminwuensche : [], status:r.status||"offen",
-  erledigtAm:r.erledigt_am||"", terminId:r.termin_id||"", postfach:r.postfach||"", stamp:r.geaendert_am}; }
+  erledigtAm:r.erledigt_am||"", terminId:r.termin_id||"", postfach:r.postfach||"", loeschFehler:r.loesch_fehler||"", stamp:r.geaendert_am}; }
+// Gelöscht (Status „loeschen“): wartet darauf, dass „mail-abruf“ sie im Postfach in den Papierkorb verschiebt
+const erledigteEmails = () => [...emails.values()].filter(e => e.status === "erledigt" || e.status === "ignoriert");
+const geloeschteEmails = () => [...emails.values()].filter(e => e.status === "loeschen");
+let mailWahl = new Set();   // in der Übersicht markierte E-Mails
 const offeneEmails = () => [...emails.values()].filter(e => e.status === "offen");
 const emailsVon = kid => [...emails.values()].filter(e => e.kundeId === kid && e.status === "offen").sort((a,b) => b.datum.localeCompare(a.datum));
 const fmtZeit = iso => { if(!iso) return "–"; const d = new Date(iso); return isNaN(d) ? "–" : d.toLocaleString("de-DE", {day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit"}); };
@@ -1806,7 +1810,7 @@ function mailLink(e){
   const id = (e.messageId || "").replace(/^<|>$/g, "");
   return id.includes("@") && !/^\d+-\d+@/.test(id) ? `message:%3C${encodeURIComponent(id)}%3E` : "";
 }
-function emailKarte(e, voll){
+function emailKarte(e, voll, wahl){
   const k = e.kundeId ? kunden.get(e.kundeId) : null;
   const zu = e.status !== "offen";
   const kundeHtml = k
@@ -1816,7 +1820,7 @@ function emailKarte(e, voll){
   const link = apfelMail() ? mailLink(e) : "";
   const vorschau = e.auszug.replace(/\s+/g, " ").slice(0, 180);
   return `<article class="mail ${e.kategorie === "terminanfrage" ? "anfrage" : ""} ${zu ? "zu" : ""}" data-mail="${esc(e.id)}">
-    <div class="mail-h"><span><b>${esc(e.vonName || e.von)}</b>${e.vonName ? ` &lt;${esc(e.von)}&gt;` : ""}</span><span>${e.postfach && mehrerePostfaecher() ? `<span class="chip c-pf" title="Eingegangen im Postfach">📥 ${esc(e.postfach)}</span> ` : ""}<span class="num">${esc(fmtZeit(e.datum))}</span></span></div>
+    <div class="mail-h"><span>${wahl ? `<input type="checkbox" class="mail-wahl" data-mail-wahl="${esc(e.id)}" ${mailWahl.has(e.id) ? "checked" : ""} aria-label="E-Mail markieren">` : ""}<b>${esc(e.vonName || e.von)}</b>${e.vonName ? ` &lt;${esc(e.von)}&gt;` : ""}</span><span>${e.postfach && mehrerePostfaecher() ? `<span class="chip c-pf" title="Eingegangen im Postfach">📥 ${esc(e.postfach)}</span> ` : ""}<span class="num">${esc(fmtZeit(e.datum))}</span></span></div>
     <div class="mail-betreff">${e.kategorie === "terminanfrage" ? `<span class="chip c-sp">📅 Terminanfrage</span> ` : ""}${esc(e.betreff || "(ohne Betreff)")}${zu ? ` <span class="chip c-entfaellt">${e.status === "ignoriert" ? "ignoriert" : "erledigt"}${e.erledigtAm ? " " + fmtDate(e.erledigtAm.slice(0,10)) : ""}</span>` : ""}</div>
     <div class="mail-kunde" ${k && !zu ? `data-umordnen-box="${esc(e.id)}"` : ""}>${kundeHtml}</div>
     ${e.auszug ? (voll ? `<div class="mail-voll">${esc(e.auszug)}</div>` : `<details class="mail-text"><summary>${esc(vorschau)}${e.auszug.length > 180 ? " …" : ""}</summary><div class="mail-voll">${esc(e.auszug)}</div></details>`) : ""}
@@ -1830,6 +1834,7 @@ function emailKarte(e, voll){
       ${link ? `<a class="btn small" href="${esc(link)}">In Apple Mail öffnen</a>` : ""}
       ${canWrite() && !zu ? `<button class="btn small" type="button" data-mail-status="${esc(e.id)}" data-v="ignoriert" title="Gehört nicht in die Kundendatenbank">Ignorieren</button>` : ""}
       ${canWrite() && zu ? `<button class="btn small" type="button" data-mail-status="${esc(e.id)}" data-v="offen">Wieder öffnen</button>` : ""}
+      ${canWrite() ? `<button class="btn small danger" type="button" data-mail-loeschen="${esc(e.id)}" title="Aus der App löschen und im Postfach in den Papierkorb verschieben">🗑 Löschen</button>` : ""}
     </div>
   </article>`;
 }
@@ -1852,8 +1857,8 @@ function renderEmails(){
   const st = abrufStand();
   const offen = offeneEmails();
   const n = {offen: offen.length, anfragen: offen.filter(e => e.kategorie === "terminanfrage").length, ohne: offen.filter(e => !e.kundeId).length,
-    erledigt: [...emails.values()].filter(e => e.status !== "offen").length};
-  const liste = (ui.efilter === "erledigt" ? [...emails.values()].filter(e => e.status !== "offen")
+    erledigt: erledigteEmails().length};
+  const liste = (ui.efilter === "erledigt" ? erledigteEmails()
     : ui.efilter === "anfragen" ? offen.filter(e => e.kategorie === "terminanfrage")
     : ui.efilter === "ohne" ? offen.filter(e => !e.kundeId) : offen)
     .sort((a,b) => ui.efilter === "erledigt" ? (b.erledigtAm || b.datum).localeCompare(a.erledigtAm || a.datum) : b.datum.localeCompare(a.datum));
@@ -1861,7 +1866,7 @@ function renderEmails(){
   const haengt = st?.laeuft && Date.now() - new Date(st.zeit).getTime() > 3 * 60e3;
   const standText = !st ? `Noch kein Abruf erfolgt. Nach der Einrichtung wird das Postfach alle 10 Minuten geprüft.`
     : st.laeuft && !haengt ? `Abruf läuft … (${esc(st.schritt || "Start")}, seit ${esc(fmtZeit(st.zeit))})`
-    : `Letzter Abruf: ${esc(fmtZeit(st.zeit))}${st.fehler ? "" : ` · ${st.neu || 0} neue E-Mail${st.neu === 1 ? "" : "s"}${st.rest ? ` · ${st.rest} weitere folgen beim nächsten Abruf` : ""}`}${st.hinweis ? " · " + esc(st.hinweis) : ""}`;
+    : `Letzter Abruf: ${esc(fmtZeit(st.zeit))}${st.fehler ? "" : ` · ${st.neu || 0} neue E-Mail${st.neu === 1 ? "" : "s"}${st.rest ? ` · ${st.rest} weitere folgen beim nächsten Abruf` : ""}`}${st.geloescht ? ` · ${st.geloescht} in den Papierkorb verschoben` : ""}${st.hinweis ? " · " + esc(st.hinweis) : ""}`;
   return `<div class="abruf">
       <span class="hint">✉️ ${standText}</span>
       <span class="actions">${canWrite() ? `<button class="btn small" type="button" id="em_jetzt">↻ Jetzt abrufen</button><button class="btn small" type="button" id="em_kriterien">⚙️ Kriterien</button>` : ""}</span>
@@ -1871,10 +1876,32 @@ function renderEmails(){
     ${haengt ? `<div class="note bad">Der Abruf vom ${esc(fmtZeit(st.zeit))} wurde nicht beendet. Zuletzt bei: ${esc(st.schritt || "Start")}.</div>` : ""}
     <div class="filters"><span class="seg segf" role="group" aria-label="Filter">${[["offen","Offen"],["anfragen","Terminanfragen"],["ohne","Nicht zugeordnet"],["erledigt","Erledigt"]].map(([v,l]) =>
       `<button type="button" data-efilter="${v}" aria-pressed="${ui.efilter===v}">${l} <span class="num">${n[v]}</span></button>`).join("")}</span></div>
-    ${liste.length ? liste.map(e => emailKarte(e)).join("") : `<div class="empty">${ui.efilter === "erledigt" ? `In den letzten ${MAIL_TAGE} Tagen wurden keine E-Mails erledigt.` : "Keine offenen E-Mails."}</div>`}
+    ${geloeschtHinweis()}
+    ${canWrite() && liste.length ? (() => { mailWahl = new Set([...mailWahl].filter(id => liste.some(e => e.id === id))); const alle = liste.every(e => mailWahl.has(e.id));
+      return `<div class="mail-auswahl"><label><input type="checkbox" id="em_alle" ${alle ? "checked" : ""}> Alle ${liste.length} auswählen</label><button class="btn small danger" type="button" id="em_loeschen" ${mailWahl.size ? "" : "disabled"}>🗑 Markierte löschen (${mailWahl.size})</button></div>`; })() : ""}
+    ${liste.length ? liste.map(e => emailKarte(e, false, canWrite())).join("") : `<div class="empty">${ui.efilter === "erledigt" ? `In den letzten ${MAIL_TAGE} Tagen wurden keine E-Mails erledigt.` : "Keine offenen E-Mails."}</div>`}
     <p class="er-hint">Die Ampel vergleicht die Wunschtermine mit den Terminen in dieser App, die Sie selbst halten (Trainer „${TRAINER_STANDARD}“). Urlaub und private Termine kennt die App nicht. Bitte vor der Zusage kurz im Kalender prüfen.</p>`;
 }
 
+// Hinweis auf gelöschte E-Mails, die im Postfach noch in den Papierkorb verschoben werden
+function geloeschtHinweis(){
+  const g = geloeschteEmails(); if(!g.length) return "";
+  const f = g.filter(e => e.loeschFehler);
+  return `<div class="note ${f.length ? "bad" : ""}">🗑 ${g.length} gelöschte E-Mail${g.length === 1 ? " wird" : "s werden"} beim nächsten Abruf im Postfach in den Papierkorb verschoben.${f.length ? ` ${f.length} davon bisher nicht möglich: ${esc(f[0].loeschFehler)}${f.length > 1 ? " …" : ""}` : ""}</div>`;
+}
+// E-Mails löschen: in der App sofort weg, im Postfach verschiebt „mail-abruf“ sie in den Papierkorb
+async function emailsLoeschen(ids){
+  ids = ids.filter(id => emails.has(id)); if(!ids.length || !canWrite()) return false;
+  const {data, error} = await sb.from("emails").update({status: "loeschen", loesch_fehler: ""}).in("id", ids).select();
+  if(error){ toast(/loesch_fehler|check constraint|status_check|violates/i.test(error.message) ? "Löschen ist noch nicht eingerichtet: bitte zuerst supabase-erweiterung-13.sql in Supabase ausführen." : errText(error)); return false; }
+  (data || []).forEach(r => emails.set(r.id, rowToEmail(r)));
+  ids.forEach(id => mailWahl.delete(id));
+  saveSnapshot(); render();
+  toast(`${ids.length} E-Mail${ids.length === 1 ? "" : "s"} gelöscht – im Postfach in den Papierkorb verschoben beim Abruf`);
+  // Abruf gleich anstoßen, damit das Postfach sofort aufgeräumt wird
+  sb.rpc("mail_abruf_starten").then(() => {}, () => {});
+  return true;
+}
 async function emailAendern(id, patch){
   const {data, error} = await sb.from("emails").update(patch).eq("id", id).select();
   if(error){ toast(errText(error)); return null; }
@@ -1910,6 +1937,14 @@ function terminAusEmail(id, datum){
 function bindEmails(root, nachher){
   root.querySelectorAll("[data-mail-status]").forEach(b => b.onclick = async e => { e.stopPropagation(); b.disabled = true; await emailStatus(b.dataset.mailStatus, b.dataset.v); if(nachher) nachher(); });
   root.querySelectorAll("[data-mail-termin]").forEach(b => b.onclick = e => { e.stopPropagation(); terminAusEmail(b.dataset.mailTermin, b.dataset.datum || ""); });
+  root.querySelectorAll("[data-mail-loeschen]").forEach(b => b.onclick = async e => {
+    e.stopPropagation();
+    if(!b.dataset.armed){ b.dataset.armed = "1"; b.textContent = "Wirklich löschen?"; setTimeout(() => { if(b.isConnected && !b.disabled){ delete b.dataset.armed; b.textContent = "🗑 Löschen"; } }, 5000); return; }
+    b.disabled = true;
+    const ok = await emailsLoeschen([b.dataset.mailLoeschen]);
+    if(!ok) b.disabled = false;
+    if(ok && nachher) nachher();
+  });
   root.querySelectorAll("[data-mail-antwort]").forEach(b => b.onclick = e => { e.stopPropagation(); const m = emails.get(b.dataset.mailAntwort); if(m) emailAntworten(m); });
   root.querySelectorAll("[data-mail-kunde]").forEach(s => s.onchange = async () => {
     if(!s.value) return; s.disabled = true;
@@ -1947,7 +1982,19 @@ function mailHinweis(){
 function bindEmailView(){
   const v = $("#view");
   bindEmails(v);
-  v.querySelectorAll("[data-efilter]").forEach(b => b.onclick = () => { ui.efilter = b.dataset.efilter; render(); });
+  v.querySelectorAll("[data-efilter]").forEach(b => b.onclick = () => { ui.efilter = b.dataset.efilter; mailWahl.clear(); render(); });
+  // Mehrere E-Mails markieren und löschen
+  const loeschKnopf = $("#em_loeschen"), alle = $("#em_alle");
+  const wahlZeigen = () => { if(!loeschKnopf) return; delete loeschKnopf.dataset.armed; loeschKnopf.disabled = !mailWahl.size; loeschKnopf.textContent = `🗑 Markierte löschen (${mailWahl.size})`;
+    const boxen = [...v.querySelectorAll("[data-mail-wahl]")]; if(alle) alle.checked = boxen.length > 0 && boxen.every(x => x.checked); };
+  v.querySelectorAll("[data-mail-wahl]").forEach(c => { c.onclick = e => e.stopPropagation(); c.onchange = () => { if(c.checked) mailWahl.add(c.dataset.mailWahl); else mailWahl.delete(c.dataset.mailWahl); wahlZeigen(); }; });
+  if(alle) alle.onchange = () => { v.querySelectorAll("[data-mail-wahl]").forEach(c => { c.checked = alle.checked; if(alle.checked) mailWahl.add(c.dataset.mailWahl); else mailWahl.delete(c.dataset.mailWahl); }); wahlZeigen(); };
+  if(loeschKnopf) loeschKnopf.onclick = async () => {
+    if(!mailWahl.size) return;
+    if(!loeschKnopf.dataset.armed){ loeschKnopf.dataset.armed = "1"; loeschKnopf.textContent = `${mailWahl.size} E-Mail${mailWahl.size === 1 ? "" : "s"} wirklich löschen?`; return; }
+    loeschKnopf.disabled = true;
+    if(!await emailsLoeschen([...mailWahl])) wahlZeigen();
+  };
   const jetzt = $("#em_jetzt");
   if(jetzt) jetzt.onclick = async () => {
     jetzt.disabled = true;
