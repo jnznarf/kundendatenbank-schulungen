@@ -7,7 +7,7 @@
 
 // Versionsnummer der App: Jahr.Version.Update (z. B. 26.12.01) – bei jeder Veröffentlichung
 // zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "26.12.19";
+const APP_VERSION = "26.12.20";
 // Läuft die Seite in der installierten iPhone/iPad/Mac-App (Capacitor)? Dann wird nativ.js nachgeladen.
 const ISTNATIV = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
 let nativ = null;
@@ -2413,7 +2413,7 @@ async function openSicherheit(){
     <div class="modal-b">
       <fieldset><legend>Zwei-Faktor-Anmeldung</legend>
         <p><b>${esc(mfaText)}</b> · Code aus der Code-App bei der Anmeldung und bei jedem Start der App.</p>
-        <p class="er-hint">Handy mit der Code-App verloren? In Supabase unter Authentication → Users → Benutzer → „Multi-Factor“ den Faktor löschen. Beim nächsten Anmelden richtet die App einen neuen ein.</p>
+        <p class="er-hint"><button class="linkbtn" type="button" data-hilfe="zweifaktor">Hilfe zur Zwei-Faktor-Anmeldung</button> · Handy mit der Code-App verloren? In Supabase unter Authentication → Users → Benutzer → „Multi-Factor“ den Faktor löschen. Beim nächsten Anmelden richtet die App einen neuen ein.</p>
       </fieldset>
       <fieldset><legend>Automatische Sicherung</legend>
         <p>${st ? `Letzte Vollsicherung: <b>${esc(fmtZeit(st.letzte_voll))}</b>${st.voll_groesse ? ` (${esc(fmtGroesse(st.voll_groesse))})` : ""}<br>Letzte Änderungssicherung: <b>${esc(st.letzte_aenderung ? fmtZeit(st.letzte_aenderung) : "–")}</b>${st.aenderung_anzahl ? ` (${st.aenderung_anzahl} geänderte Einträge)` : ""}<br>Zuletzt geprüft: ${esc(fmtZeit(st.letzte))}`
@@ -2541,7 +2541,7 @@ function boot(){
  */
 let updateWartet = false;
 function neuLaden(){
-  if(openDialog || document.querySelector("#modalRoot .overlay")){
+  if(openDialog || document.querySelector("#modalRoot .overlay") || $("#hilfeFenster")){
     updateWartet = true;
     setStatus("Eine neue Version der App ist verfügbar. Sie wird geladen, sobald Sie dieses Fenster schließen.");
     return;
@@ -2550,6 +2550,28 @@ function neuLaden(){
   setTimeout(() => location.reload(), 700);
 }
 $("#appVersion").textContent = "Version " + APP_VERSION;
+
+/* ---------- Hilfe: Anleitung (hilfe/index.html) mit Suche als Fenster über der App ----------
+ * Jeder Knopf mit data-hilfe öffnet sie; der Wert ist ein Sprungziel (z. B. "zweifaktor").
+ */
+function openHilfe(ziel){
+  if($("#hilfeFenster")) return;
+  const d = document.createElement("div");
+  d.id = "hilfeFenster"; d.className = "hilfe-fenster";
+  d.innerHTML = `<iframe src="hilfe/index.html?v=${encodeURIComponent(APP_VERSION)}${ziel ? "#" + encodeURIComponent(ziel) : ""}" title="Hilfe"></iframe>`;
+  d.addEventListener("click", e => { if(e.target === d) hilfeZu(); });
+  document.body.append(d);
+  document.addEventListener("keydown", hilfeEsc);
+  d.querySelector("iframe").addEventListener("load", e => { try { e.target.contentWindow.focus(); } catch(err){} });
+}
+function hilfeZu(){
+  const d = $("#hilfeFenster"); if(!d) return;
+  d.remove(); document.removeEventListener("keydown", hilfeEsc);
+  if(updateWartet && !openDialog) neuLaden();
+}
+function hilfeEsc(e){ if(e.key === "Escape") hilfeZu(); }
+window.addEventListener("message", e => { if(e.origin === location.origin && e.data && e.data.hilfe === "schliessen") hilfeZu(); });
+document.addEventListener("click", e => { const b = e.target.closest("[data-hilfe]"); if(b){ e.preventDefault(); openHilfe(b.dataset.hilfe); } });
 if(!ISTNATIV && "serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")){
   let bisher = navigator.serviceWorker.controller;
   let neuGeladen = false;

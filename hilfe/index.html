@@ -1,0 +1,643 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Kundendatenbank Schulungen – Anleitung, FAQ und Stichwortverzeichnis</title>
+<meta name="keywords" content="Kundendatenbank, Anleitung, FAQ, Zwei-Faktor, 2FA, Sicherung, Backup, E-Mails, Archiv, Jahresberichte, Auswertung, Supabase, GitHub Pages, Numbers, Hotel">
+<style>
+@page { size: A4; margin: 18mm 17mm 20mm 17mm; }
+:root{
+  --ink:#1b2230; --muted:#5d6676; --line:#d5d9e0; --soft:#f1f3f6;
+  --accent:#e8710a; --accent-soft:#fdf0e3;
+  --ok:#1f7a4d; --ok-soft:#e3f2ea; --warn:#8a5200; --warn-soft:#fdf0d8; --bad:#a3202b; --bad-soft:#fbe5e7;
+  --sp:#24529c; --sp-soft:#e4ebf8;
+}
+*{box-sizing:border-box}
+html{-webkit-print-color-adjust:exact; print-color-adjust:exact}
+body{margin:0;font-family:"Inter",sans-serif;font-size:10pt;line-height:1.5;color:var(--ink)}
+h1,h2,h3{font-family:"Inter Display","Inter",sans-serif;margin:0;line-height:1.2}
+h1{font-size:24pt;font-weight:700;letter-spacing:-.01em}
+h2{font-size:15pt;font-weight:650;margin:0 0 3mm;display:flex;align-items:center;gap:3mm;break-after:avoid}
+h3{font-size:11pt;font-weight:650;margin:4mm 0 1.5mm;break-after:avoid}
+p{margin:0 0 2mm}
+code,.mono{font-family:"JetBrains Mono",monospace;font-size:8.6pt}
+code{background:var(--soft);border-radius:3px;padding:.2mm 1.2mm;white-space:nowrap}
+b.ui{font-weight:600;background:var(--soft);border:1px solid var(--line);border-radius:3px;padding:0 1.2mm;white-space:nowrap}
+.plate{width:16mm;height:11mm;background:var(--accent);border:1mm solid #111;border-radius:1.2mm;display:grid;grid-template-rows:1fr 1fr;flex:none}
+.plate span{border-bottom:.7mm solid #111}
+.cover{display:flex;gap:6mm;align-items:center;padding-bottom:5mm;border-bottom:.5mm solid var(--ink);margin-bottom:6mm}
+.cover .sub{color:var(--muted);font-size:11pt;margin-top:1.5mm}
+.lead{font-size:10.5pt;margin-bottom:5mm}
+
+/* Ablauf-Übersicht */
+.flow{display:grid;grid-template-columns:repeat(3,1fr);gap:3mm;margin:4mm 0 6mm}
+.flow div{border:1px solid var(--line);border-radius:2mm;padding:3mm 3.5mm;background:#fff}
+.flow b{display:block;font-family:"Inter Display";font-size:11pt;margin-bottom:.8mm}
+.flow small{color:var(--muted);font-size:8.6pt;line-height:1.4;display:block}
+.flow .who{display:inline-block;margin-top:1.5mm;font-size:7.8pt;font-weight:600;letter-spacing:.04em;text-transform:uppercase;padding:.3mm 1.8mm;border-radius:5mm}
+.who.claude{background:var(--accent-soft);color:#9a4a00}
+.who.sie{background:var(--sp-soft);color:var(--sp)}
+.who.auto{background:var(--ok-soft);color:var(--ok)}
+
+/* Kurzfassung */
+.short{border:.5mm solid var(--accent);border-radius:2.5mm;padding:4mm 5mm;background:var(--accent-soft);margin-bottom:6mm;break-inside:avoid}
+.short h2{margin-bottom:2mm}
+.short ol{margin:0;padding-left:5.5mm}
+.short li{margin:1mm 0}
+
+/* Tabellen */
+table{width:100%;border-collapse:collapse;margin:2mm 0 4mm;font-size:9pt}
+th{text-align:left;font-size:7.8pt;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600;padding:1.8mm 2.5mm;border-bottom:.4mm solid var(--ink)}
+td{padding:2mm 2.5mm;border-bottom:1px solid var(--line);vertical-align:top}
+tr{break-inside:avoid}
+td:first-child{font-weight:600;width:33%}
+.links td:first-child{width:27%}
+.links td:last-child{word-break:break-all}
+
+/* Schritte */
+.step{display:grid;grid-template-columns:9mm 1fr;gap:0 4mm;margin:0 0 5mm;break-inside:avoid-page}
+.num{width:9mm;height:9mm;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font-family:"Inter Display";font-weight:700;font-size:11pt;margin-top:.3mm}
+.step h2{font-size:13pt;margin:1.2mm 0 2mm}
+.step ol,.step ul{margin:1mm 0 2mm;padding-left:5mm}
+.step li{margin:.8mm 0}
+.tag{display:inline-block;font-size:7.6pt;font-weight:600;letter-spacing:.04em;text-transform:uppercase;padding:.3mm 1.8mm;border-radius:5mm;vertical-align:middle;margin-left:1.5mm}
+
+.box{border-radius:2mm;padding:2.6mm 3.5mm;margin:2.5mm 0;font-size:9.2pt;break-inside:avoid}
+.box.tip{background:var(--ok-soft);color:#14513a}
+.box.warn{background:var(--warn-soft);color:var(--warn)}
+.box.stop{background:var(--bad-soft);color:var(--bad)}
+.box b:first-child{margin-right:1mm}
+.quote{border-left:1mm solid var(--accent);background:var(--soft);padding:2.5mm 3.5mm;margin:2mm 0;font-size:9.2pt;border-radius:0 2mm 2mm 0}
+
+.check{display:grid;grid-template-columns:1fr 1fr;gap:2mm 4mm;margin:2mm 0 3mm}
+.check div{border:1px solid var(--line);border-radius:2mm;padding:2mm 3mm;font-size:8.8pt}
+.check .yes{border-color:var(--ok);background:var(--ok-soft)}
+.check .no{border-color:var(--bad);background:var(--bad-soft)}
+.check strong{display:block;font-size:8pt;letter-spacing:.05em;text-transform:uppercase;margin-bottom:.8mm}
+
+/* Fehlertabelle */
+.errors td:first-child{width:36%;font-weight:500}
+.errors td:first-child .mono{display:block;font-size:8pt;color:var(--bad);margin-top:.6mm;word-break:break-word}
+.errors td:nth-child(2){width:24%;color:var(--muted)}
+.cath{font-size:8.5pt;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);margin:4mm 0 0;break-after:avoid}
+.errors{break-before:avoid}
+table.errors{table-layout:fixed}
+table.errors code{white-space:normal;word-break:break-word}
+.betrieb{break-inside:avoid}
+.errgroup{break-after:avoid;break-inside:avoid}
+.errors tr:nth-child(2){break-before:avoid}
+.cat{font-size:8pt;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);padding:3.5mm 2.5mm 1mm !important;border-bottom:none !important}
+
+.page-break{break-before:page}
+.tag[data-t]::before{content:attr(data-t)}
+.kw{font-size:7.8pt;color:var(--muted);margin:-1mm 0 2mm;line-height:1.35}
+.kw b{font-weight:600;color:var(--ink)}
+a{color:inherit;text-decoration:none}
+a.ref{color:var(--sp);border-bottom:.2mm solid #9db2d8}
+.suche{display:grid;grid-template-columns:1fr 1.1fr;gap:5mm;border:1px solid var(--line);border-radius:2.5mm;padding:3mm 4.5mm;margin:0 0 6mm;break-inside:avoid}
+.suche h2{font-size:12pt;margin-bottom:2mm}
+.suche ol{margin:0;padding-left:5mm;font-size:8.5pt;line-height:1.4}.suche li{margin:.4mm 0}
+.toc{columns:2;column-gap:5mm;font-size:8.3pt;line-height:1.35;margin:0;padding:0;list-style:none}
+.toc li{break-inside:avoid;margin:0 0 .7mm}
+.toc li.sub{padding-left:3.5mm;color:var(--muted)}
+.toc a{display:flex;gap:1.5mm}.toc a span.l{flex:1}
+.toc .pg,.idx .pg{font-variant-numeric:tabular-nums;color:var(--muted)}
+.faqgrp{font-size:8.5pt;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);margin:5mm 0 1.5mm;break-after:avoid}
+.faq{border-bottom:1px solid var(--line);padding:2mm 0 2.2mm;break-inside:avoid}
+.faq h3{margin:0 0 1mm;font-size:10pt;display:flex;gap:2mm}
+.faq h3 .q{color:var(--accent);flex:none}
+.faq p{margin:0 0 1mm;font-size:9.2pt}
+.faq .kw{margin:0}
+.idx{columns:3;column-gap:6mm;font-size:8.6pt}
+.idx .bu{font-family:"Inter Display";font-weight:700;font-size:11pt;color:var(--accent);margin:2.5mm 0 .8mm;break-after:avoid}
+.idx .bu:first-child{margin-top:0}
+.idx div.e{break-inside:avoid;display:flex;gap:1.5mm;margin:0 0 .5mm}
+.idx div.e span.w{flex:1}
+.foot-note{color:var(--muted);font-size:8.4pt;margin-top:4mm}
+</style>
+<link rel="stylesheet" href="hilfe.css">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+</head>
+<body>
+
+<header class="cover">
+  <div class="plate"><span></span><i></i></div>
+  <div>
+    <h1>Änderungen an der Kundendatenbank</h1>
+    <div class="sub">Anleitung zu allen Funktionen, Änderungen veröffentlichen, häufige Fragen (FAQ), Fehler beheben – mit Suche und Stichwortverzeichnis</div>
+  </div>
+</header>
+
+<p class="lead">Ihre App besteht aus drei Teilen. Claude ändert den Programmcode auf <b>GitHub</b>, <b>GitHub Pages</b> veröffentlicht jede freigegebene Änderung automatisch, und Ihre Daten liegen in <b>Supabase</b>. Bei neuen Feldern muss zusätzlich die Datenbank erweitert werden. Das erledigen Sie mit einem kurzen SQL-Text, den Claude Ihnen gibt.</p>
+
+<div class="flow">
+  <div><b>1. Ändern</b><small>Sie beschreiben den Wunsch, Claude baut und testet ihn.</small><span class="who claude">Claude</span></div>
+  <div><b>2. Datenbank</b><small>Nur bei neuen Feldern: SQL-Text in Supabase ausführen.</small><span class="who sie">Sie</span></div>
+  <div><b>3. Veröffentlichen</b><small>Sie geben frei, GitHub Pages stellt die neue Version in ca. 1 Minute online. Die Geräte aktualisieren sich selbst.</small><span class="who auto">automatisch</span></div>
+</div>
+
+<section class="short">
+  <h2 id="kurz">Kurzfassung</h2>
+  <ol>
+    <li><b>claude.ai/code</b> öffnen, neue Sitzung mit Repository <code>jnznarf/kundendatenbank-schulungen</code> und Umgebung <b>„kundendatenbank-schulungen“</b> starten.</li>
+    <li>Wunsch in eigenen Worten beschreiben, Rückfragen beantworten.</li>
+    <li>Bekommen Sie einen SQL-Text: in Supabase im <b>SQL Editor</b> ausführen. Vorher prüfen: Adresszeile enthält <code>skuzrkzexginnldugmpo</code>, oben rechts steht <b>„Database“</b> (nicht „Logs“). Dann <b>„Run“</b> klicken, es muss „Success“ erscheinen.</li>
+    <li>Claude schreiben: <b>„erledigt“</b>, danach <b>„Ja, bitte veröffentlichen“</b>.</li>
+    <li>Fertig: Die App lädt die neue Version von selbst. Zur Kontrolle steht oben neben „Abmelden“ die <b>Versionsnummer</b> im Format <b>Jahr.Version.Update</b>, z. B. „26.12.19“.</li>
+  </ol>
+</section>
+
+<section class="suche">
+  <div>
+    <h2>Etwas suchen</h2>
+    <ol>
+      <li><b>Volltextsuche:</b> <b>⌘F</b> (Mac, Vorschau) bzw. Lupe (iPhone/iPad, Dateien-App) und ein Schlagwort eingeben, z. B. <i>2FA</i>, <i>Backup</i>, <i>Papierkorb</i>, <i>Hotel</i>.</li>
+      <li><b>Schlagwörter</b> stehen unter jedem Abschnitt und jeder Frage – auch gängige Fachbegriffe und andere Schreibweisen werden so gefunden.</li>
+      <li><b>Stichwortverzeichnis A–Z</b> am Ende: Begriff anklicken, die Seite öffnet sich.</li>
+      <li><b>Inhaltsverzeichnis</b> (rechts) und <b>Lesezeichen</b> in der Seitenleiste (Vorschau: <b>⌥⌘3</b>) sind ebenfalls anklickbar.</li>
+      <li><b>In der App:</b> oben auf <b class="ui">Hilfe</b> tippen – diese Anleitung mit eigenem Suchfeld und Trefferliste.</li>
+      <li>Bei einem Problem zuerst in die <a class="ref" href="#faq">FAQ</a> und die <a class="ref" href="#fehler">Fehlertabelle</a> schauen.</li>
+    </ol>
+  </div>
+  <div>
+    <h2>Inhalt</h2>
+    <ul class="toc"><li class=""><a href="#kurz"><span class="l">Kurzfassung</span><span class="pg" data-ziel="kurz"></span></a></li>
+<li class=""><a href="#adressen"><span class="l">Ihre Adressen und Zugänge</span><span class="pg" data-ziel="adressen"></span></a></li>
+<li class=""><a href="#ablauf"><span class="l">Der Ablauf im Detail</span><span class="pg" data-ziel="ablauf"></span></a></li>
+<li class="sub"><a href="#s4"><span class="l">Datenbank erweitern (SQL)</span><span class="pg" data-ziel="s4"></span></a></li>
+<li class="sub"><a href="#s5"><span class="l">Veröffentlichen freigeben</span><span class="pg" data-ziel="s5"></span></a></li>
+<li class="sub"><a href="#s6"><span class="l">Neue Version auf den Geräten</span><span class="pg" data-ziel="s6"></span></a></li>
+<li class="sub"><a href="#rueck"><span class="l">Änderung rückgängig machen</span><span class="pg" data-ziel="rueck"></span></a></li>
+<li class=""><a href="#funktionen"><span class="l">Die Funktionen der App</span><span class="pg" data-ziel="funktionen"></span></a></li>
+<li class="sub"><a href="#numbers"><span class="l">Termine aus Numbers</span><span class="pg" data-ziel="numbers"></span></a></li>
+<li class="sub"><a href="#hotels"><span class="l">Hotelbuchungen</span><span class="pg" data-ziel="hotels"></span></a></li>
+<li class="sub"><a href="#einstellungen"><span class="l">Einstellungen</span><span class="pg" data-ziel="einstellungen"></span></a></li>
+<li class="sub"><a href="#zweifaktor"><span class="l">Zwei-Faktor-Code</span><span class="pg" data-ziel="zweifaktor"></span></a></li>
+<li class="sub"><a href="#emails"><span class="l">E-Mails</span><span class="pg" data-ziel="emails"></span></a></li>
+<li class="sub"><a href="#jahresberichte"><span class="l">Jahresberichte, Rechnungsbetrag</span><span class="pg" data-ziel="jahresberichte"></span></a></li>
+<li class="sub"><a href="#auswertung"><span class="l">Kundenarten, Auswertung</span><span class="pg" data-ziel="auswertung"></span></a></li>
+<li class="sub"><a href="#sicherung"><span class="l">Automatische Sicherung</span><span class="pg" data-ziel="sicherung"></span></a></li>
+<li class=""><a href="#faq"><span class="l">Häufige Fragen (FAQ)</span><span class="pg" data-ziel="faq"></span></a></li>
+<li class=""><a href="#fehler"><span class="l">Mögliche Fehler und Lösungen</span><span class="pg" data-ziel="fehler"></span></a></li>
+<li class=""><a href="#betrieb"><span class="l">Laufender Betrieb</span><span class="pg" data-ziel="betrieb"></span></a></li>
+<li class=""><a href="#stichwort"><span class="l">Stichwortverzeichnis A–Z</span><span class="pg" data-ziel="stichwort"></span></a></li></ul>
+  </div>
+</section>
+
+<h2 id="adressen">Ihre Adressen und Zugänge</h2>
+<table class="links">
+  <tr><th>Was</th><th>Adresse</th></tr>
+  <tr><td>Ihre App</td><td class="mono">https://jnznarf.github.io/kundendatenbank-schulungen/</td></tr>
+  <tr><td>Claude Code (Änderungen)</td><td class="mono">https://claude.ai/code</td></tr>
+  <tr><td>Programmcode Web-App (GitHub)</td><td class="mono">https://github.com/jnznarf/kundendatenbank-schulungen</td></tr>
+  <tr><td>Eigene App für iPhone/iPad/Mac (eigenes Projekt)</td><td class="mono">https://github.com/jnznarf/kundendatenbank-app</td></tr>
+  <tr><td>Supabase SQL Editor (direkt im richtigen Projekt)</td><td class="mono">https://supabase.com/dashboard/project/skuzrkzexginnldugmpo/sql/new</td></tr>
+  <tr><td>Supabase Benutzerverwaltung</td><td class="mono">https://supabase.com/dashboard/project/skuzrkzexginnldugmpo/auth/users</td></tr>
+  <tr><td>Veröffentlichungen (Status)</td><td class="mono">https://github.com/jnznarf/kundendatenbank-schulungen/actions</td></tr>
+  <tr><td>GitHub Pages (Einstellungen)</td><td class="mono">https://github.com/jnznarf/kundendatenbank-schulungen/settings/pages</td></tr>
+</table>
+<div class="box tip"><b>Zugriffsschutz:</b> Daten sieht nur, wer angemeldet ist <b>und</b> auf der Freigabeliste der Datenbank steht. Fremde Konten sehen nichts – selbst wenn sie angemeldet wären. Empfehlung: Bei Supabase und GitHub die Zwei-Faktor-Anmeldung einschalten (jeweils Konto → Sicherheit).</div>
+<div class="box stop"><b>Niemals weitergeben</b> – auch nicht an Claude: Ihr Datenbank-Passwort, den Supabase-Schlüssel mit „secret“ oder „service_role“ im Namen, Ihren Resend-Schlüssel (<code>re_…</code>) und Ihre Anmelde-Passwörter. Der Schlüssel <code>sb_publishable_…</code> ist dagegen öffentlich und steht bereits in der App.</div>
+
+<!-- ==================== SCHRITTE ==================== -->
+<h2 id="ablauf" style="margin-top:7mm">Der Ablauf im Detail</h2>
+
+<div class="step">
+  <div class="num">1</div>
+  <div>
+    <h2 id="s1">Neue Claude-Sitzung starten <span class="tag who claude" data-t="ca. 1 Min."></span></h2>
+    <p class="kw"><b>Schlagwörter:</b> Claude Code, neue Sitzung, Repository, Umgebung</p>
+    <ol>
+      <li><b>https://claude.ai/code</b> öffnen und anmelden.</li>
+      <li>Beim Start der neuen Sitzung das Repository <code>jnznarf/kundendatenbank-schulungen</code> auswählen.</li>
+      <li>Als Umgebung <b class="ui">kundendatenbank-schulungen</b> wählen (Umgebungsmenü in der Titelleiste der Sitzung). Nur diese Umgebung darf Ihre Datenbank und Ihre App erreichen.</li>
+      <li>Als erste Nachricht zum Beispiel schreiben:</li>
+    </ol>
+    <div class="quote">Hallo, in diesem Repository liegt meine Kundendatenbank (Web-App mit Supabase, veröffentlicht über GitHub Pages unter https://jnznarf.github.io/kundendatenbank-schulungen/). Ich möchte folgende Änderung: … Bitte zeige mir vorher, wie du es umsetzen würdest. Falls die Datenbank neue Felder braucht, gib mir den SQL-Text für Supabase.</div>
+    <div class="box warn"><b>Wichtig:</b> Repository und Umgebung lassen sich nur beim Start einer Sitzung festlegen. Wurden sie vergessen, einfach eine neue Sitzung starten.</div>
+  </div>
+</div>
+
+<div class="step">
+  <div class="num">2</div>
+  <div>
+    <h2 id="s2">Wunsch beschreiben</h2>
+    <p class="kw"><b>Schlagwörter:</b> Änderungswunsch, neue Funktion, neues Feld, Vorschlag</p>
+    <p>Beschreiben Sie in normalen Worten, was die App können soll. Je konkreter, desto besser: welches Feld, bei welchem Kunden- oder Termin-Typ, welche Auswahlmöglichkeiten, wo es angezeigt werden soll. Screenshots mit Pfeilen helfen.</p>
+    <ul>
+      <li>„Bei jedem Termin ein Feld <i>Referent</i> mit Auswahl: Franz, Seelig.“</li>
+      <li>„Bescheinigungen sind 3 Jahre gültig. Zeige, welche Kunden in den nächsten 3 Monaten nachgeschult werden müssen.“</li>
+      <li>„Fahrtkosten je Termin erfassen und eine Jahresübersicht des Umsatzes je Kunde.“</li>
+    </ul>
+    <div class="box tip"><b>Tipp:</b> Bei größeren Wünschen zuerst einen Vorschlag zeigen lassen und erst nach Ihrem „Okay“ bauen lassen.</div>
+  </div>
+</div>
+
+<div class="step">
+  <div class="num">3</div>
+  <div>
+    <h2 id="s3">Claude baut und testet</h2>
+    <p class="kw"><b>Schlagwörter:</b> Zweig, Branch, Test, Kundendaten</p>
+    <p>Claude setzt die Änderung um, testet sie und legt sie zunächst auf einem eigenen <b>Zweig</b> bei GitHub ab (z. B. <code>erweiterung-02</code>). Ihre Live-App bleibt dabei unverändert, bis Sie die Veröffentlichung freigeben.</p>
+    <p>Daten Ihrer Kunden (z. B. Import-Dateien) legt Claude nie auf GitHub ab, weil Ihr Repository öffentlich ist. Solche Dateien bekommen Sie direkt zum Herunterladen.</p>
+  </div>
+</div>
+
+<div class="step">
+  <div class="num">4</div>
+  <div>
+    <h2 id="s4">Datenbank erweitern – nur bei neuen Feldern <span class="tag who sie" data-t="Sie · ca. 2 Min."></span></h2>
+    <p class="kw"><b>Schlagwörter:</b> SQL, SQL Editor, Supabase, Run, Erweiterung, Database</p>
+    <ol>
+      <li>Den SQL Editor über diese Adresse öffnen:<br><code>https://supabase.com/dashboard/project/skuzrkzexginnldugmpo/sql/new</code></li>
+      <li><b>Zwei Dinge prüfen</b>, bevor Sie etwas einfügen:</li>
+    </ol>
+    <div class="check">
+      <div class="yes"><strong>✓ Richtig</strong>In der Adresszeile steht <code>skuzrkzexginnldugmpo</code> und <code>/sql/</code>.<br>Oben rechts neben „Save“ steht <b>„Database“</b> bzw. „Primary Database“.</div>
+      <div class="no"><strong>✗ Falsch</strong>Oben rechts steht <b>„Logs“</b> oder ein Hinweis zu „ClickHouse“.<br>Oben steht ein anderes Projekt, z. B. „jnznarf's Project“ mit anderer Adresse.</div>
+    </div>
+    <ol start="3">
+      <li>Steht dort „Logs“: auf <b class="ui">Logs ⌄</b> klicken und <b class="ui">Primary Database</b> wählen.</li>
+      <li>Ins Textfeld klicken. Steht dort noch alter Text: <b>⌘A</b>, dann <b>Entf</b>. Das löscht nur den Notizzettel, nicht Ihre Daten.</li>
+      <li>Den SQL-Text von Claude einfügen (<b>⌘V</b>) und unten rechts <b class="ui">Run</b> klicken.</li>
+      <li>Fragt Supabase „potentially destructive operation“: bei Texten von Claude mit <b class="ui">Run this query</b> bestätigen.</li>
+      <li>Unten muss <b>„Success. No rows returned“</b> oder eine kleine Ergebnistabelle erscheinen. Claude dann kurz <b>„erledigt“</b> schreiben – Claude prüft, ob die Felder angekommen sind.</li>
+    </ol>
+    <div class="box warn"><b>Reihenfolge:</b> Immer zuerst den SQL-Text ausführen, dann veröffentlichen. Sonst kann die neue App-Version beim Speichern Fehler melden. Mehrere SQL-Texte immer in der von Claude genannten Reihenfolge, jeden in einer neuen Abfrage (<b class="ui">+</b>).</div>
+  </div>
+</div>
+
+<div class="step">
+  <div class="num">5</div>
+  <div>
+    <h2 id="s5">Veröffentlichen freigeben <span class="tag who sie" data-t="Sie"></span></h2>
+    <p class="kw"><b>Schlagwörter:</b> veröffentlichen, freigeben, main, Pull Request, GitHub Pages</p>
+    <p>Claude darf Ihre Live-App nur mit Ihrer ausdrücklichen Zustimmung ändern. Schreiben Sie dazu:</p>
+    <div class="quote"><b>Ja, bitte veröffentlichen.</b></div>
+    <p>Claude übernimmt die Änderung in den Hauptzweig <code>main</code>. GitHub Pages erkennt das und stellt die neue Version nach etwa einer Minute online. Claude prüft anschließend die Live-App.</p>
+    <p><b>Alternativ selbst auf GitHub:</b> Repository öffnen → gelber Hinweis <b class="ui">Compare &amp; pull request</b> → <b class="ui">Create pull request</b> → <b class="ui">Merge pull request</b> → <b class="ui">Confirm merge</b>.</p>
+  </div>
+</div>
+
+<div class="step">
+  <div class="num">6</div>
+  <div>
+    <h2 id="s6">Neue Version auf den Geräten</h2>
+    <p class="kw"><b>Schlagwörter:</b> Update, Versionsnummer, aktualisieren, alte Version, neu laden</p>
+    <ul>
+      <li><b>Automatisch:</b> Die App sucht beim Start, beim Zurückholen in den Vordergrund und alle 30 Minuten nach einer neuen Version und lädt sich dann selbst neu („Neue Version wird geladen …“). Seit Version 26.12.19 fragt sie dabei immer direkt beim Server nach – eine neue Version ist also beim nächsten Öffnen da.</li>
+      <li>Ist gerade ein Kunde oder Termin geöffnet, wartet sie, bis Sie ihn schließen – es geht nichts verloren.</li>
+      <li><b>Kontrolle:</b> Oben neben „Abmelden“ steht die Versionsnummer <b>Jahr.Version.Update</b>, z. B. „Version 26.12.19“ = 2026, Version 12, Update 19. Claude nennt Ihnen bei jeder Veröffentlichung die neue Nummer.</li>
+      <li><b>Eigene App</b> (iPhone/iPad/Mac, siehe „Die Funktionen der App“): Sie zeigt dieselbe Web-App und übernimmt neue Versionen ebenfalls automatisch – ein neuer App-Build ist nur selten nötig.</li>
+      <li>Steht dort noch die alte Nummer: App ganz schließen und neu öffnen (iPhone/iPad: vom unteren Rand nach oben wischen, App wegschieben; Mac: <b>⌘Q</b>).</li>
+    </ul>
+  </div>
+</div>
+
+<div class="step">
+  <div class="num">↺</div>
+  <div>
+    <h2 id="rueck">Eine Änderung rückgängig machen</h2>
+    <p class="kw"><b>Schlagwörter:</b> rückgängig, zurücknehmen, alte Version wiederherstellen</p>
+    <ul>
+      <li><b>Mit Claude:</b> „Bitte nimm die letzte Änderung zurück.“ Jede Änderung ist auf GitHub gespeichert; die vorherige Version ist nach etwa einer Minute wieder online.</li>
+      <li>Datenbank-Felder bleiben dabei bestehen. Das schadet nicht – die ältere App-Version ignoriert sie einfach.</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ==================== FUNKTIONEN ==================== -->
+<h2 id="funktionen" style="margin-top:7mm;break-before:page">Die Funktionen der App</h2>
+<table>
+  <tr><th>Reiter</th><th>Wofür</th></tr>
+  <tr><td>Offene ToDos</td><td>Kacheln und Liste aller offenen Punkte je Kunde und Termin: Bericht (rotes <b>!</b> bei Entwurf), Bescheinigungen, Rechnung, Zahlung, UNIVELOP, <b>Hotel buchen</b> (ab 6 Wochen vor dem Termin), neue Terminanfragen per E-Mail. ✓ erledigt einen Punkt mit heutigem Datum.</td></tr>
+  <tr><td>E-Mails</td><td>E-Mails aus Ihrem Postfach, die zu den Kriterien passen – automatisch alle 10 Minuten abgeholt, Kunden zugeordnet, Wunschtermine mit Ampel geprüft. Termin direkt anlegen, <b>archivieren</b>, <b>als PDF in iCloud sichern</b>, <b>löschen</b>.</td></tr>
+  <tr><td>Termine</td><td>Alle Termine mit Filter, Suche (auch nach Berichts-Nr., Teilnehmernamen, Trainer) und Spalten für Bericht, Bescheinigungen, Rechnung, UNIVELOP. <b>Sortieren</b> und Auswahl nach <b>Jahr</b> und <b>Monat</b> – die App merkt sich die Auswahl. Je Termin: <b>Trainer</b>, bei Onlineschulung IHK die <b>Abrechnung</b> nach Stunden oder Pauschale.</td></tr>
+  <tr><td>Kunden</td><td>Kundenkarten mit Auftraggeber, <b>Kundenart</b>, zwei Ansprechpartnern, Honorarsätzen, Terminen und – bei eigenen Kunden – Hotelbuchungen. Strober-und-Partner-Kunden sind hellgelb markiert.</td></tr>
+  <tr><td>Jahresberichte</td><td>Alle Gb-Kunden (eigene und Strober) je Berichtsjahr: Zuarbeit, Bericht erstellt, verschickt, Honorar, bei Strober UNIVELOP.</td></tr>
+  <tr><td>Terminplanung</td><td>Numbers-Tabelle öffnen (<b class="ui">Tabelle öffnen</b>), Termine aus Numbers übernehmen, Apple-Kalender aktualisieren, <b>Einstellungen</b>.</td></tr>
+  <tr><td>Hotels</td><td>Termine, für die noch ein Hotel gebucht werden muss, und alle Hotelbuchungen.</td></tr>
+  <tr><td>Auswertung</td><td>Kundenverteilung in Prozent: eigene Firma gegenüber Strober und Partner, jeweils nach Kundenart.</td></tr>
+  <tr><td>Hilfe <span style="font-weight:400">(oben neben „Sicherheit“)</span></td><td>Diese Anleitung in der App – mit <b>Suchfeld</b> und Trefferliste, FAQ und Stichwortverzeichnis. <b class="ui">PDF</b> öffnet sie zum Sichern oder Drucken. Auch auf der Anmeldeseite und beim Zwei-Faktor-Code erreichbar.</td></tr>
+  <tr><td>Sicherheit <span style="font-weight:400">(oben neben „Abmelden“)</span></td><td>Stand der automatischen Sicherung, Liste der Sicherungen zum Herunterladen, <b class="ui">⟳ Jetzt komplett sichern</b>.</td></tr>
+</table>
+<div class="box tip"><b>Eigene App für iPhone, iPad und Mac:</b> Zusätzlich zur Web-App gibt es eine eigene App mit <b>Face ID</b>, <b>automatischem Kalender</b> (alle Termine im gewählten Kalender, Änderungen und Absagen werden übernommen) und <b>Mitteilungen</b> (Hotel buchen, Termin am Vortag, offene Punkte). Einstellungen darin: <b class="ui">Terminplanung → 📱 App auf diesem Gerät</b> – diese Karte erscheint nur in der App. Bauen und Verteilen: eigene Anleitung „Anleitung_Kundendatenbank_App.pdf“ im Projekt <code>kundendatenbank-app</code>. Änderungen an der App bitte in einer Claude-Sitzung mit diesem Projekt beauftragen.</div>
+
+<div class="step">
+  <div class="num">📊</div>
+  <div>
+    <h2 id="numbers">Termine aus Numbers übernehmen</h2>
+    <p class="kw"><b>Schlagwörter:</b> Numbers, CSV, Import, Terminplanung, Kalender, Kalenderdatei, Doppelungen</p>
+    <p>Numbers meldet Änderungen nicht von selbst an die App. Übernehmen Sie geänderte Terminplanungen daher auf Knopfdruck:</p>
+    <ol>
+      <li>In Numbers die Terminplanung öffnen → <b class="ui">Ablage → Exportieren → CSV …</b> → <b class="ui">Weiter</b> → Speichern. Numbers legt je Tabellenblatt eine Datei an, z. B. „Termin 2027-Tabelle 1.csv“.</li>
+      <li>In der App: Reiter <b class="ui">Terminplanung</b> → Jahr wählen → <b class="ui">CSV-Datei auswählen</b> → Datei des Jahresblatts wählen.</li>
+      <li><b>Kunden zuordnen:</b> Die App ordnet die Firmen selbst zu. Steht bei einer Firma „– nicht übernehmen –“, den passenden Kunden wählen oder „als neuen eigenen Kunden anlegen“.</li>
+      <li>Vorschau prüfen: <span class="tag who auto">neu</span> wird angelegt, „vorhanden“ bleibt unverändert – es entstehen keine Doppelungen.</li>
+      <li><b class="ui">… Termine übernehmen</b> klicken.</li>
+      <li>Unter „In der App, aber nicht (mehr) in Numbers“ stehen z. B. verschobene Termine. Diese bei Bedarf anhaken → <b class="ui">als „abgesagt“ markieren</b>.</li>
+      <li>Für den Kalender: <b class="ui">📅 Kalenderdatei</b> → Datei öffnen → Kalender wählen (z. B. „Firma“). Erneutes Übernehmen <b>aktualisiert</b> die Einträge, statt sie zu verdoppeln.</li>
+    </ol>
+    <div class="box tip"><b>Tipp:</b> Den Link zur Numbers-Tabelle unter <b class="ui">Terminplanung → Einstellungen</b> hinterlegen. Dann öffnet <b class="ui">Tabelle öffnen</b> sie direkt (Mac: Numbers oder Browser, iPhone/iPad: Numbers-App). Link in Numbers: <b class="ui">Zusammenarbeit</b> (Symbol oben) → Zugriff „Jeder mit dem Link“, Berechtigung „Kann Änderungen vornehmen“ → <b class="ui">Link kopieren</b>. Der Link beginnt mit <code>https://www.icloud.com/numbers/</code>.</div>
+  </div>
+</div>
+
+<div class="step">
+  <div class="num">🏨</div>
+  <div>
+    <h2 id="hotels">Hotelbuchungen und automatische Erinnerung</h2>
+    <p class="kw"><b>Schlagwörter:</b> Hotel, Hotelbuchung, Hotelübernachtung, Erinnerung, Resend, 6 Wochen</p>
+    <ul>
+      <li>Im Termin <b>„Hotelübernachtung erforderlich“</b> anhaken.</li>
+      <li><b>Automatisch:</b> Jeden Morgen gegen 7 Uhr prüft die Datenbank alle Termine. Ab <b>6 Wochen</b> vor dem Termin – und solange keine Buchung mit Status <b>„gebucht“</b> besteht – geht <b>einmal</b> eine E-Mail „Hotelbuchung zum Termin des Kunden durchführen: Firma – Datum“ an Ihre Erinnerungs-Adresse. Auch wenn die App geschlossen ist.</li>
+      <li>Nach der Buchung: Im Termin unter <b>Hotelbuchung</b> auf <b class="ui">+ Hotelbuchung</b> → Hotel, Zeitraum, Buchungs-Nr., Preis eintragen → Status <b>„gebucht“</b> → Speichern. Dann verschwindet die Erinnerung.</li>
+      <li>Wird ein Termin verschoben, kommt zum neuen Datum wieder eine Erinnerung.</li>
+      <li>Versandte Erinnerungen erkennen Sie am Hinweis <b>„✉ versandt“</b> mit Datum (ToDo und Reiter „Hotels“).</li>
+    </ul>
+  </div>
+</div>
+
+<div class="step">
+  <div class="num">⚙️</div>
+  <div>
+    <h2 id="einstellungen">Einstellungen und E-Mail-Erinnerungen</h2>
+    <p class="kw"><b>Schlagwörter:</b> Einstellungen, Erinnerungs-Adresse, Absender, Bericht-Erinnerung, Kalender-Erinnerung</p>
+    <ul>
+      <li>Reiter <b class="ui">Terminplanung</b> → <b>Einstellungen</b>: E-Mail-Adresse für Erinnerungen, Link zur Numbers-Tabelle, optional Absender der automatischen E-Mails → <b class="ui">Einstellungen speichern</b>. Gilt auf allen Geräten.</li>
+      <li><b>Bericht:</b> <b class="ui">✉️ Erinnerung per E-Mail</b> öffnet Ihre Mail-App mit Betreff (Firma, Termindatum, Entwurfsdatum) – nur noch „Senden“ tippen. <b class="ui">📅 Erinnerung im Kalender</b> erstellt einen Kalendereintrag mit Alarm; zuweisen im Kalender über „Teilnehmer“.</li>
+      <li><b>Absender:</b> Mit dem Standard-Absender von Resend kommen automatische Mails nur an die Adresse Ihres Resend-Kontos. Für andere Empfänger in Resend unter <b class="ui">Domains</b> Ihre Domain bestätigen und den Absender in den Einstellungen eintragen.</li>
+    </ul>
+  </div>
+</div>
+
+
+<div class="step">
+  <div class="num">🔐</div>
+  <div>
+    <h2 id="zweifaktor">Anmeldung mit Zwei-Faktor-Code</h2>
+    <p class="kw"><b>Schlagwörter:</b> 2FA, Zwei-Faktor, MFA, TOTP, Code, Bestätigungscode, QR-Code, Passwörter-App, Authenticator, Anmeldung</p>
+    <p>Neben dem Passwort verlangt die App einen 6-stelligen Code aus einer Code-App. So kommt niemand an Ihre Daten, der nur Ihr Passwort kennt.</p>
+    <ol>
+      <li><b>Einmalig einrichten:</b> Nach der ersten Anmeldung zeigt die App <b>„Zwei-Faktor einrichten“</b> mit einem QR-Code.</li>
+      <li>Am Mac: Auf dem iPhone die App <b>„Passwörter“</b> öffnen (oder Google/Microsoft Authenticator) → Bestätigungscode hinzufügen → QR-Code scannen.</li>
+      <li>Auf dem iPhone/iPad selbst: auf <b class="ui">Auf diesem Gerät zur Code-App hinzufügen</b> tippen. Alternativ <b>„Oder Schlüssel von Hand eingeben“</b>.</li>
+      <li>Den angezeigten 6-stelligen Code eingeben → <b class="ui">Bestätigen</b>. Meldung: „Zwei-Faktor-Anmeldung eingerichtet“.</li>
+      <li><b>Danach:</b> Bei jeder Anmeldung und bei jedem Start der App den aktuellen Code aus dem Eintrag „Kundendatenbank“ eingeben. Solange die App geöffnet bleibt, wird nicht erneut gefragt.</li>
+    </ol>
+    <div class="box tip"><b>Tipp:</b> Die App „Passwörter“ synchronisiert die Codes über iCloud auf iPhone, iPad und Mac – Sie haben den Code auf jedem Ihrer Geräte. Jede Mitarbeiterin und jeder Mitarbeiter richtet den Code für das eigene Konto selbst ein.</div>
+    <div class="box warn"><b>Noch offen:</b> Sobald alle Benutzer die Zwei-Faktor-Anmeldung eingerichtet haben, führen Sie <code>supabase-erweiterung-15.sql</code> aus (Claude gibt Ihnen den Text). Erst dann verlangt auch die Datenbank selbst den Code – vorher schützt „nur“ die App.</div>
+  </div>
+</div>
+
+<div class="step">
+  <div class="num">✉️</div>
+  <div>
+    <h2 id="emails">E-Mails: übernehmen, archivieren, sichern, löschen</h2>
+    <p class="kw"><b>Schlagwörter:</b> E-Mail, Postfach, IMAP, Abruf, Archiv, archivieren, Papierkorb, löschen, PDF, iCloud Drive, Kundenordner, Ampel, Wunschtermin, Kriterien</p>
+    <ul>
+      <li><b>Automatischer Abruf:</b> Alle 10 Minuten holt die Datenbank passende E-Mails aus Ihren Postfächern (Kriterien unter <b class="ui">⚙️ Kriterien</b>), ordnet sie Kunden zu und prüft Wunschtermine: <b>grün</b> = frei, <b>gelb</b> = eingeschränkt (z. B. Wochenende), <b>rot</b> = belegt oder Feiertag – mit Ausweichterminen. <b class="ui">↻ Jetzt abrufen</b> holt sofort.</li>
+      <li><b class="ui">+ Termin anlegen</b> übernimmt Kunde und Wunschtermin in einen neuen Termin.</li>
+      <li><b class="ui">🗄 Archivieren</b>: Die E-Mail verschwindet aus der Liste und wird beim nächsten Abruf im Postfach in den Ordner <b>„Archiv“</b> verschoben.</li>
+      <li><b class="ui">☁︎ In iCloud sichern</b> erstellt ein PDF der E-Mail:
+        <br>– <b>iPhone/iPad:</b> Teilen-Menü → <b class="ui">In Dateien sichern</b> → iCloud Drive → Kundenordner wählen.
+        <br>– <b>Mac:</b> Safari speichert das PDF. Damit Safari nach dem Ordner fragt: <b class="ui">Safari → Einstellungen → Allgemein → Speicherort für Downloads: „Für jeden Download fragen“</b>. Sonst liegt das PDF in „Downloads“ und kann in den Kundenordner gezogen werden.</li>
+      <li><b class="ui">🗑 Löschen</b> → <b class="ui">Wirklich löschen?</b> bestätigen: Die E-Mail verschwindet aus der App und wird im Postfach in den <b>Papierkorb</b> verschoben.</li>
+      <li><b>Mehrere auf einmal:</b> Häkchen setzen (oder „Alle auswählen“) → <b class="ui">🗄 Markierte archivieren</b> bzw. <b class="ui">🗑 Markierte löschen</b>.</li>
+    </ul>
+  </div>
+</div>
+
+<div class="step">
+  <div class="num">📄</div>
+  <div>
+    <h2 id="jahresberichte">Jahresberichte und Rechnungsbetrag</h2>
+    <p class="kw"><b>Schlagwörter:</b> Gb-Kunde, Gefahrgutbeauftragter, Jahresbericht, UNIVELOP, Rechnungsbetrag, Onlineschulung IHK, Honorar, Pauschale, Stundensatz</p>
+    <ul>
+      <li>Im Kundenfenster eigener Kunden unter <b>Kundenart</b> <b>„Gb-Kunde“</b> anhaken – Strober-Gb-Kunden erscheinen automatisch.</li>
+      <li>Reiter <b class="ui">Jahresberichte</b> → Berichtsjahr wählen → je Kunde Datum für <b>Zuarbeit Daten</b>, <b>Bericht erstellt</b> und <b>Bericht verschickt</b> eintragen, Honorar „in der Pauschale“ oder „Bürotag“ mit Betrag; bei Strober zusätzlich <b>„in UNIVELOP erledigt“</b>. Filter nach Status und Auftraggeber, CSV-Export.</li>
+      <li><b>Onlineschulung IHK:</b> Im Termin Abrechnung nach Stunden, Halbtages- oder Tagespauschale wählen. Das berechnete Honorar wird automatisch als <b>Rechnungsbetrag (netto)</b> übernommen („· als Rechnungsbetrag übernommen“) – solange Sie den Betrag nicht von Hand geändert haben.</li>
+    </ul>
+  </div>
+</div>
+
+<div class="step">
+  <div class="num">📈</div>
+  <div>
+    <h2 id="auswertung">Kundenarten und Auswertung</h2>
+    <p class="kw"><b>Schlagwörter:</b> Kundenart, Auswertung, Prozent, Statistik, Kundenverteilung, Strober und Partner</p>
+    <ul>
+      <li><b>Eigene Kunden:</b> Im Kundenfenster eine oder mehrere Kundenarten anhaken: <b>Schulungskunde</b>, <b>Gb-Kunde</b>, <b>Beratungskunde</b>, <b>IHK-Kunde</b>.</li>
+      <li><b>Strober und Partner:</b> Gb-Kunde, Schulungskunde oder Onlineschulung IHK – wie bisher über die Kundenart beim Anlegen.</li>
+      <li>Reiter <b class="ui">Auswertung</b>: Anteil eigene Firma gegenüber Strober und Partner in Prozent, darunter die Verteilung nach Kundenart. Da ein Kunde mehrere Arten haben kann, ergeben die Unterpunkte zusammen mehr als 100 %.</li>
+    </ul>
+  </div>
+</div>
+
+<div class="step">
+  <div class="num">🛟</div>
+  <div>
+    <h2 id="sicherung">Automatische Sicherung</h2>
+    <p class="kw"><b>Schlagwörter:</b> Backup, Sicherung, Datensicherung, Wiederherstellen, Herunterladen, Sicherheit</p>
+    <ul>
+      <li><b>Alle 10 Minuten</b> sichert die Datenbank alle Änderungen, <b>täglich um ca. 2:47 Uhr</b> (Winterzeit) alle Daten komplett – im privaten Speicher Ihres Supabase-Projekts in Frankfurt. Sicherungen bleiben <b>30 Tage</b> erhalten.</li>
+      <li>Oben neben „Abmelden“ auf <b class="ui">Sicherheit</b> klicken: Dort stehen die letzte Sicherung, eventuelle Fehler und die Liste aller Sicherungen. Ein Klick lädt eine Sicherung als Datei herunter.</li>
+      <li><b class="ui">⟳ Jetzt komplett sichern</b> erstellt sofort eine Vollsicherung, z. B. vor größeren Änderungen.</li>
+      <li><b>Wiederherstellen:</b> Sicherungsdatei herunterladen und Claude geben, welcher Stand zurückgeholt werden soll. Claude erstellt daraus einen Text für den SQL Editor.</li>
+    </ul>
+  </div>
+</div>
+
+<h2 id="faq" style="margin-top:7mm">Häufige Fragen (FAQ)</h2>
+<div class="faqgrp">Anmeldung und Sicherheit</div>
+<div class="faq" id="faq1"><h3><span class="q">F1 </span><span>Warum fragt die App bei jedem Start nach einem Code?</span></h3><p>Das ist die Zwei-Faktor-Anmeldung: Passwort <b>und</b> 6-stelliger Code. Solange die App geöffnet bleibt, wird nicht erneut gefragt; nach dem Schließen oder Abmelden schon. Siehe <a class="ref" href="#zweifaktor">Zwei-Faktor-Code</a>.</p><p class="kw"><b>Schlagwörter:</b> 2FA, Code, Start, Anmeldung</p></div>
+<div class="faq" id="faq2"><h3><span class="q">F2 </span><span>Wo finde ich den 6-stelligen Code?</span></h3><p>In der App <b>„Passwörter“</b> (iPhone, iPad, Mac) bzw. Ihrer Authenticator-App im Eintrag <b>„Kundendatenbank“</b>. Der Code wechselt alle 30 Sekunden.</p><p class="kw"><b>Schlagwörter:</b> Passwörter-App, Authenticator, Bestätigungscode</p></div>
+<div class="faq" id="faq3"><h3><span class="q">F3 </span><span>Ich habe mein iPhone verloren oder die Code-App gelöscht – wie komme ich wieder hinein?</span></h3><p>Supabase → <b class="ui">Authentication</b> → <b class="ui">Users</b> → Benutzer öffnen → den Faktor (MFA) löschen. Bei der nächsten Anmeldung zeigt die App wieder den QR-Code zum Einrichten.</p><p class="kw"><b>Schlagwörter:</b> Handy verloren, gesperrt, MFA zurücksetzen</p></div>
+<div class="faq" id="faq4"><h3><span class="q">F4 </span><span>Ich habe mein Passwort vergessen.</span></h3><p>In der App „Passwort vergessen?“ antippen und dem Link in der E-Mail folgen. Alternativ in Supabase unter Benutzerverwaltung ein neues Passwort setzen.</p><p class="kw"><b>Schlagwörter:</b> Passwort, zurücksetzen</p></div>
+<div class="faq" id="faq5"><h3><span class="q">F5 </span><span>Kann jemand Fremdes meine Daten sehen?</span></h3><p>Nein. Daten sieht nur, wer angemeldet ist, auf der Freigabeliste der Datenbank steht und – in der App – den Code eingegeben hat. Nach <a class="ref" href="#zweifaktor">SQL-Erweiterung 15</a> prüft auch die Datenbank selbst den Code.</p><p class="kw"><b>Schlagwörter:</b> Datenschutz, Zugriffsschutz, Freigabeliste</p></div>
+<div class="faqgrp">Updates</div>
+<div class="faq" id="faq6"><h3><span class="q">F6 </span><span>Die App zeigt nach einer Veröffentlichung noch die alte Versionsnummer.</span></h3><p>1–2 Minuten nach der Veröffentlichung warten, dann die App ganz schließen und neu öffnen (iPhone/iPad: wegwischen; Mac: ⌘Q). Seit Version 26.12.19 kommt das Update dann sofort. Siehe <a class="ref" href="#s6">Neue Version auf den Geräten</a>.</p><p class="kw"><b>Schlagwörter:</b> Update, Version, alte Version, Cache</p></div>
+<div class="faq" id="faq7"><h3><span class="q">F7 </span><span>Muss ich die eigene App (iPhone/iPad/Mac) neu installieren, wenn sich etwas ändert?</span></h3><p>In der Regel nicht. Sie lädt die Web-App und übernimmt neue Versionen automatisch. Ein neuer App-Build ist nur bei Änderungen an Face ID, Kalender oder Mitteilungen nötig.</p><p class="kw"><b>Schlagwörter:</b> TestFlight, App Store, Xcode</p></div>
+<div class="faqgrp">E-Mails</div>
+<div class="faq" id="faq8"><h3><span class="q">F8 </span><span>Warum erscheint eine E-Mail nicht in der App?</span></h3><p>Der Abruf läuft alle 10 Minuten; <b class="ui">↻ Jetzt abrufen</b> holt sofort. Es erscheinen nur E-Mails, die zu den <b class="ui">⚙️ Kriterien</b> passen. Oben im Reiter steht der Stand je Postfach – bei Fehlern dort nachsehen.</p><p class="kw"><b>Schlagwörter:</b> Abruf, Kriterien, fehlt</p></div>
+<div class="faq" id="faq9"><h3><span class="q">F9 </span><span>Was passiert beim Archivieren oder Löschen im Postfach?</span></h3><p>Die E-Mail verschwindet sofort aus der App. Beim nächsten Abruf (spätestens nach 10 Minuten) wird sie im Postfach in den Ordner <b>„Archiv“</b> bzw. in den <b>Papierkorb</b> verschoben – nicht endgültig gelöscht. Aus dem Papierkorb lässt sie sich im Mailprogramm wiederherstellen.</p><p class="kw"><b>Schlagwörter:</b> Archiv, Papierkorb, wiederherstellen</p></div>
+<div class="faq" id="faq10"><h3><span class="q">F10 </span><span>Wie lege ich eine E-Mail im Kundenordner in iCloud Drive ab?</span></h3><p><b class="ui">☁︎ In iCloud sichern</b>: iPhone/iPad → <b class="ui">In Dateien sichern</b> → Kundenordner. Mac → Safari-Einstellung „Für jeden Download fragen“, dann den Kundenordner wählen. Siehe <a class="ref" href="#emails">E-Mails</a>.</p><p class="kw"><b>Schlagwörter:</b> PDF, iCloud Drive, Kundenordner, Download</p></div>
+<div class="faq" id="faq11"><h3><span class="q">F11 </span><span>Was bedeutet die Ampel bei Terminanfragen?</span></h3><p><b>Grün</b>: Tag frei. <b>Gelb</b>: eingeschränkt, z. B. Wochenende oder regionaler Feiertag. <b>Rot</b>: belegt oder Feiertag – die App schlägt Ausweichtermine vor. <b>Grau</b>: Wunschtermin liegt in der Vergangenheit.</p><p class="kw"><b>Schlagwörter:</b> Ampel, Wunschtermin, Ausweichtermin, Feiertag</p></div>
+<div class="faqgrp">Kunden, Termine, Berichte</div>
+<div class="faq" id="faq12"><h3><span class="q">F12 </span><span>Wie erscheint ein Kunde im Reiter „Jahresberichte“?</span></h3><p>Eigene Kunden: im Kundenfenster unter Kundenart <b>„Gb-Kunde“</b> anhaken. Strober-und-Partner-Kunden mit Kundenart Gb-Kunde erscheinen automatisch.</p><p class="kw"><b>Schlagwörter:</b> Gb-Kunde, Jahresbericht, Gefahrgutbeauftragter</p></div>
+<div class="faq" id="faq13"><h3><span class="q">F13 </span><span>Warum ändert sich der Rechnungsbetrag von selbst?</span></h3><p>Bei Onlineschulungen IHK übernimmt die App das berechnete Honorar als Rechnungsbetrag und führt ihn bei Änderungen nach. Tragen Sie einen anderen Betrag von Hand ein, bleibt Ihr Betrag stehen.</p><p class="kw"><b>Schlagwörter:</b> Rechnungsbetrag, Honorar, Onlineschulung IHK</p></div>
+<div class="faq" id="faq14"><h3><span class="q">F14 </span><span>Entstehen beim erneuten Numbers-Import doppelte Termine?</span></h3><p>Nein. Vorhandene Termine werden erkannt („vorhanden“) und nicht erneut angelegt. Siehe <a class="ref" href="#numbers">Termine aus Numbers</a>.</p><p class="kw"><b>Schlagwörter:</b> Numbers, Import, Doppelungen</p></div>
+<div class="faq" id="faq15"><h3><span class="q">F15 </span><span>Warum ergeben die Prozentwerte in der Auswertung mehr als 100 %?</span></h3><p>Ein eigener Kunde kann mehrere Kundenarten haben (z. B. Schulung und Gb) und zählt dann in beiden Zeilen. Kunden ohne Kundenart erscheinen als „Ohne Kundenart“.</p><p class="kw"><b>Schlagwörter:</b> Auswertung, Prozent, Kundenart</p></div>
+<div class="faq" id="faq16"><h3><span class="q">F16 </span><span>Zwei Geräte haben denselben Datensatz gleichzeitig bearbeitet.</span></h3><p>Die App fragt nach: „Meine Fassung speichern“ überschreibt die andere, „Aktuelle Fassung laden“ verwirft Ihre Eingabe.</p><p class="kw"><b>Schlagwörter:</b> Konflikt, gleichzeitig, anderes Gerät</p></div>
+<div class="faqgrp">Daten und Sicherung</div>
+<div class="faq" id="faq17"><h3><span class="q">F17 </span><span>Wie oft werden meine Daten gesichert, und wo?</span></h3><p>Alle 10 Minuten die Änderungen, täglich alles – im privaten Speicher Ihres Supabase-Projekts in Frankfurt, 30 Tage lang. Siehe <a class="ref" href="#sicherung">Automatische Sicherung</a>.</p><p class="kw"><b>Schlagwörter:</b> Backup, Sicherung, Speicherort</p></div>
+<div class="faq" id="faq18"><h3><span class="q">F18 </span><span>Wie hole ich einen alten Stand zurück?</span></h3><p>Im Fenster <b class="ui">Sicherheit</b> die passende Sicherung herunterladen und Claude schreiben, was zurückgeholt werden soll. Claude erstellt einen SQL-Text dafür.</p><p class="kw"><b>Schlagwörter:</b> Wiederherstellen, Restore, gelöscht</p></div>
+<div class="faq" id="faq19"><h3><span class="q">F19 </span><span>„Keine Verbindung zur Datenbank“ – sind meine Daten weg?</span></h3><p>Nein. Die App zeigt dann eine Lesekopie. Ursache ist meist fehlendes Internet oder ein pausiertes Supabase-Projekt (nach 7 Tagen ohne Nutzung): in Supabase <b class="ui">Restore project</b>.</p><p class="kw"><b>Schlagwörter:</b> offline, Lesekopie, pausiert</p></div>
+<div class="faqgrp">Änderungen an der App</div>
+<div class="faq" id="faq20"><h3><span class="q">F20 </span><span>Wie bekomme ich eine neue Funktion?</span></h3><p>Neue Claude-Sitzung starten, Wunsch beschreiben, ggf. SQL-Text ausführen, „Ja, bitte veröffentlichen“. Siehe <a class="ref" href="#ablauf">Der Ablauf im Detail</a>.</p><p class="kw"><b>Schlagwörter:</b> neue Funktion, Änderung, Claude</p></div>
+<div class="faq" id="faq21"><h3><span class="q">F21 </span><span>Was darf ich Claude nie geben?</span></h3><p>Datenbank-Passwort, Supabase-Schlüssel mit „secret“ oder „service_role“, Resend-Schlüssel (re_…), Anmelde-Passwörter und Postfach-Passwörter. Solche Werte tragen Sie selbst in Supabase ein.</p><p class="kw"><b>Schlagwörter:</b> Passwort, Schlüssel, geheim, Secret</p></div>
+
+<!-- ==================== FEHLER ==================== -->
+<h2 id="fehler" style="margin-top:7mm">Mögliche Fehler und Lösungen</h2>
+<div class="errgroup"><h3 class="cath" id="f-sql">Supabase SQL Editor</h3></div>
+<table class="errors">
+  <tr><th>Was Sie sehen</th><th>Ursache</th><th>Lösung</th></tr>
+  <tr><td>Hinweis „Logs now run on a ClickHouse-backed engine“<span class="mono">Only singular query allowed</span><span class="mono">sql parser error: Expected: end of statement</span></td><td>Die Abfrage läuft gegen die Protokolle, nicht gegen die Datenbank. Es wurde nichts verändert.</td><td>Oben rechts <b class="ui">Logs ⌄</b> → <b class="ui">Primary Database</b>. Nicht „Rewrite with Assistant“ oder „Debug with Assistant“ klicken. Dann erneut <b class="ui">Run</b>.</td></tr>
+  <tr><td><span class="mono">relation "public.kunden" does not exist</span></td><td>Falsches Supabase-Projekt geöffnet (z. B. „jnznarf's Project“).</td><td>Oben auf den Projektnamen klicken und das Projekt mit <code>skuzrkzexginnldugmpo</code> in der Adresse wählen, oder die SQL-Editor-Adresse von Seite 1 öffnen.</td></tr>
+  <tr><td>Rückfrage „potentially destructive operation“</td><td>Supabase warnt vorsorglich bei Änderungen an Tabellen.</td><td>Bei Texten von Claude: <b class="ui">Run this query</b>. Die Texte löschen keine Daten.</td></tr>
+  <tr><td><span class="mono">column … already exists</span> oder „Constraint existiert“</td><td>Der Text wurde schon einmal ausgeführt.</td><td>Unbedenklich. Claudes Texte lassen sich mehrfach ausführen; meldet einer trotzdem diesen Fehler, Screenshot an Claude.</td></tr>
+  <tr><td>Andere rote Meldung, z. B. <span class="mono">syntax error at or near …</span></td><td>Text unvollständig kopiert oder Teil fehlt.</td><td>Feld leeren (⌘A, Entf), den ganzen Text erneut kopieren und einfügen. Bleibt der Fehler: Screenshot an Claude.</td></tr>
+
+</table>
+<div class="errgroup"><h3 class="cath" id="f-claude">Claude Code</h3></div>
+<table class="errors">
+  <tr><th>Was Sie sehen</th><th>Ursache</th><th>Lösung</th></tr>
+  <tr><td>Claude meldet, das Repository sei nicht erreichbar<span class="mono">not in this session's authorized repository set</span></td><td>Sitzung ohne Repository gestartet.</td><td>Neue Sitzung starten und dabei <code>jnznarf/kundendatenbank-schulungen</code> auswählen.</td></tr>
+  <tr><td>Claude kann Datenbank oder App nicht prüfen<span class="mono">CONNECT tunnel failed, response 403</span></td><td>Falsche Umgebung gewählt (z. B. „Default“).</td><td>Neue Sitzung mit Umgebung <b class="ui">kundendatenbank-schulungen</b> starten.</td></tr>
+  <tr><td>GitHub verweigert Claude den Zugriff</td><td>Claudes GitHub-App hat keinen Zugriff auf das Repository.</td><td><code>github.com/settings/installations</code> → bei Claude <b class="ui">Configure</b> → Repository hinzufügen → <b class="ui">Save</b>. Danach neue Sitzung.</td></tr>
+  <tr><td>Claude fragt vor dem Veröffentlichen nach</td><td>Gewollt: Änderungen an der Live-App brauchen Ihre Zustimmung.</td><td>„Ja, bitte veröffentlichen“ schreiben.</td></tr>
+
+</table>
+<div class="errgroup"><h3 class="cath" id="f-pages">Veröffentlichung (GitHub Pages)</h3></div>
+<table class="errors">
+  <tr><th>Was Sie sehen</th><th>Ursache</th><th>Lösung</th></tr>
+  <tr><td>Neue Funktion fehlt, oben steht noch die alte Versionsnummer</td><td>GitHub Pages ist noch nicht fertig, oder das Gerät hat noch nicht nach Updates gesucht.</td><td>1–2 Minuten warten. App ganz schließen und neu öffnen (iPhone/iPad) bzw. ⌘Q und neu starten (Mac).</td></tr>
+  <tr><td>Veröffentlichung bleibt aus</td><td>Der Veröffentlichungsvorgang bei GitHub ist fehlgeschlagen.</td><td>Repository → Reiter <b class="ui">Actions</b> → „pages build and deployment“: Bei rotem ✗ den Eintrag öffnen → <b class="ui">Re-run all jobs</b>. Hilft das nicht: Screenshot an Claude.</td></tr>
+  <tr><td>„404 – There isn’t a GitHub Pages site here“</td><td>GitHub Pages ist ausgeschaltet oder auf einen falschen Zweig eingestellt.</td><td><code>…/settings/pages</code> öffnen: Source „Deploy from a branch“, Branch <code>main</code> und <code>/ (root)</code> → <b class="ui">Save</b>.</td></tr>
+  <tr><td>Alte Adresse <code>…netlify.app</code> zeigt eine veraltete Version</td><td>Die App ist umgezogen; Netlify wird nicht mehr genutzt.</td><td>Nur noch die neue Adresse verwenden (siehe Seite 1). Alte App-Symbole auf den Geräten löschen.</td></tr>
+</table>
+<div class="errgroup"><h3 class="cath" id="f-neu">Neue Funktionen</h3></div>
+<table class="errors">
+  <tr><th>Was Sie sehen</th><th>Ursache</th><th>Lösung</th></tr>
+  <tr><td>Nach der Anmeldung sind keine Kunden oder Termine zu sehen</td><td>Die E-Mail-Adresse steht nicht auf der Freigabeliste.</td><td>Im SQL Editor freigeben (siehe „Laufender Betrieb → Neue Mitarbeiterin“).</td></tr>
+  <tr><td>„Bitte zuerst … die E-Mail-Adresse für Erinnerungen eintragen“</td><td>Keine Erinnerungs-Adresse hinterlegt.</td><td><b class="ui">Terminplanung → Einstellungen</b> → Adresse eintragen → speichern.</td></tr>
+  <tr><td>Numbers-Import: „keine Termine gefunden“</td><td>Falsche Datei gewählt (z. B. die kleine Tabelle „Jahresrechnung“).</td><td>Die Datei „Termin JJJJ-Tabelle 1.csv“ des Jahresblatts wählen.</td></tr>
+  <tr><td>„Tabelle öffnen“ zeigt nur den Finder / iCloud Drive</td><td>Die Datei liegt nur in iCloud und ist auf dem Mac nicht geladen.</td><td>Im Finder in iCloud Drive auf die Datei rechtsklicken → <b class="ui">Geladen lassen</b>. Danach öffnet sie sich direkt.</td></tr>
+  <tr><td>Einstellungen sind nach dem Speichern wieder leer</td><td>Ältere App-Version (vor 26.12.04).</td><td>App ganz schließen und neu öffnen, bis oben mindestens „Version 26.12.07“ steht.</td></tr>
+  <tr><td>Numbers-Import: „Kunde fehlt“</td><td>Firmenname in Numbers weicht vom Namen in der App ab.</td><td>Unter „1. Kunden zuordnen“ den richtigen Kunden auswählen.</td></tr>
+  <tr><td>Automatische Hotel-Mail kommt nicht</td><td>Schlüssel ungültig, Adresse fehlt oder Absender nicht erlaubt.</td><td>Im SQL Editor <code>select status_code, content::text from net._http_response order by created desc limit 3;</code> – <b>401</b>: neuer Resend-Schlüssel (alten mit <code>delete from vault.secrets where name = 'resend_api_key';</code> löschen, neuen mit <code>select vault.create_secret('…', 'resend_api_key');</code> speichern). <b>403</b>: Domain in Resend bestätigen. Test: <code>select public.hotel_erinnerungen_senden(true);</code></td></tr>
+</table>
+<div class="errgroup"><h3 class="cath" id="f-app">In der App</h3></div>
+<table class="errors">
+  <tr><th>Was Sie sehen</th><th>Ursache</th><th>Lösung</th></tr>
+  <tr><td>Seite „Einrichtung“ statt Anmeldung</td><td>Verbindungsdaten in <code>config.js</code> fehlen.</td><td>Claude bitten, <code>config.js</code> zu prüfen. Die Einrichtungsmaske nicht ausfüllen (gilt nur für ein Gerät).</td></tr>
+  <tr><td><span class="mono">Speichern fehlgeschlagen: … column … does not exist</span></td><td>Neue App-Version ist online, der SQL-Text wurde aber noch nicht ausgeführt.</td><td>Schritt 4 nachholen. Danach funktioniert das Speichern sofort.</td></tr>
+  <tr><td>„Keine Verbindung zur Datenbank“ / Lesekopie</td><td>Kein Internet – oder das kostenlose Supabase-Projekt ist nach 7 Tagen ohne Nutzung pausiert.</td><td>Internet prüfen. Sonst Supabase öffnen → beim Projekt <b class="ui">Restore project</b>. Daten bleiben erhalten.</td></tr>
+  <tr><td>„E-Mail oder Passwort ist falsch“</td><td>Tippfehler oder Passwort vergessen.</td><td>„Passwort vergessen?“ in der App, oder in Supabase unter Benutzerverwaltung → Benutzer → Passwort zurücksetzen.</td></tr>
+  <tr><td>Link aus „Passwort vergessen“-Mail führt ins Leere</td><td>Falsche „Site URL“ in Supabase.</td><td>Supabase → <b class="ui">Authentication</b> → <b class="ui">URL Configuration</b> → Site URL = Ihre App-Adresse.</td></tr>
+  <tr><td>„Dieser Datensatz wurde inzwischen auf einem anderen Gerät geändert“</td><td>Gewollt: Zwei Geräte haben denselben Datensatz gleichzeitig bearbeitet.</td><td>„Meine Fassung speichern“ (überschreibt die andere) oder „Aktuelle Fassung laden“.</td></tr>
+  <tr><td>Code wird abgelehnt</td><td>Falscher Eintrag in der Code-App oder Uhrzeit des Geräts falsch.</td><td>Code aus dem Eintrag „Kundendatenbank“ nehmen, auf den nächsten Code warten. Uhrzeit auf „automatisch“ stellen.</td></tr>
+  <tr><td>Handy verloren / Code-App gelöscht</td><td>Ohne Code ist keine Anmeldung möglich.</td><td>Supabase → <b class="ui">Authentication</b> → <b class="ui">Users</b> → Benutzer öffnen → Faktor (MFA) löschen. Bei der nächsten Anmeldung neu einrichten.</td></tr>
+  <tr><td>„Archivieren / Löschen ist noch nicht eingerichtet“</td><td>SQL-Erweiterung 13 bzw. 14 fehlt.</td><td>Den genannten SQL-Text ausführen (Claude gibt ihn Ihnen erneut).</td></tr>
+  <tr><td>E-Mail bleibt im Postfach, in der App steht ein Fehler</td><td>Die E-Mail wurde im Postfach schon verschoben oder gelöscht.</td><td>Unbedenklich – im Mailprogramm prüfen und ggf. von Hand verschieben.</td></tr>
+  <tr><td>Am Mac kommt beim PDF keine Ordnerauswahl</td><td>Safari speichert ohne Nachfrage in „Downloads“.</td><td>Safari → Einstellungen → Allgemein → „Für jeden Download fragen“. Oder das PDF aus „Downloads“ in den Kundenordner ziehen.</td></tr>
+  <tr><td>Fenster „Sicherheit“: „Noch keine Sicherung erfolgt“ oder Fehler</td><td>Sicherungs-Funktion fehlt oder ist gestört.</td><td>Screenshot an Claude. Die Funktion heißt in Supabase <code>quick-service</code> (Edge Functions).</td></tr>
+  <tr><td>„Zahlung offen“ erscheint nicht</td><td>Gewollt: nur wenn ein Rechnungsdatum eingetragen ist.</td><td>Rechnungsdatum beim Termin eintragen.</td></tr>
+</table>
+
+<div class="betrieb"><h2 id="betrieb" style="margin-top:6mm">Laufender Betrieb</h2>
+<table>
+  <tr><th>Aufgabe</th><th>So geht’s</th></tr>
+  <tr><td>Datensicherung</td><td><b>Automatisch</b> alle 10 Minuten und täglich komplett (siehe „Automatische Sicherung“). Kurz im Fenster <b class="ui">Sicherheit</b> prüfen, ob die letzte Sicherung aktuell ist. Zusätzlich gelegentlich <b class="ui">CSV-Export</b> oder eine Sicherung herunterladen und außerhalb aufbewahren.</td></tr>
+  <tr><td>Neue Mitarbeiterin / neuer Mitarbeiter</td><td><b>Zwei Schritte:</b> 1. Supabase → <b class="ui">Authentication</b> → <b class="ui">Users</b> → <b class="ui">Add user</b> → <b class="ui">Create new user</b>, „Auto Confirm User“ angehakt lassen. 2. Im SQL Editor freigeben (Adresse in Kleinbuchstaben):<br><code>insert into public.erlaubte_benutzer(email) values ('name@firma.de');</code><br>Bei der ersten Anmeldung richtet die Person den Zwei-Faktor-Code ein.</td></tr>
+  <tr><td>Mitarbeiter scheidet aus</td><td>Supabase → <b class="ui">Authentication</b> → <b class="ui">Users</b> → Benutzer löschen, und im SQL Editor:<br><code>delete from public.erlaubte_benutzer where email = 'name@firma.de';</code></td></tr>
+  <tr><td>Hotel-Erinnerung prüfen</td><td>Testmail: <code>select public.hotel_erinnerungen_senden(true);</code> · Zeitplan: <code>select jobname, schedule, active from cron.job;</code></td></tr>
+  <tr><td>App auf neuem Gerät</td><td>Mac (Safari): <b class="ui">Ablage → Zum Dock hinzufügen</b>. iPhone/iPad (Safari): <b class="ui">Teilen → Zum Home-Bildschirm</b>. Danach in der App anmelden. Alternativ die eigene App über TestFlight installieren (siehe App-Anleitung).</td></tr>
+  <tr><td>Daten aus Excel/Numbers übernehmen</td><td>Termine aus der Terminplanung: selbst über den Reiter <b class="ui">Terminplanung</b> (siehe oben). Andere Daten: Datei an Claude schicken; Claude erstellt einen Import-Text für den SQL Editor. Kundendaten landen dabei nicht auf GitHub.</td></tr>
+</table></div>
+
+<h2 id="stichwort" style="break-before:page">Stichwortverzeichnis A–Z</h2><p class="kw" style="margin:0 0 3mm">Begriff oder Seitenzahl anklicken, um zur Stelle zu springen. F = Frage im FAQ.</p><div class="idx">
+<div class="bu">A</div>
+<div class="e"><a href="#zweifaktor"><span class="w">Abmelden</span></a><span><a href="#zweifaktor" class="pg" data-ziel="zweifaktor"></a></span></div>
+<div class="e"><a href="#emails"><span class="w">Abruf (E-Mails)</span></a><span><a href="#emails" class="pg" data-ziel="emails"></a> <a href="#faq8" class="pg" data-ziel="faq8"></a></span></div>
+<div class="e"><a href="#einstellungen"><span class="w">Absender (E-Mail)</span></a><span><a href="#einstellungen" class="pg" data-ziel="einstellungen"></a></span></div>
+<div class="e"><a href="#adressen"><span class="w">Adressen</span></a><span><a href="#adressen" class="pg" data-ziel="adressen"></a></span></div>
+<div class="e"><a href="#emails"><span class="w">Ampel</span></a><span><a href="#emails" class="pg" data-ziel="emails"></a> <a href="#faq11" class="pg" data-ziel="faq11"></a></span></div>
+<div class="e"><a href="#ablauf"><span class="w">Änderung beauftragen</span></a><span><a href="#ablauf" class="pg" data-ziel="ablauf"></a> <a href="#faq20" class="pg" data-ziel="faq20"></a></span></div>
+<div class="e"><a href="#rueck"><span class="w">Änderung rückgängig</span></a><span><a href="#rueck" class="pg" data-ziel="rueck"></a></span></div>
+<div class="e"><a href="#emails"><span class="w">Archivieren</span></a><span><a href="#emails" class="pg" data-ziel="emails"></a> <a href="#faq9" class="pg" data-ziel="faq9"></a></span></div>
+<div class="e"><a href="#faq11"><span class="w">Ausweichtermin</span></a><span><a href="#faq11" class="pg" data-ziel="faq11"></a></span></div>
+<div class="e"><a href="#auswertung"><span class="w">Auswertung</span></a><span><a href="#auswertung" class="pg" data-ziel="auswertung"></a> <a href="#faq15" class="pg" data-ziel="faq15"></a></span></div>
+<div class="e"><a href="#zweifaktor"><span class="w">Authenticator</span></a><span><a href="#zweifaktor" class="pg" data-ziel="zweifaktor"></a> <a href="#faq2" class="pg" data-ziel="faq2"></a></span></div>
+<div class="bu">B</div>
+<div class="e"><a href="#sicherung"><span class="w">Backup → Sicherung</span></a><span><a href="#sicherung" class="pg" data-ziel="sicherung"></a> <a href="#faq17" class="pg" data-ziel="faq17"></a></span></div>
+<div class="e"><a href="#einstellungen"><span class="w">Bericht-Erinnerung</span></a><span><a href="#einstellungen" class="pg" data-ziel="einstellungen"></a></span></div>
+<div class="e"><a href="#zweifaktor"><span class="w">Bestätigungscode</span></a><span><a href="#zweifaktor" class="pg" data-ziel="zweifaktor"></a> <a href="#faq2" class="pg" data-ziel="faq2"></a></span></div>
+<div class="bu">C</div>
+<div class="e"><a href="#s1"><span class="w">Claude Code</span></a><span><a href="#s1" class="pg" data-ziel="s1"></a> <a href="#f-claude" class="pg" data-ziel="f-claude"></a></span></div>
+<div class="e"><a href="#betrieb"><span class="w">CSV-Export</span></a><span><a href="#betrieb" class="pg" data-ziel="betrieb"></a></span></div>
+<div class="e"><a href="#numbers"><span class="w">CSV-Import (Numbers)</span></a><span><a href="#numbers" class="pg" data-ziel="numbers"></a> <a href="#f-neu" class="pg" data-ziel="f-neu"></a></span></div>
+<div class="bu">D</div>
+<div class="e"><a href="#s4"><span class="w">Datenbank erweitern</span></a><span><a href="#s4" class="pg" data-ziel="s4"></a> <a href="#f-sql" class="pg" data-ziel="f-sql"></a></span></div>
+<div class="e"><a href="#faq5"><span class="w">Datenschutz</span></a><span><a href="#faq5" class="pg" data-ziel="faq5"></a></span></div>
+<div class="e"><a href="#faq14"><span class="w">Doppelte Termine</span></a><span><a href="#faq14" class="pg" data-ziel="faq14"></a></span></div>
+<div class="bu">E</div>
+<div class="e"><a href="#emails"><span class="w">E-Mails</span></a><span><a href="#emails" class="pg" data-ziel="emails"></a></span></div>
+<div class="e"><a href="#einstellungen"><span class="w">Einstellungen</span></a><span><a href="#einstellungen" class="pg" data-ziel="einstellungen"></a></span></div>
+<div class="bu">F</div>
+<div class="e"><a href="#funktionen"><span class="w">Face ID</span></a><span><a href="#funktionen" class="pg" data-ziel="funktionen"></a></span></div>
+<div class="e"><a href="#fehler"><span class="w">Fehler</span></a><span><a href="#fehler" class="pg" data-ziel="fehler"></a></span></div>
+<div class="e"><a href="#faq11"><span class="w">Feiertag</span></a><span><a href="#faq11" class="pg" data-ziel="faq11"></a></span></div>
+<div class="bu">G</div>
+<div class="e"><a href="#jahresberichte"><span class="w">Gb-Kunde</span></a><span><a href="#jahresberichte" class="pg" data-ziel="jahresberichte"></a> <a href="#faq12" class="pg" data-ziel="faq12"></a></span></div>
+<div class="e"><a href="#adressen"><span class="w">Geheime Schlüssel</span></a><span><a href="#adressen" class="pg" data-ziel="adressen"></a> <a href="#faq21" class="pg" data-ziel="faq21"></a></span></div>
+<div class="e"><a href="#s5"><span class="w">GitHub Pages</span></a><span><a href="#s5" class="pg" data-ziel="s5"></a> <a href="#f-pages" class="pg" data-ziel="f-pages"></a></span></div>
+<div class="bu">H</div>
+<div class="e"><a href="#faq3"><span class="w">Handy verloren</span></a><span><a href="#faq3" class="pg" data-ziel="faq3"></a> <a href="#f-app" class="pg" data-ziel="f-app"></a></span></div>
+<div class="e"><a href="#jahresberichte"><span class="w">Honorar</span></a><span><a href="#jahresberichte" class="pg" data-ziel="jahresberichte"></a> <a href="#faq13" class="pg" data-ziel="faq13"></a></span></div>
+<div class="e"><a href="#hotels"><span class="w">Hotelbuchung</span></a><span><a href="#hotels" class="pg" data-ziel="hotels"></a></span></div>
+<div class="bu">I</div>
+<div class="e"><a href="#emails"><span class="w">iCloud Drive</span></a><span><a href="#emails" class="pg" data-ziel="emails"></a> <a href="#faq10" class="pg" data-ziel="faq10"></a></span></div>
+<div class="e"><a href="#auswertung"><span class="w">IHK-Kunde</span></a><span><a href="#auswertung" class="pg" data-ziel="auswertung"></a></span></div>
+<div class="bu">J</div>
+<div class="e"><a href="#jahresberichte"><span class="w">Jahresberichte</span></a><span><a href="#jahresberichte" class="pg" data-ziel="jahresberichte"></a></span></div>
+<div class="bu">K</div>
+<div class="e"><a href="#numbers"><span class="w">Kalender</span></a><span><a href="#numbers" class="pg" data-ziel="numbers"></a> <a href="#funktionen" class="pg" data-ziel="funktionen"></a></span></div>
+<div class="e"><a href="#faq16"><span class="w">Konflikt (zwei Geräte)</span></a><span><a href="#faq16" class="pg" data-ziel="faq16"></a> <a href="#f-app" class="pg" data-ziel="f-app"></a></span></div>
+<div class="e"><a href="#emails"><span class="w">Kriterien (E-Mail)</span></a><span><a href="#emails" class="pg" data-ziel="emails"></a> <a href="#faq8" class="pg" data-ziel="faq8"></a></span></div>
+<div class="e"><a href="#auswertung"><span class="w">Kundenart</span></a><span><a href="#auswertung" class="pg" data-ziel="auswertung"></a></span></div>
+<div class="e"><a href="#emails"><span class="w">Kundenordner</span></a><span><a href="#emails" class="pg" data-ziel="emails"></a> <a href="#faq10" class="pg" data-ziel="faq10"></a></span></div>
+<div class="bu">L</div>
+<div class="e"><a href="#emails"><span class="w">Löschen (E-Mails)</span></a><span><a href="#emails" class="pg" data-ziel="emails"></a> <a href="#faq9" class="pg" data-ziel="faq9"></a></span></div>
+<div class="bu">M</div>
+<div class="e"><a href="#zweifaktor"><span class="w">MFA → Zwei-Faktor</span></a><span><a href="#zweifaktor" class="pg" data-ziel="zweifaktor"></a> <a href="#faq3" class="pg" data-ziel="faq3"></a></span></div>
+<div class="e"><a href="#betrieb"><span class="w">Mitarbeiter anlegen</span></a><span><a href="#betrieb" class="pg" data-ziel="betrieb"></a></span></div>
+<div class="bu">N</div>
+<div class="e"><a href="#numbers"><span class="w">Numbers</span></a><span><a href="#numbers" class="pg" data-ziel="numbers"></a></span></div>
+<div class="bu">O</div>
+<div class="e"><a href="#faq19"><span class="w">Offline / Lesekopie</span></a><span><a href="#faq19" class="pg" data-ziel="faq19"></a> <a href="#f-app" class="pg" data-ziel="f-app"></a></span></div>
+<div class="e"><a href="#jahresberichte"><span class="w">Onlineschulung IHK</span></a><span><a href="#jahresberichte" class="pg" data-ziel="jahresberichte"></a></span></div>
+<div class="bu">P</div>
+<div class="e"><a href="#emails"><span class="w">Papierkorb</span></a><span><a href="#emails" class="pg" data-ziel="emails"></a> <a href="#faq9" class="pg" data-ziel="faq9"></a></span></div>
+<div class="e"><a href="#faq4"><span class="w">Passwort vergessen</span></a><span><a href="#faq4" class="pg" data-ziel="faq4"></a> <a href="#f-app" class="pg" data-ziel="f-app"></a></span></div>
+<div class="e"><a href="#zweifaktor"><span class="w">Passwörter-App</span></a><span><a href="#zweifaktor" class="pg" data-ziel="zweifaktor"></a> <a href="#faq2" class="pg" data-ziel="faq2"></a></span></div>
+<div class="e"><a href="#emails"><span class="w">PDF sichern</span></a><span><a href="#emails" class="pg" data-ziel="emails"></a> <a href="#faq10" class="pg" data-ziel="faq10"></a></span></div>
+<div class="bu">Q</div>
+<div class="e"><a href="#zweifaktor"><span class="w">QR-Code</span></a><span><a href="#zweifaktor" class="pg" data-ziel="zweifaktor"></a></span></div>
+<div class="bu">R</div>
+<div class="e"><a href="#jahresberichte"><span class="w">Rechnungsbetrag</span></a><span><a href="#jahresberichte" class="pg" data-ziel="jahresberichte"></a> <a href="#faq13" class="pg" data-ziel="faq13"></a></span></div>
+<div class="e"><a href="#hotels"><span class="w">Resend</span></a><span><a href="#hotels" class="pg" data-ziel="hotels"></a> <a href="#f-neu" class="pg" data-ziel="f-neu"></a></span></div>
+<div class="bu">S</div>
+<div class="e"><a href="#sicherung"><span class="w">Sicherheit (Fenster)</span></a><span><a href="#sicherung" class="pg" data-ziel="sicherung"></a></span></div>
+<div class="e"><a href="#sicherung"><span class="w">Sicherung</span></a><span><a href="#sicherung" class="pg" data-ziel="sicherung"></a> <a href="#faq17" class="pg" data-ziel="faq17"></a> <a href="#betrieb" class="pg" data-ziel="betrieb"></a></span></div>
+<div class="e"><a href="#s4"><span class="w">SQL Editor</span></a><span><a href="#s4" class="pg" data-ziel="s4"></a> <a href="#f-sql" class="pg" data-ziel="f-sql"></a></span></div>
+<div class="e"><a href="#auswertung"><span class="w">Strober und Partner</span></a><span><a href="#auswertung" class="pg" data-ziel="auswertung"></a></span></div>
+<div class="e"><a href="#s4"><span class="w">Supabase</span></a><span><a href="#s4" class="pg" data-ziel="s4"></a> <a href="#adressen" class="pg" data-ziel="adressen"></a></span></div>
+<div class="bu">T</div>
+<div class="e"><a href="#funktionen"><span class="w">Trainer</span></a><span><a href="#funktionen" class="pg" data-ziel="funktionen"></a></span></div>
+<div class="bu">U</div>
+<div class="e"><a href="#jahresberichte"><span class="w">UNIVELOP</span></a><span><a href="#jahresberichte" class="pg" data-ziel="jahresberichte"></a></span></div>
+<div class="e"><a href="#s6"><span class="w">Update / Version</span></a><span><a href="#s6" class="pg" data-ziel="s6"></a> <a href="#faq6" class="pg" data-ziel="faq6"></a></span></div>
+<div class="bu">V</div>
+<div class="e"><a href="#s5"><span class="w">Veröffentlichen</span></a><span><a href="#s5" class="pg" data-ziel="s5"></a></span></div>
+<div class="bu">W</div>
+<div class="e"><a href="#sicherung"><span class="w">Wiederherstellen</span></a><span><a href="#sicherung" class="pg" data-ziel="sicherung"></a> <a href="#faq18" class="pg" data-ziel="faq18"></a></span></div>
+<div class="e"><a href="#emails"><span class="w">Wunschtermin</span></a><span><a href="#emails" class="pg" data-ziel="emails"></a> <a href="#faq11" class="pg" data-ziel="faq11"></a></span></div>
+<div class="bu">Z</div>
+<div class="e"><a href="#zweifaktor"><span class="w">2FA → Zwei-Faktor</span></a><span><a href="#zweifaktor" class="pg" data-ziel="zweifaktor"></a> <a href="#faq1" class="pg" data-ziel="faq1"></a></span></div>
+<div class="e"><a href="#zweifaktor"><span class="w">Zwei-Faktor-Anmeldung</span></a><span><a href="#zweifaktor" class="pg" data-ziel="zweifaktor"></a> <a href="#faq1" class="pg" data-ziel="faq1"></a></span></div>
+</div>
+<p class="foot-note">Stand: Dezember 2026, App-Version 26.12.20 · Supabase und GitHub ändern ihre Oberflächen gelegentlich. Heißt ein Menüpunkt anders als hier beschrieben, schicken Sie Claude einen Screenshot.</p>
+
+<script src="hilfe.js"></script>
+</body>
+</html>

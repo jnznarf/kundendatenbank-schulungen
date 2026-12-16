@@ -1,0 +1,77 @@
+/* Bildschirm-Ansicht der Anleitung (Hilfe in der App). Für das PDF gilt nur die Druckformatierung in index.html. */
+@media screen {
+  :root{color-scheme:light}
+  html{background:#eef0f3}
+  body{max-width:860px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 76px) 16px calc(env(safe-area-inset-bottom,0px) + 40px);
+    background:#fff;min-height:100vh;font-family:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,sans-serif;font-size:15px;line-height:1.55}
+  h1,h2,h3{font-family:-apple-system,BlinkMacSystemFont,"Inter Display","Inter","Segoe UI",sans-serif}
+  h1{font-size:26px} h2{font-size:21px} .step h2{font-size:18px} h3{font-size:16px}
+  code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
+  code{white-space:normal;word-break:break-word}
+  [id],.step,.faq,tr,.box,.short{scroll-margin-top:calc(env(safe-area-inset-top,0px) + 84px)}
+  .step > div{min-width:0}
+  b.ui{white-space:normal}
+  .cover{padding-top:8px}
+  .kw{font-size:12px}
+  .flow small{font-size:13px}
+  .flow .who,.tag{font-size:11px}
+  table{font-size:14px} th{font-size:11px}
+  .box,.quote{font-size:14px}
+  .check div{font-size:13.5px} .check strong{font-size:11px}
+  .errors td:first-child .mono{font-size:12px}
+  .cath,.faqgrp{font-size:12px}
+  .faq p{font-size:14px} .faq h3{font-size:15px}
+  .suche > div:first-child{display:none}
+  .suche{display:block}
+  .suche h2{font-size:17px}
+  .toc{font-size:14px} .toc .pg{display:none}
+  .idx{columns:2;font-size:14px} .idx .bu{font-size:16px}
+  .idx div.e{flex-wrap:wrap;gap:2px 6px;margin-bottom:5px}
+  .idx div.e span.w{flex:none}
+  .idx .pg{font-size:12px;background:#e4ebf8;color:#24529c;border-radius:10px;padding:0 7px;white-space:nowrap}
+  .foot-note{font-size:12px}
+  .blink{animation:hilfeBlink 1.6s ease-out}
+  @keyframes hilfeBlink{0%,40%{box-shadow:0 0 0 4px #e8710a;background:#fdf0e3}100%{box-shadow:0 0 0 4px transparent}}
+
+  /* Leiste oben: Schließen, Suche, PDF */
+  .hl-bar{position:fixed;top:0;left:0;right:0;z-index:10;background:rgba(255,255,255,.97);border-bottom:1px solid #d5d9e0;
+    padding:calc(env(safe-area-inset-top,0px) + 10px) max(12px,env(safe-area-inset-right,0px)) 10px max(12px,env(safe-area-inset-left,0px))}
+  .hl-bar .in{max-width:860px;margin:0 auto;display:flex;gap:8px;align-items:center}
+  .hl-bar input{flex:1;min-width:0;font:inherit;font-size:16px;padding:9px 12px;border:1px solid #c3c8d1;border-radius:9px;background:#fff;color:#1b2230}
+  .hl-bar input:focus{outline:2px solid #e8710a;outline-offset:0;border-color:#e8710a}
+  .hl-btn{font:inherit;font-size:14px;font-weight:600;padding:9px 12px;border:1px solid #c3c8d1;border-radius:9px;background:#f1f3f6;color:#1b2230;text-decoration:none;white-space:nowrap;cursor:pointer}
+  .hl-btn:hover{background:#e6e9ee}
+  .hl-erg{max-width:860px;margin:8px auto 0;max-height:min(60vh,520px);overflow:auto;-webkit-overflow-scrolling:touch;border:1px solid #d5d9e0;border-radius:10px;background:#fff;box-shadow:0 12px 30px rgba(0,0,0,.15)}
+  .hl-erg[hidden]{display:none}
+  .hl-erg .kopf{padding:8px 12px;font-size:12px;color:#5d6676;border-bottom:1px solid #e3e6eb}
+  .hl-erg button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #eef0f3;background:none;padding:9px 12px;font:inherit;color:#1b2230;cursor:pointer}
+  .hl-erg button:hover,.hl-erg button:focus{background:#fdf0e3;outline:none}
+  .hl-erg b.t{display:block;font-size:14.5px}
+  .hl-erg small{display:block;font-size:12.5px;color:#5d6676;margin-top:2px}
+  .hl-erg small.wo{color:#9a4a00;font-weight:600;font-size:11px;letter-spacing:.03em;text-transform:uppercase}
+  .hl-erg mark{background:#ffe08a;color:inherit;border-radius:2px}
+  .hl-leer{padding:12px;font-size:14px;color:#5d6676}
+
+  @media (max-width:640px){
+    body{font-size:14.5px;padding-left:16px;padding-right:16px}
+    h1{font-size:22px}
+    .cover{gap:12px}.plate{width:40px;height:28px}
+    .flow,.check{grid-template-columns:1fr}
+    .toc,.idx{columns:1}
+    .step{grid-template-columns:30px 1fr;gap:0 10px}
+    .num{width:30px;height:30px;font-size:14px}
+    table.errors,table.errors tbody,table.errors tr,table.errors td{display:block;width:auto !important}
+    table.errors tr:first-child{display:none}
+    table.errors tr{border-bottom:1px solid #d5d9e0;padding:6px 0}
+    table.errors td{border:0;padding:3px 2px}
+    table.errors td:nth-child(2)::before{content:"Ursache: ";font-weight:600;color:#1b2230}
+    table.errors td:nth-child(3)::before{content:"Lösung: ";font-weight:600}
+    td:first-child{width:auto}
+    .links td{display:block;width:auto !important;border:0;padding:2px}
+    .links tr{display:block;border-bottom:1px solid #d5d9e0;padding:6px 0}
+    .links tr:first-child{display:none}
+    .hl-btn{padding:9px 10px}
+    .hl-btn .lang{display:none}
+  }
+}
+@media print { .hl-bar{display:none !important} }
