@@ -140,6 +140,11 @@ button.link:hover{text-decoration:underline}
 .kcard.jb .kc-h h3 .link{font:inherit;color:inherit;text-align:left;padding:0;background:none;border:0;cursor:pointer}
 .kcard.jb-fertig{border-color:var(--ok, #1f7a4d)}
 .grid.jb-grid{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+.jb-verweis{margin:4px 0 0;font-size:13px;color:var(--muted)}
+.jb-verweis .link{font:inherit;color:var(--accent);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;text-align:left}
+.field .lbl{font-size:12px;color:var(--muted);font-weight:550}
+.kcard.jb-blink{animation:jbBlink 1.6s ease-out}
+@keyframes jbBlink{0%,40%{box-shadow:0 0 0 3px var(--accent)}100%{box-shadow:0 0 0 3px transparent}}
 .c-ok{background:var(--ok-bg, #e3f2ea);color:var(--ok, #1f7a4d)}
 .c-warn{background:var(--warn-bg, #fdf0d8);color:var(--warn, #8a5200)}
 .kcard .hon{font-size:12px;color:var(--fg);background:var(--surface-2);border-radius:6px;padding:6px 8px;font-variant-numeric:tabular-nums}

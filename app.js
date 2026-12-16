@@ -7,7 +7,7 @@
 
 // Versionsnummer der App: Jahr.Version.Update (z. B. 26.12.01) – bei jeder Veröffentlichung
 // zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "26.12.20";
+const APP_VERSION = "26.12.21";
 // Läuft die Seite in der installierten iPhone/iPad/Mac-App (Capacitor)? Dann wird nativ.js nachgeladen.
 const ISTNATIV = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
 let nativ = null;
@@ -1124,6 +1124,23 @@ $("#btnExport").onclick = async () => {
 /* ---------- Jahresberichte der Gb-Kunden ---------- */
 const JB_KEY = "kdb_jahresberichte_v1";
 const JB_ABRECHNUNG = {pauschale:"in der Pauschale enthalten", buerotag:"Bürotag (Honorar)"};
+// Strober-Kunden mit mehreren Standorten: Der Bürotag wird nur bei einem Standort abgerechnet,
+// die anderen Standorte verweisen darauf (erkannt an Name oder Ort des Kunden).
+const JB_BUEROTAG_GRUPPEN = [
+  {gruppe: /yunex/i, haupt: /essen/i},
+  {gruppe: /thermo\s*-?\s*fisher/i, haupt: /erlangen/i},
+];
+const jbKundenText = k => `${k.name || ""} ${k.ort || ""}`;
+// Name mit Ort, falls der Ort nicht schon im Namen steht (unterscheidet die Standorte)
+const jbStandortName = k => k.name + (k.ort && !k.name.toLowerCase().includes(k.ort.toLowerCase()) ? ", " + k.ort : "");
+const jbGruppe = k => k?.auftraggeber === "strober" ? JB_BUEROTAG_GRUPPEN.find(g => g.gruppe.test(jbKundenText(k))) || null : null;
+// Liefert den Standort, über den der Bürotag dieses Kunden abgerechnet wird (sonst null)
+function jbBuerotagUeber(k){
+  const g = jbGruppe(k); if(!g || g.haupt.test(jbKundenText(k))) return null;
+  return jbKunden().find(x => x.id !== k.id && jbGruppe(x) === g && g.haupt.test(jbKundenText(x))) || null;
+}
+// Standorte, die auf diesen (Haupt-)Kunden verweisen
+const jbVerweiseAuf = k => jbKunden().filter(x => x.id !== k.id && jbBuerotagUeber(x)?.id === k.id);
 const jbUi = (() => { const jetzt = new Date(); const std = {jahr: jetzt.getMonth() >= 6 ? jetzt.getFullYear() : jetzt.getFullYear() - 1, filter:"alle", ag:""};
   try { return {...std, ...JSON.parse(localStorage.getItem(JB_KEY) || "{}")}; } catch(e){ return std; } })();
 const jbUiMerken = () => { try { localStorage.setItem(JB_KEY, JSON.stringify(jbUi)); } catch(e){} };
@@ -1158,14 +1175,18 @@ function renderJahresberichte(){
     const j = jbFor(k.id, jahr) || {}, schritte = jbSchritte(k), fertig = schritte.filter(([f]) => j[f]).length;
     const satz = k.hon?.buerotag;
     const id = f => `jb_${k.id}_${f}`;
+    const ueber = jbBuerotagUeber(k), verweise = ueber ? [] : jbVerweiseAuf(k);
+    const honorarFeld = ueber
+      ? `<div class="field wide"><span class="lbl">Honorar Bericht</span><p class="jb-verweis">↪ Bürotag wird über <button class="link" type="button" data-jbziel="${esc(ueber.id)}">${esc(jbStandortName(ueber))}</button> abgerechnet.</p></div>`
+      : `<div class="field wide"><label for="${id("abrechnung")}">Honorar Bericht</label><select id="${id("abrechnung")}" data-jbk="${esc(k.id)}" data-jbf="abrechnung" ${dis}><option value="">– wählen –</option>${Object.entries(JB_ABRECHNUNG).map(([v,l]) => `<option value="${v}" ${j.abrechnung===v?"selected":""}>${l}</option>`).join("")}</select>${verweise.length ? `<p class="jb-verweis">Gilt auch für: ${verweise.map(x => `<button class="link" type="button" data-jbziel="${esc(x.id)}">${esc(jbStandortName(x))}</button>`).join(", ")}</p>` : ""}</div>
+        <div class="field" ${j.abrechnung === "buerotag" ? "" : "hidden"}><label for="${id("honorar")}">Honorar Bürotag (€)</label><input type="text" inputmode="decimal" id="${id("honorar")}" data-jbk="${esc(k.id)}" data-jbf="honorar" value="${esc(fmtEdit(j.honorar))}" placeholder="${satz !== "" && satz != null ? esc(fmtEdit(satz)) : "z. B. 700,00"}" ${dis}></div>`;
     const datum = ([f, l]) => `<div class="field"><label for="${id(f)}">${l} am</label><input type="date" id="${id(f)}" data-jbk="${esc(k.id)}" data-jbf="${f}" value="${esc(j[f]||"")}" ${dis}></div>`;
-    return `<div class="kcard jb ${fertig === schritte.length ? "jb-fertig" : ""}">
+    return `<div class="kcard jb ${fertig === schritte.length ? "jb-fertig" : ""}" id="jbk_${esc(k.id)}">
       <div class="kc-h"><h3><button class="link" type="button" data-kunde="${esc(k.id)}">${esc(k.name)}</button></h3>${agChip(k.auftraggeber||"eigen", k.stroberArt, k.gbKunde)}</div>
       <div class="jb-stand"><span class="chip ${fertig === schritte.length ? "c-ok" : fertig ? "c-warn" : "c-eigen"}">${fertig === schritte.length ? "✓ erledigt" : `${fertig} von ${schritte.length} erledigt`}</span></div>
       <div class="grid jb-grid">
         ${schritte.filter(([f]) => f !== "univelop").map(datum).join("")}
-        <div class="field wide"><label for="${id("abrechnung")}">Honorar Bericht</label><select id="${id("abrechnung")}" data-jbk="${esc(k.id)}" data-jbf="abrechnung" ${dis}><option value="">– wählen –</option>${Object.entries(JB_ABRECHNUNG).map(([v,l]) => `<option value="${v}" ${j.abrechnung===v?"selected":""}>${l}</option>`).join("")}</select></div>
-        <div class="field" ${j.abrechnung === "buerotag" ? "" : "hidden"}><label for="${id("honorar")}">Honorar Bürotag (€)</label><input type="text" inputmode="decimal" id="${id("honorar")}" data-jbk="${esc(k.id)}" data-jbf="honorar" value="${esc(fmtEdit(j.honorar))}" placeholder="${satz !== "" && satz != null ? esc(fmtEdit(satz)) : "z. B. 700,00"}" ${dis}></div>
+        ${honorarFeld}
         ${schritte.filter(([f]) => f === "univelop").map(datum).join("")}
       </div>
     </div>`;
@@ -1199,6 +1220,14 @@ function bindJahresberichte(){
   const js = $("#jb_jahr"); if(js) js.onchange = () => { jbUi.jahr = +js.value; jbUiMerken(); render(); };
   v.querySelectorAll("[data-jbfilter]").forEach(b => b.onclick = () => { jbUi.filter = b.dataset.jbfilter; jbUiMerken(); render(); });
   v.querySelectorAll("[data-jbag]").forEach(b => b.onclick = () => { jbUi.ag = b.dataset.jbag; jbUiMerken(); render(); });
+  // Verweis auf den abrechnenden Standort: zur Karte springen (Filter bei Bedarf auf „Alle“)
+  v.querySelectorAll("[data-jbziel]").forEach(b => b.onclick = () => {
+    const zid = b.dataset.jbziel;
+    if(!document.getElementById("jbk_" + zid)){ jbUi.filter = "alle"; jbUi.ag = ""; jbUiMerken(); render(); }
+    const karte = document.getElementById("jbk_" + zid); if(!karte) return;
+    karte.scrollIntoView({behavior: "smooth", block: "center"});
+    karte.classList.remove("jb-blink"); void karte.offsetWidth; karte.classList.add("jb-blink");
+  });
   v.querySelectorAll("[data-jbf]").forEach(el => el.onchange = () => {
     if(!canWrite()) return;
     const f = el.dataset.jbf;
@@ -1210,7 +1239,7 @@ function bindJahresberichte(){
     const cols = ["Jahr","Kunde","Auftraggeber","Kunden-Nr.","Zuarbeit Daten erfolgt","Bericht erstellt","Bericht verschickt","Honorar Bericht","Honorar Bürotag","In UNIVELOP erledigt","Status"];
     const rows = jbKunden().map(k => { const j = jbFor(k.id, jahr) || {};
       return [jahr, k.name, agLabel(k) + (k.gbKunde && k.auftraggeber !== "strober" ? " · Gb-Kunde" : ""), k.kundennr, j.zuarbeit ? fmtDate(j.zuarbeit) : "", j.erstellt ? fmtDate(j.erstellt) : "", j.versandt ? fmtDate(j.versandt) : "",
-        JB_ABRECHNUNG[j.abrechnung] || "", j.abrechnung === "buerotag" ? fmtEdit(j.honorar) : "", k.auftraggeber === "strober" ? (j.univelop ? fmtDate(j.univelop) : "") : "–", jbErledigt(k, jahr) ? "erledigt" : "offen"].map(csvQ).join(";"); });
+        jbBuerotagUeber(k) ? "Bürotag über " + jbStandortName(jbBuerotagUeber(k)) : JB_ABRECHNUNG[j.abrechnung] || "", !jbBuerotagUeber(k) && j.abrechnung === "buerotag" ? fmtEdit(j.honorar) : "", k.auftraggeber === "strober" ? (j.univelop ? fmtDate(j.univelop) : "") : "–", jbErledigt(k, jahr) ? "erledigt" : "offen"].map(csvQ).join(";"); });
     csvSpeichern(`Jahresberichte_${jahr}.csv`, [cols.map(csvQ).join(";"), ...rows]);
   };
 }
