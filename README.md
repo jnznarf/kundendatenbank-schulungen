@@ -11,6 +11,8 @@ zwischen Mac, iPhone und iPad.
 - E-Mail-Abruf (Reiter „E-Mails“): Edge Function `supabase/functions/mail-abruf` liest das Postfach (IMAP) alle 10 Minuten,
   filtert nach den Kriterien aus der App (`mailfilter.js`), ordnet die E-Mails Kunden zu und erkennt Wunschtermine.
   In der App gelöschte E-Mails verschiebt die Funktion im Postfach in den Papierkorb (`supabase-erweiterung-13.sql`).
+  Hinweis: In Supabase ist die Funktion unter dem Namen `smart-endpoint` bereitgestellt; `mail_abruf_ausloesen()` ruft daher
+  `/functions/v1/smart-endpoint` auf (in der Datenbank angepasst, abweichend von `supabase-erweiterung-10.sql`).
   Die Machbarkeit (Ampel) berechnet die App live gegen die Termine. Einrichtung: `ANLEITUNG.html`, Schritt 8.
   Zugangsdaten nur als Supabase-Secrets `IMAP_HOST`, `IMAP_USER`, `IMAP_PASSWORT` (optional `IMAP_PORT`, `IMAP_NAME`);
   weitere Postfächer mit `IMAP2_…` bis `IMAP5_…` (Erweiterung 11 speichert das Postfach je E-Mail).
