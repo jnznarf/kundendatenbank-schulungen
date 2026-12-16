@@ -276,6 +276,16 @@ a{color:inherit}
 </div>
 
 <div class="step">
+  <h2><span class="n">10</span>E-Mails: „Bearbeitet von“ mit Markierung in Apple Mail</h2>
+  <ol>
+    <li>Supabase → <b class="ui">SQL Editor</b> → Inhalt von <code>supabase-erweiterung-16.sql</code> einfügen → <b class="ui">Run</b>. Unten erscheinen drei Spalten.</li>
+    <li>Supabase → <b class="ui">Edge Functions</b> → <code>smart-endpoint</code> → <b class="ui">Code</b> → <code>index.ts</code> vollständig durch <code>supabase/functions/mail-abruf/index.ts</code> ersetzen → <b class="ui">Deploy</b>.</li>
+    <li>In Apple Mail die Farben benennen: Seitenleiste → <b class="ui">Markiert</b> aufklappen → Rechtsklick auf <b>Lila</b> → umbenennen in „Beatrix Franz“, <b>Blau</b> in „Jürgen Franz“ (nur Anzeige, auf jedem Mac/iPhone einmal).</li>
+  </ol>
+  <p>Wird bei einer E-Mail in der App „Bearbeitet von“ gewählt, markiert der nächste Abruf (spätestens nach 10 Minuten, sofort angestoßen) sie im Postfach mit der Farbe der Person. Wird die Markierung in Apple Mail gesetzt, geändert oder entfernt, übernimmt die App das beim nächsten Abruf. Die Angabe steht auch im PDF („In iCloud sichern“) und in den automatischen Sicherungen.</p>
+</div>
+
+<div class="step">
   <h2><span class="n">i</span>Datenschutz</h2>
   <ul>
     <li>Die Daten liegen in Frankfurt (EU). Supabase bietet einen Auftragsverarbeitungsvertrag (DPA) an: im Dashboard unter <b class="ui">Organization Settings → Legal Documents</b>. Für Kundendaten sollten Sie ihn abschließen.</li>
@@ -298,6 +308,7 @@ a{color:inherit}
     <code>supabase-erweiterung-13.sql</code><span>E-Mails löschen (in den Papierkorb des Postfachs)</span>
     <code>supabase-erweiterung-14.sql</code><span>Archiv, Kundenarten, automatische Sicherung (Schritt 9)</span>
     <code>supabase-erweiterung-15.sql</code><span>Zwei-Faktor-Anmeldung in der Datenbank verlangen (Schritt 9)</span>
+    <code>supabase-erweiterung-16.sql</code><span>E-Mails: bearbeitet von / am, Markierung in Apple Mail (Schritt 10)</span>
     <code>supabase/functions/sicherung/</code><span>Sicherungs-Funktion (Schritt 9)</span>
     <code>supabase/functions/mail-abruf/</code><span>Abruf-Funktion für das Postfach (Schritt 8)</span>
     <code>sw.js, manifest.webmanifest</code><span>Installation als App und Offline-Start</span>

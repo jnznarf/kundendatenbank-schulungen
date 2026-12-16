@@ -7,7 +7,7 @@ zwischen Mac, iPhone und iPad.
 
 - Einrichtung: siehe `ANLEITUNG.html` (im Browser öffnen)
 - Hilfe in der App: `hilfe/index.html` (Anleitung mit Suche, FAQ, Stichwortverzeichnis), PDF daraus mit `cd hilfe && node render.js` (Playwright, Python mit pypdf)
-- Datenbank-Schema: `supabase-einrichtung.sql`, danach `supabase-erweiterung-01.sql` bis `supabase-erweiterung-15.sql` (15 erst nach Einrichtung der Zwei-Faktor-Anmeldung)
+- Datenbank-Schema: `supabase-einrichtung.sql`, danach `supabase-erweiterung-01.sql` bis `supabase-erweiterung-16.sql` (15 erst nach Einrichtung der Zwei-Faktor-Anmeldung)
 - Verbindungsdaten: `config.js`
 - E-Mail-Abruf (Reiter „E-Mails“): Edge Function `supabase/functions/mail-abruf` liest das Postfach (IMAP) alle 10 Minuten,
   filtert nach den Kriterien aus der App (`mailfilter.js`), ordnet die E-Mails Kunden zu und erkennt Wunschtermine.
@@ -17,6 +17,8 @@ zwischen Mac, iPhone und iPad.
   Die Machbarkeit (Ampel) berechnet die App live gegen die Termine. Einrichtung: `ANLEITUNG.html`, Schritt 8.
   Zugangsdaten nur als Supabase-Secrets `IMAP_HOST`, `IMAP_USER`, `IMAP_PASSWORT` (optional `IMAP_PORT`, `IMAP_NAME`);
   weitere Postfächer mit `IMAP2_…` bis `IMAP5_…` (Erweiterung 11 speichert das Postfach je E-Mail).
+- Bearbeitet von (Erweiterung 16): Beatrix Franz / Jürgen Franz je E-Mail; die Abruf-Funktion gleicht das in beide Richtungen
+  mit dem Postfach ab (IMAP-Markierung \Flagged mit Apple-Mail-Farbe: Lila = Beatrix, Blau = Jürgen; Spalte `markierung` = zuletzt abgeglichen).
 - Archivieren: in der App archivierte E-Mails verschiebt die Abruf-Funktion in den Archiv-Ordner des Postfachs (Erweiterung 14).
 - Sicherung: Edge Function `supabase/functions/sicherung` (in Supabase bereitgestellt als `quick-service`; `sicherung_ausloesen()` ruft daher `/functions/v1/quick-service` auf) speichert alle 10 Minuten die Änderungen
   und täglich alles als JSON im privaten Storage-Bucket `sicherungen` (30 Tage); Zeitpläne in Erweiterung 14.

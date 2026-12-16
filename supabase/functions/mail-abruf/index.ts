@@ -7,6 +7,10 @@
 // im Postfach in den Papierkorb verschoben und danach aus „emails“ entfernt.
 // Archivierte E-Mails (postfach_aktion „archivieren“, Erweiterung 14) werden
 // in den Archiv-Ordner des Postfachs verschoben.
+// „Bearbeitet von“ (Erweiterung 16) wird in beide Richtungen mit dem Postfach
+// abgeglichen: als farbige Markierung, die Apple Mail anzeigt
+// (Beatrix Franz = Lila, Jürgen Franz = Blau). Wird die Markierung in Apple Mail
+// gesetzt, geändert oder entfernt, übernimmt die App das beim nächsten Abruf.
 //
 // Aufruf: alle 10 Minuten durch die Datenbank (pg_cron, Erweiterung 10)
 // und über „Jetzt abrufen“ in der App. Jeder Aufruf muss das Geheimnis
@@ -46,7 +50,7 @@ const antwort = (status: number, daten: unknown) =>
 
 type Postfach = { key: string; vor: string; name: string; host: string; user: string; pass: string; port: number };
 type PfStand = { name?: string; ordner?: string; uidValidity?: string; letzteUid?: number; neu?: number; geprueft?: number;
-  rest?: number; geloescht?: number; archiviert?: number; fehler?: string | null; hinweis?: string | null; zeit?: string };
+  rest?: number; geloescht?: number; archiviert?: number; markiert?: number; uebernommen?: number; fehler?: string | null; hinweis?: string | null; zeit?: string };
 
 // Postfächer aus den Secrets: IMAP_… (1), IMAP2_… bis IMAP5_…
 function postfaecherLesen(): { liste: Postfach[]; unvollstaendig: string[] } {
@@ -67,6 +71,79 @@ type Loeschauftrag = { id: string; message_id: string; ordner: string; uid: numb
 const ohneKlammern = (m: string) => String(m || "").trim().replace(/^<|>$/g, "").toLowerCase();
 // Ersatz-Kennung „uidValidity-uid@ordner“ (E-Mails ohne Message-ID) – siehe unten beim Speichern
 const ersatzKennung = (m: string) => /^\d+-\d+@/.test(m || "");
+
+// ---------- Markierung „bearbeitet von“ (Erweiterung 16) ----------
+// Apple Mail speichert die Farbe einer Markierung als \Flagged plus Schlüsselwörter $MailFlagBit0–2
+// (Farbnummer = Bit0 + 2·Bit1 + 4·Bit2: 0 Rot, 1 Orange, 2 Gelb, 3 Grün, 4 Blau, 5 Lila, 6 Grau).
+type Bearbeiter = "" | "beatrix" | "juergen";
+const FARBE: Record<string, number> = { beatrix: 5, juergen: 4 };
+const FARB_BITS = ["$MailFlagBit0", "$MailFlagBit1", "$MailFlagBit2"];
+type MarkZeile = { id: string; message_id: string; ordner: string; uid: number | null; postfach: string; bearbeitet_von: string; markierung: string };
+function bearbeiterAusFlags(flags: Set<string>, mitFarben: boolean, bisher: string): Bearbeiter {
+  if (!flags.has("\\Flagged")) return "";
+  if (!mitFarben) return (bisher || "") as Bearbeiter;   // Server ohne Farben: Markierung bleibt, wie sie war
+  const nr = FARB_BITS.reduce((n, b, i) => n + (flags.has(b) ? 1 << i : 0), 0);
+  return (Object.keys(FARBE).find((k) => FARBE[k] === nr) || "") as Bearbeiter;
+}
+const flagsFuer = (wer: string, mitFarben: boolean) => !wer ? [] : ["\\Flagged", ...(mitFarben ? FARB_BITS.filter((_, i) => FARBE[wer] & (1 << i)) : [])];
+
+// Markierungen eines Postfachs abgleichen: in der App geändert → im Postfach setzen;
+// im Postfach (Apple Mail) geändert → in die App übernehmen. Rückgabe: Anzahl je Richtung
+// deno-lint-ignore no-explicit-any
+async function markierungenAbgleichen(client: any, zeilen: MarkZeile[], sb: any, frist: (s: string) => (p: PromiseLike<any>) => Promise<any>) {
+  let insPostfach = 0, inDieApp = 0; const fehler: string[] = [];
+  const nachOrdner = new Map<string, MarkZeile[]>();
+  for (const z of zeilen) if (z.uid) nachOrdner.set(z.ordner || "INBOX", [...(nachOrdner.get(z.ordner || "INBOX") || []), z]);
+  for (const [ordner, liste] of nachOrdner) {
+    let lock;
+    try { lock = await frist(`Ordner „${ordner}“ für Markierungen öffnen`)(client.getMailboxLock(ordner)); }
+    catch { continue; }   // Ordner gibt es nicht mehr: nichts abzugleichen
+    try {
+      const box = client.mailbox as { uidValidity: bigint | number; permanentFlags?: Set<string> };
+      const mitFarben = !box.permanentFlags || box.permanentFlags.has("\\*");
+      const uidValidity = String(box.uidValidity);
+      const imPostfach = new Map<number, { flags: Set<string>; messageId: string }>();
+      const uids = liste.map((z) => Number(z.uid));
+      for (let i = 0; i < uids.length; i += 200) {
+        const teil = uids.slice(i, i + 200).join(",");
+        const gefunden = await frist("Markierungen lesen")((async () => {
+          const out: { uid: number; flags: Set<string>; envelope?: { messageId?: string } }[] = [];
+          for await (const m of client.fetch(teil, { uid: true, flags: true, envelope: true }, { uid: true })) out.push(m);
+          return out;
+        })());
+        for (const m of gefunden) imPostfach.set(Number(m.uid), { flags: m.flags || new Set(), messageId: m.envelope?.messageId || "" });
+      }
+      for (const z of liste) {
+        const m = imPostfach.get(Number(z.uid));
+        if (!m) continue;   // in Apple Mail verschoben oder gelöscht: nichts ändern
+        if (ersatzKennung(z.message_id) ? !z.message_id.startsWith(uidValidity + "-") : ohneKlammern(m.messageId) !== ohneKlammern(z.message_id)) continue;
+        const app = z.bearbeitet_von || "", zuletzt = z.markierung || "";
+        try {
+          if (app !== zuletzt) {
+            // In der App geändert: Markierung im Postfach setzen (alte Farbe vorher entfernen)
+            await frist("Markierung setzen")(client.messageFlagsRemove(String(z.uid), ["\\Flagged", ...FARB_BITS], { uid: true }));
+            const neu = flagsFuer(app, mitFarben);
+            if (neu.length) await frist("Markierung setzen")(client.messageFlagsAdd(String(z.uid), neu, { uid: true }));
+            const { error } = await sb.from("emails").update({ markierung: app }).eq("id", z.id);
+            if (error) throw new Error(error.message);
+            insPostfach++;
+          } else {
+            const post = bearbeiterAusFlags(m.flags, mitFarben, zuletzt);
+            if (post !== zuletzt) {
+              // In Apple Mail geändert: in die App übernehmen
+              const { error } = await sb.from("emails").update({ bearbeitet_von: post, markierung: post, bearbeitet_am: post ? new Date().toISOString() : null }).eq("id", z.id);
+              if (error) throw new Error(error.message);
+              inDieApp++;
+            }
+          }
+        } catch (e) { fehler.push(String((e as Error)?.message || e)); }
+      }
+    } finally {
+      lock.release();
+    }
+  }
+  return { insPostfach, inDieApp, fehler };
+}
 
 // Papierkorb des Postfachs finden (Sonderordner \Trash, sonst üblicher Name), notfalls anlegen
 // deno-lint-ignore no-explicit-any
@@ -184,8 +261,17 @@ Deno.serve(async (req) => {
     loeschDaten = (r.data as unknown[]) || null;
   }
   const loeschAuftraege = (loeschDaten || []) as Loeschauftrag[];
+  // „Bearbeitet von“ (Erweiterung 16): alle E-Mails mit UID, die nicht gelöscht werden
+  let markZeilen: MarkZeile[] = [];
+  {
+    const r = await mitFrist(sb.from("emails").select("id, message_id, ordner, uid, postfach, bearbeitet_von, markierung")
+      .neq("status", "loeschen").not("uid", "is", null).order("datum", { ascending: false }).limit(2000), 15_000, "Markierungen lesen")
+      .catch(() => ({ data: null, error: true }));
+    if (!r.error && r.data) markZeilen = (r.data as MarkZeile[]).filter((z) => !loeschAuftraege.some((a) => a.id === z.id && a.postfach_aktion === "archivieren"));
+  }
+  const markOffen = markZeilen.some((z) => (z.bearbeitet_von || "") !== (z.markierung || ""));
   const abrufAus = einst.mail_aktiv === "0";
-  if (abrufAus && !loeschAuftraege.length) {
+  if (abrufAus && !loeschAuftraege.length && !markOffen) {
     await standSpeichern({ fehler: null, hinweis: "Abruf ist ausgeschaltet", neu: 0, laeuft: false });
     return antwort(200, { aus: true });
   }
@@ -220,7 +306,8 @@ Deno.serve(async (req) => {
     const alt = pfStand[pf.key] || {};
     const erg: PfStand = { name: pf.name, ordner, uidValidity: alt.uidValidity, letzteUid: Number(alt.letzteUid || 0), neu: 0, geprueft: 0, rest: 0, geloescht: 0 };
     const auftraege = loeschAuftraege.filter((a) => gehoertZu(a, pf));
-    if (abrufAus && !auftraege.length) return { ...alt, name: pf.name, neu: 0, geprueft: 0, hinweis: "Abruf ist ausgeschaltet", fehler: null };
+    const markierungen = markZeilen.filter((z) => gehoertZu(z as unknown as Loeschauftrag, pf));
+    if (abrufAus && !auftraege.length && !markierungen.some((z) => (z.bearbeitet_von || "") !== (z.markierung || ""))) return { ...alt, name: pf.name, neu: 0, geprueft: 0, hinweis: "Abruf ist ausgeschaltet", fehler: null };
     if (frist - Date.now() < MIN_REST_MS) {
       return { ...alt, name: pf.name, neu: 0, geprueft: 0, hinweis: "Zeit reichte nicht – wird beim nächsten Abruf geprüft", fehler: alt.fehler ?? null };
     }
@@ -282,10 +369,22 @@ Deno.serve(async (req) => {
           erg.hinweis = "Löschen im Postfach fehlgeschlagen: " + String((e as Error)?.message || e);
         }
       }
+      // „Bearbeitet von“ mit Apple Mail abgleichen (in beide Richtungen)
+      if (markierungen.length) {
+        await setzeSchritt("Markierungen „bearbeitet von“ abgleichen", mehrere);
+        try {
+          const r = await markierungenAbgleichen(client, markierungen, sb, fr);
+          erg.markiert = r.insPostfach; erg.uebernommen = r.inDieApp;
+          if (r.fehler.length) erg.hinweis = [erg.hinweis, `Markierung bei ${r.fehler.length} E-Mail(s) nicht möglich: ${r.fehler[0]}`].filter(Boolean).join(" · ");
+        } catch (e) {
+          console.error("Markierungen fehlgeschlagen:", e);
+          erg.hinweis = [erg.hinweis, "Markierungen im Postfach nicht abgeglichen: " + String((e as Error)?.message || e)].filter(Boolean).join(" · ");
+        }
+      }
       if (abrufAus) {
         fertig = true; clearTimeout(notbremse);
         await mitFrist(client.logout(), 10_000, "Abmelden").catch(() => {});
-        return { ...alt, name: pf.name, neu: 0, geprueft: 0, geloescht: erg.geloescht, archiviert: erg.archiviert, fehler: null, hinweis: erg.hinweis || "Abruf ist ausgeschaltet", zeit: new Date().toISOString() };
+        return { ...alt, name: pf.name, neu: 0, geprueft: 0, geloescht: erg.geloescht, archiviert: erg.archiviert, markiert: erg.markiert, uebernommen: erg.uebernommen, fehler: null, hinweis: erg.hinweis || "Abruf ist ausgeschaltet", zeit: new Date().toISOString() };
       }
       // Lesend öffnen: E-Mails bleiben ungelesen, beim Abruf wird nichts verschoben oder gelöscht
       await setzeSchritt(`Ordner „${ordner}“ öffnen`);

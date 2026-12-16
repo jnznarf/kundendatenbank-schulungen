@@ -7,7 +7,7 @@
 
 // Versionsnummer der App: Jahr.Version.Update (z. B. 26.12.01) – bei jeder Veröffentlichung
 // zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "26.12.21";
+const APP_VERSION = "26.12.22";
 // Läuft die Seite in der installierten iPhone/iPad/Mac-App (Capacitor)? Dann wird nativ.js nachgeladen.
 const ISTNATIV = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
 let nativ = null;
@@ -1750,7 +1750,19 @@ const MAIL_TAGE = 60;   // erledigte E-Mails so lange in der App anzeigen
 function rowToEmail(r){ return {id:r.id, messageId:r.message_id||"", ordner:r.ordner||"", datum:r.datum||"", von:r.von_email||"", vonName:r.von_name||"", an:r.an||"",
   betreff:r.betreff||"", auszug:r.auszug||"", kundeId:r.kunde_id||"", zuordnung:r.zuordnung||"", kategorie:r.kategorie||"allgemein",
   stichworte:r.stichworte||"", wuensche:Array.isArray(r.terminwuensche) ? r.terminwuensche : [], status:r.status||"offen",
-  erledigtAm:r.erledigt_am||"", terminId:r.termin_id||"", postfach:r.postfach||"", loeschFehler:r.loesch_fehler||"", postfachAktion:r.postfach_aktion||"", archiviertAm:r.archiviert_am||"", stamp:r.geaendert_am}; }
+  erledigtAm:r.erledigt_am||"", terminId:r.termin_id||"", postfach:r.postfach||"", loeschFehler:r.loesch_fehler||"", postfachAktion:r.postfach_aktion||"", archiviertAm:r.archiviert_am||"",
+  bearbeitetVon: r.bearbeitet_von ?? null, bearbeitetAm: r.bearbeitet_am || "", markierung: r.markierung ?? "", stamp:r.geaendert_am}; }
+// Wer hat die E-Mail bearbeitet (Erweiterung 16). Im Postfach als farbige Markierung, die Apple Mail zeigt;
+// „mail-abruf“ gleicht sie in beide Richtungen ab.
+const BEARBEITER = {beatrix: {name: "Beatrix Franz", farbe: "Lila"}, juergen: {name: "Jürgen Franz", farbe: "Blau"}};
+const BEARBEITER_KEY = "kdb_bearbeiter_v1";
+const bearbeiterMerken = v => { try { if(v) localStorage.setItem(BEARBEITER_KEY, v); } catch(e){} };
+const bearbeiterGemerkt = () => { try { const v = localStorage.getItem(BEARBEITER_KEY) || ""; return BEARBEITER[v] ? v : ""; } catch(e){ return ""; } };
+const bearbeiterDa = () => [...emails.values()].some(e => e.bearbeitetVon !== null);
+const bearbeiterText = e => e.bearbeitetVon && BEARBEITER[e.bearbeitetVon] ? `${BEARBEITER[e.bearbeitetVon].name}${e.bearbeitetAm ? " am " + fmtZeit(e.bearbeitetAm) : ""}` : "";
+// Wird eine E-Mail bearbeitet (erledigt, Termin, archiviert) und ist noch niemand eingetragen:
+// die auf diesem Gerät zuletzt gewählte Person übernehmen
+const bearbeiterAuto = e => (e && e.bearbeitetVon === "" && bearbeiterGemerkt()) ? {bearbeitet_von: bearbeiterGemerkt(), bearbeitet_am: new Date().toISOString()} : {};
 // Gelöscht (Status „loeschen“): wartet darauf, dass „mail-abruf“ sie im Postfach in den Papierkorb verschiebt
 const erledigteEmails = () => [...emails.values()].filter(e => e.status === "erledigt" || e.status === "ignoriert");
 const geloeschteEmails = () => [...emails.values()].filter(e => e.status === "loeschen");
@@ -1870,6 +1882,7 @@ function emailKarte(e, voll, wahl){
     ${e.auszug ? (voll ? `<div class="mail-voll">${esc(e.auszug)}</div>` : `<details class="mail-text"><summary>${esc(vorschau)}${e.auszug.length > 180 ? " …" : ""}</summary><div class="mail-voll">${esc(e.auszug)}</div></details>`) : ""}
     ${e.wuensche.length ? `<div class="wunsch-liste">${e.wuensche.map(w => wunschZeile(e, w)).join("")}</div>` : ""}
     ${e.stichworte ? `<div class="sub-l">Stichworte: ${esc(e.stichworte)}</div>` : ""}
+    ${bearbeiterZeile(e)}
     <div class="mail-akt">
       ${canWrite() && !zu ? `<button class="btn small" type="button" data-mail-status="${esc(e.id)}" data-v="erledigt">✓ Erledigt</button>
         <button class="btn small" type="button" data-mail-termin="${esc(e.id)}">+ Termin anlegen</button>` : ""}
@@ -1883,6 +1896,29 @@ function emailKarte(e, voll, wahl){
       ${canWrite() ? `<button class="btn small danger" type="button" data-mail-loeschen="${esc(e.id)}" title="Aus der App löschen und im Postfach in den Papierkorb verschieben">🗑 Löschen</button>` : ""}
     </div>
   </article>`;
+}
+
+// Zeile „Bearbeitet von … am …“ mit Stand der Markierung in Apple Mail
+function bearbeiterZeile(e){
+  if(e.bearbeitetVon === null || e.status === "loeschen") return "";
+  const wer = e.bearbeitetVon, abgeglichen = wer === (e.markierung || "");
+  const stand = !e.ordner && !wer ? ""
+    : abgeglichen ? (wer ? `<span class="chip c-erledigt" title="Im Postfach markiert (${esc(BEARBEITER[wer]?.farbe || "")}) – Apple Mail zeigt die Markierung">⚑ in Apple Mail markiert</span>` : "")
+    : `<span class="chip c-geplant" title="Die Markierung im Postfach wird beim nächsten Abruf (spätestens nach 10 Minuten) angepasst">⚑ ${wer ? "wird in Apple Mail markiert" : "Markierung wird entfernt"}</span>`;
+  const auswahl = canWrite()
+    ? `<select data-mail-bearbeiter="${esc(e.id)}" aria-label="Bearbeitet von"><option value="">– niemand –</option>${Object.entries(BEARBEITER).map(([v, b]) => `<option value="${v}" ${wer === v ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select>`
+    : `<b>${esc(wer ? BEARBEITER[wer]?.name || wer : "–")}</b>`;
+  return `<div class="mail-bearb"><span class="lbl">Bearbeitet von</span>${auswahl}${wer && e.bearbeitetAm ? `<span class="num">am ${esc(fmtZeit(e.bearbeitetAm))}</span>` : ""}${stand}</div>`;
+}
+async function bearbeiterSetzen(id, v){
+  const e = emails.get(id); if(!e || !canWrite()) return;
+  const {data, error} = await sb.from("emails").update({bearbeitet_von: v, bearbeitet_am: v ? new Date().toISOString() : null}).eq("id", id).select();
+  if(error){ toast(/bearbeitet|schema cache|column/i.test(error.message) ? "„Bearbeitet von“ ist noch nicht eingerichtet: bitte zuerst supabase-erweiterung-16.sql in Supabase ausführen." : errText(error)); render(); return; }
+  if(data?.[0]) emails.set(data[0].id, rowToEmail(data[0]));
+  bearbeiterMerken(v);
+  saveSnapshot(); render();
+  toast(v ? `Bearbeitet von ${BEARBEITER[v].name} – wird in Apple Mail markiert` : "Bearbeiter entfernt – Markierung in Apple Mail wird entfernt");
+  sb.rpc("mail_abruf_starten").then(() => {}, () => {});
 }
 
 function abrufStand(){
@@ -1939,7 +1975,14 @@ function geloeschtHinweis(){
 async function emailsArchivieren(ids){
   ids = ids.filter(id => emails.has(id) && !emails.get(id).archiviertAm); if(!ids.length || !canWrite()) return false;
   const jetzt = new Date().toISOString();
-  const {data, error} = await sb.from("emails").update({status: "erledigt", erledigt_am: jetzt, postfach_aktion: "archivieren", loesch_fehler: ""}).in("id", ids).select();
+  const basis = {status: "erledigt", erledigt_am: jetzt, postfach_aktion: "archivieren", loesch_fehler: ""};
+  // Ohne Bearbeiter: die auf diesem Gerät gewählte Person eintragen (einzeln, nur bei leeren Einträgen)
+  const ohne = ids.filter(id => Object.keys(bearbeiterAuto(emails.get(id))).length);
+  const mit = ids.filter(id => !ohne.includes(id));
+  const teile = [ohne.length ? sb.from("emails").update({...basis, ...bearbeiterAuto(emails.get(ohne[0]))}).in("id", ohne).select() : null,
+    mit.length ? sb.from("emails").update(basis).in("id", mit).select() : null].filter(Boolean);
+  const ergebnisse = await Promise.all(teile);
+  const error = ergebnisse.find(r => r.error)?.error, data = ergebnisse.flatMap(r => r.data || []);
   if(error){ toast(/postfach_aktion|archiviert_am|schema cache|column/i.test(error.message) ? "Archivieren ist noch nicht eingerichtet: bitte zuerst supabase-erweiterung-14.sql in Supabase ausführen." : errText(error)); return false; }
   (data || []).forEach(r => emails.set(r.id, rowToEmail(r)));
   ids.forEach(id => mailWahl.delete(id));
@@ -2015,7 +2058,9 @@ function emailPdf(e){
   const tag = String(e.datum).slice(0,10);
   const z = [{t: e.betreff || "(ohne Betreff)", fett: true, gross: true}, {t: ""}];
   const kopf = [["Von", e.vonName ? `${e.vonName} <${e.von}>` : e.von], ["An", e.an], ["Datum", fmtZeit(e.datum)], ["Kunde", k ? k.name : "nicht zugeordnet"],
-    ...(e.postfach ? [["Postfach", e.postfach]] : []), ...(e.stichworte ? [["Stichworte", e.stichworte]] : [])];
+    ...(e.postfach ? [["Postfach", e.postfach]] : []), ...(e.stichworte ? [["Stichworte", e.stichworte]] : []),
+    ...(e.bearbeitetVon !== null ? [["Bearbeitet von", bearbeiterText(e) || "noch niemand"]] : []),
+    ...(e.status !== "offen" ? [["Status", (e.status === "ignoriert" ? "ignoriert" : "erledigt") + (e.erledigtAm ? " am " + fmtZeit(e.erledigtAm) : "") + (e.archiviertAm ? ", archiviert am " + fmtZeit(e.archiviertAm) : "")]] : [])];
   for(const [l, w] of kopf) pdfUmbruch(`${l}: ${w || "–"}`, 92).forEach((t, i) => z.push({t, fett: i === 0 && false}));
   z.push({t: ""}, {t: "Nachricht", fett: true});
   pdfUmbruch(e.auszug || "(Kein Text gespeichert – bitte die E-Mail im Postfach öffnen.)", 95).forEach(t => z.push({t}));
@@ -2064,7 +2109,7 @@ async function emailAendern(id, patch){
   return data?.[0] || null;
 }
 function emailStatus(id, v){
-  const patch = {status: v, erledigt_am: v === "offen" ? null : new Date().toISOString()};
+  const patch = {status: v, erledigt_am: v === "offen" ? null : new Date().toISOString(), ...(v === "offen" ? {} : bearbeiterAuto(emails.get(id)))};
   return emailAendern(id, patch).then(r => { if(r) toast(v === "erledigt" ? "E-Mail erledigt" : v === "ignoriert" ? "E-Mail ignoriert" : "E-Mail wieder offen"); return r; });
 }
 function emailAntworten(e){
@@ -2083,7 +2128,7 @@ function terminAusEmail(id, datum){
   const entwurf = {datum: datum || todayISO(), notizen: `Aus E-Mail vom ${fmtDate(String(e.datum).slice(0,10))} von ${e.vonName || e.von}: „${e.betreff}“`};
   closeModal();
   openTermin(null, e.kundeId || "", entwurf, row => {
-    emailAendern(id, {status: "erledigt", erledigt_am: new Date().toISOString(), termin_id: row.id, ...(e.kundeId ? {} : {kunde_id: row.kunde_id, zuordnung: "manuell"})})
+    emailAendern(id, {status: "erledigt", erledigt_am: new Date().toISOString(), termin_id: row.id, ...bearbeiterAuto(emails.get(id)), ...(e.kundeId ? {} : {kunde_id: row.kunde_id, zuordnung: "manuell"})})
       .then(r => toast(r ? "Termin angelegt, E-Mail erledigt" : "Termin angelegt"));
   });
 }
@@ -2105,6 +2150,7 @@ function bindEmails(root, nachher){
     if(!ok) b.disabled = false; else if(nachher) nachher();
   });
   root.querySelectorAll("[data-mail-pdf]").forEach(b => b.onclick = e => { e.stopPropagation(); emailInICloud(b.dataset.mailPdf); });
+  root.querySelectorAll("[data-mail-bearbeiter]").forEach(s => { s.onclick = e => e.stopPropagation(); s.onchange = async () => { s.disabled = true; await bearbeiterSetzen(s.dataset.mailBearbeiter, s.value); if(nachher) nachher(); }; });
   root.querySelectorAll("[data-mail-antwort]").forEach(b => b.onclick = e => { e.stopPropagation(); const m = emails.get(b.dataset.mailAntwort); if(m) emailAntworten(m); });
   root.querySelectorAll("[data-mail-kunde]").forEach(s => s.onchange = async () => {
     if(!s.value) return; s.disabled = true;

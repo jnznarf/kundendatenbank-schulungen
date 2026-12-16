@@ -393,7 +393,7 @@ a.ref{color:var(--sp);border-bottom:.2mm solid #9db2d8}
   <div class="num">✉️</div>
   <div>
     <h2 id="emails">E-Mails: übernehmen, archivieren, sichern, löschen</h2>
-    <p class="kw"><b>Schlagwörter:</b> E-Mail, Postfach, IMAP, Abruf, Archiv, archivieren, Papierkorb, löschen, PDF, iCloud Drive, Kundenordner, Ampel, Wunschtermin, Kriterien</p>
+    <p class="kw"><b>Schlagwörter:</b> E-Mail, Postfach, IMAP, bearbeitet von, Bearbeiter, Beatrix Franz, Jürgen Franz, Fähnchen, Markierung, Flagge, Abruf, Archiv, archivieren, Papierkorb, löschen, PDF, iCloud Drive, Kundenordner, Ampel, Wunschtermin, Kriterien</p>
     <ul>
       <li><b>Automatischer Abruf:</b> Alle 10 Minuten holt die Datenbank passende E-Mails aus Ihren Postfächern (Kriterien unter <b class="ui">⚙️ Kriterien</b>), ordnet sie Kunden zu und prüft Wunschtermine: <b>grün</b> = frei, <b>gelb</b> = eingeschränkt (z. B. Wochenende), <b>rot</b> = belegt oder Feiertag – mit Ausweichterminen. <b class="ui">↻ Jetzt abrufen</b> holt sofort.</li>
       <li><b class="ui">+ Termin anlegen</b> übernimmt Kunde und Wunschtermin in einen neuen Termin.</li>
@@ -403,6 +403,8 @@ a.ref{color:var(--sp);border-bottom:.2mm solid #9db2d8}
         <br>– <b>Mac:</b> Safari speichert das PDF. Damit Safari nach dem Ordner fragt: <b class="ui">Safari → Einstellungen → Allgemein → Speicherort für Downloads: „Für jeden Download fragen“</b>. Sonst liegt das PDF in „Downloads“ und kann in den Kundenordner gezogen werden.</li>
       <li><b class="ui">🗑 Löschen</b> → <b class="ui">Wirklich löschen?</b> bestätigen: Die E-Mail verschwindet aus der App und wird im Postfach in den <b>Papierkorb</b> verschoben.</li>
       <li><b>Mehrere auf einmal:</b> Häkchen setzen (oder „Alle auswählen“) → <b class="ui">🗄 Markierte archivieren</b> bzw. <b class="ui">🗑 Markierte löschen</b>.</li>
+      <li><b>Bearbeitet von:</b> Bei jeder E-Mail <b>Beatrix Franz</b> oder <b>Jürgen Franz</b> wählen – Datum und Uhrzeit trägt die App ein. Beim nächsten Abruf wird die E-Mail im Postfach markiert und erscheint in Apple Mail mit Fähnchen: <b>Lila = Beatrix Franz</b>, <b>Blau = Jürgen Franz</b> („⚑ in Apple Mail markiert“). Das gilt auch umgekehrt: Wird das Fähnchen in Apple Mail gesetzt, geändert oder entfernt, übernimmt die App das beim nächsten Abruf. Wer auf einem Gerät einmal gewählt hat, wird beim Erledigen, Archivieren oder „Termin anlegen“ automatisch eingetragen. Die Angabe steht auch im PDF und in den automatischen Sicherungen.</li>
+      <li><b>Tipp für Apple Mail:</b> Seitenleiste → <b class="ui">Markiert</b> aufklappen → Rechtsklick auf <b>Lila</b> bzw. <b>Blau</b> → umbenennen in „Beatrix Franz“ bzw. „Jürgen Franz“. Dann zeigt Apple Mail eigene Ordner je Person.</li>
     </ul>
   </div>
 </div>
@@ -532,6 +534,8 @@ a.ref{color:var(--sp);border-bottom:.2mm solid #9db2d8}
   <tr><td>E-Mail bleibt im Postfach, in der App steht ein Fehler</td><td>Die E-Mail wurde im Postfach schon verschoben oder gelöscht.</td><td>Unbedenklich – im Mailprogramm prüfen und ggf. von Hand verschieben.</td></tr>
   <tr><td>Am Mac kommt beim PDF keine Ordnerauswahl</td><td>Safari speichert ohne Nachfrage in „Downloads“.</td><td>Safari → Einstellungen → Allgemein → „Für jeden Download fragen“. Oder das PDF aus „Downloads“ in den Kundenordner ziehen.</td></tr>
   <tr><td>Fenster „Sicherheit“: „Noch keine Sicherung erfolgt“ oder Fehler</td><td>Sicherungs-Funktion fehlt oder ist gestört.</td><td>Screenshot an Claude. Die Funktion heißt in Supabase <code>quick-service</code> (Edge Functions).</td></tr>
+  <tr><td>„⚑ wird in Apple Mail markiert“ bleibt stehen</td><td>Abruf-Funktion noch nicht aktualisiert, oder die E-Mail wurde in Apple Mail in einen anderen Ordner verschoben.</td><td>Schritt 10 der Einrichtung (Funktion <code>smart-endpoint</code> aktualisieren). Verschobene E-Mails werden nicht markiert.</td></tr>
+  <tr><td>„Bearbeitet von ist noch nicht eingerichtet“</td><td>SQL-Erweiterung 16 fehlt.</td><td><code>supabase-erweiterung-16.sql</code> ausführen.</td></tr>
   <tr><td>„Zahlung offen“ erscheint nicht</td><td>Gewollt: nur wenn ein Rechnungsdatum eingetragen ist.</td><td>Rechnungsdatum beim Termin eintragen.</td></tr>
 </table>
 
@@ -560,6 +564,7 @@ a.ref{color:var(--sp);border-bottom:.2mm solid #9db2d8}
 <div class="e"><a href="#auswertung"><span class="w">Auswertung</span></a><span><a href="#auswertung" class="pg" data-ziel="auswertung"></a> <a href="#faq15" class="pg" data-ziel="faq15"></a></span></div>
 <div class="e"><a href="#zweifaktor"><span class="w">Authenticator</span></a><span><a href="#zweifaktor" class="pg" data-ziel="zweifaktor"></a> <a href="#faq2" class="pg" data-ziel="faq2"></a></span></div>
 <div class="bu">B</div>
+<div class="e"><a href="#emails"><span class="w">Bearbeitet von</span></a><span><a href="#emails" class="pg" data-ziel="emails"></a></span></div>
 <div class="e"><a href="#sicherung"><span class="w">Backup → Sicherung</span></a><span><a href="#sicherung" class="pg" data-ziel="sicherung"></a> <a href="#faq17" class="pg" data-ziel="faq17"></a></span></div>
 <div class="e"><a href="#einstellungen"><span class="w">Bericht-Erinnerung</span></a><span><a href="#einstellungen" class="pg" data-ziel="einstellungen"></a></span></div>
 <div class="e"><a href="#zweifaktor"><span class="w">Bestätigungscode</span></a><span><a href="#zweifaktor" class="pg" data-ziel="zweifaktor"></a> <a href="#faq2" class="pg" data-ziel="faq2"></a></span></div>
@@ -575,6 +580,7 @@ a.ref{color:var(--sp);border-bottom:.2mm solid #9db2d8}
 <div class="e"><a href="#emails"><span class="w">E-Mails</span></a><span><a href="#emails" class="pg" data-ziel="emails"></a></span></div>
 <div class="e"><a href="#einstellungen"><span class="w">Einstellungen</span></a><span><a href="#einstellungen" class="pg" data-ziel="einstellungen"></a></span></div>
 <div class="bu">F</div>
+<div class="e"><a href="#emails"><span class="w">Fähnchen (Apple Mail)</span></a><span><a href="#emails" class="pg" data-ziel="emails"></a></span></div>
 <div class="e"><a href="#funktionen"><span class="w">Face ID</span></a><span><a href="#funktionen" class="pg" data-ziel="funktionen"></a></span></div>
 <div class="e"><a href="#fehler"><span class="w">Fehler</span></a><span><a href="#fehler" class="pg" data-ziel="fehler"></a></span></div>
 <div class="e"><a href="#faq11"><span class="w">Feiertag</span></a><span><a href="#faq11" class="pg" data-ziel="faq11"></a></span></div>
@@ -637,7 +643,7 @@ a.ref{color:var(--sp);border-bottom:.2mm solid #9db2d8}
 <div class="e"><a href="#zweifaktor"><span class="w">2FA → Zwei-Faktor</span></a><span><a href="#zweifaktor" class="pg" data-ziel="zweifaktor"></a> <a href="#faq1" class="pg" data-ziel="faq1"></a></span></div>
 <div class="e"><a href="#zweifaktor"><span class="w">Zwei-Faktor-Anmeldung</span></a><span><a href="#zweifaktor" class="pg" data-ziel="zweifaktor"></a> <a href="#faq1" class="pg" data-ziel="faq1"></a></span></div>
 </div>
-<p class="foot-note">Stand: Dezember 2026, App-Version 26.12.21 · Supabase und GitHub ändern ihre Oberflächen gelegentlich. Heißt ein Menüpunkt anders als hier beschrieben, schicken Sie Claude einen Screenshot.</p>
+<p class="foot-note">Stand: Dezember 2026, App-Version 26.12.22 · Supabase und GitHub ändern ihre Oberflächen gelegentlich. Heißt ein Menüpunkt anders als hier beschrieben, schicken Sie Claude einen Screenshot.</p>
 
 <script src="hilfe.js"></script>
 </body>
