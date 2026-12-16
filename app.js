@@ -7,7 +7,7 @@
 
 // Versionsnummer der App: Jahr.Version.Update (z. B. 26.12.01) – bei jeder Veröffentlichung
 // zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "26.12.22";
+const APP_VERSION = "26.12.23";
 // Läuft die Seite in der installierten iPhone/iPad/Mac-App (Capacitor)? Dann wird nativ.js nachgeladen.
 const ISTNATIV = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
 let nativ = null;
@@ -1754,7 +1754,7 @@ function rowToEmail(r){ return {id:r.id, messageId:r.message_id||"", ordner:r.or
   bearbeitetVon: r.bearbeitet_von ?? null, bearbeitetAm: r.bearbeitet_am || "", markierung: r.markierung ?? "", stamp:r.geaendert_am}; }
 // Wer hat die E-Mail bearbeitet (Erweiterung 16). Im Postfach als farbige Markierung, die Apple Mail zeigt;
 // „mail-abruf“ gleicht sie in beide Richtungen ab.
-const BEARBEITER = {beatrix: {name: "Beatrix Franz", farbe: "Lila"}, juergen: {name: "Jürgen Franz", farbe: "Blau"}};
+const BEARBEITER = {beatrix: {name: "Beatrix Franz", farbe: "Grün"}, juergen: {name: "Jürgen Franz", farbe: "Orange"}};
 const BEARBEITER_KEY = "kdb_bearbeiter_v1";
 const bearbeiterMerken = v => { try { if(v) localStorage.setItem(BEARBEITER_KEY, v); } catch(e){} };
 const bearbeiterGemerkt = () => { try { const v = localStorage.getItem(BEARBEITER_KEY) || ""; return BEARBEITER[v] ? v : ""; } catch(e){ return ""; } };

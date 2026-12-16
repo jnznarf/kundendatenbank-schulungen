@@ -9,7 +9,7 @@
 // in den Archiv-Ordner des Postfachs verschoben.
 // „Bearbeitet von“ (Erweiterung 16) wird in beide Richtungen mit dem Postfach
 // abgeglichen: als farbige Markierung, die Apple Mail anzeigt
-// (Beatrix Franz = Lila, Jürgen Franz = Blau). Wird die Markierung in Apple Mail
+// (Beatrix Franz = Grün, Jürgen Franz = Orange). Wird die Markierung in Apple Mail
 // gesetzt, geändert oder entfernt, übernimmt die App das beim nächsten Abruf.
 //
 // Aufruf: alle 10 Minuten durch die Datenbank (pg_cron, Erweiterung 10)
@@ -76,14 +76,17 @@ const ersatzKennung = (m: string) => /^\d+-\d+@/.test(m || "");
 // Apple Mail speichert die Farbe einer Markierung als \Flagged plus Schlüsselwörter $MailFlagBit0–2
 // (Farbnummer = Bit0 + 2·Bit1 + 4·Bit2: 0 Rot, 1 Orange, 2 Gelb, 3 Grün, 4 Blau, 5 Lila, 6 Grau).
 type Bearbeiter = "" | "beatrix" | "juergen";
-const FARBE: Record<string, number> = { beatrix: 5, juergen: 4 };
+const FARBE: Record<string, number> = { beatrix: 3, juergen: 1 };
+// Frühere Farben (bis Version 26.12.22: Lila/Blau): werden weiter erkannt und beim Abgleich umgefärbt
+const ALTE_FARBE: Record<string, number> = { beatrix: 5, juergen: 4 };
+const farbNummer = (flags: Set<string>) => FARB_BITS.reduce((n, b, i) => n + (flags.has(b) ? 1 << i : 0), 0);
 const FARB_BITS = ["$MailFlagBit0", "$MailFlagBit1", "$MailFlagBit2"];
 type MarkZeile = { id: string; message_id: string; ordner: string; uid: number | null; postfach: string; bearbeitet_von: string; markierung: string };
 function bearbeiterAusFlags(flags: Set<string>, mitFarben: boolean, bisher: string): Bearbeiter {
   if (!flags.has("\\Flagged")) return "";
   if (!mitFarben) return (bisher || "") as Bearbeiter;   // Server ohne Farben: Markierung bleibt, wie sie war
-  const nr = FARB_BITS.reduce((n, b, i) => n + (flags.has(b) ? 1 << i : 0), 0);
-  return (Object.keys(FARBE).find((k) => FARBE[k] === nr) || "") as Bearbeiter;
+  const nr = farbNummer(flags);
+  return (Object.keys(FARBE).find((k) => FARBE[k] === nr) || Object.keys(ALTE_FARBE).find((k) => ALTE_FARBE[k] === nr) || "") as Bearbeiter;
 }
 const flagsFuer = (wer: string, mitFarben: boolean) => !wer ? [] : ["\\Flagged", ...(mitFarben ? FARB_BITS.filter((_, i) => FARBE[wer] & (1 << i)) : [])];
 
@@ -134,6 +137,12 @@ async function markierungenAbgleichen(client: any, zeilen: MarkZeile[], sb: any,
               const { error } = await sb.from("emails").update({ bearbeitet_von: post, markierung: post, bearbeitet_am: post ? new Date().toISOString() : null }).eq("id", z.id);
               if (error) throw new Error(error.message);
               inDieApp++;
+            } else if (post && mitFarben && farbNummer(m.flags) !== FARBE[post]) {
+              // Noch in der früheren Farbe markiert: auf die aktuelle Farbe umstellen
+              await frist("Markierung umfärben")(client.messageFlagsRemove(String(z.uid), FARB_BITS, { uid: true }));
+              const neu = flagsFuer(post, true).filter((f) => f !== "\\Flagged");
+              if (neu.length) await frist("Markierung umfärben")(client.messageFlagsAdd(String(z.uid), neu, { uid: true }));
+              insPostfach++;
             }
           }
         } catch (e) { fehler.push(String((e as Error)?.message || e)); }
