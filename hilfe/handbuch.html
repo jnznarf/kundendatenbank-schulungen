@@ -236,7 +236,7 @@ td,th{padding:1.6mm 2.5mm;border-bottom:1px solid var(--line);vertical-align:top
 <tr><td><b class="ui">Hilfe</b></td><td>Öffnet die Hilfe mit Suchfeld (<a class="ref" href="#k12">Kapitel 12</a>).</td></tr>
 <tr><td><b class="ui">Sicherheit</b></td><td>Zeigt den Stand der automatischen Datensicherung (<a class="ref" href="#k11">Kapitel 11</a>).</td></tr>
 <tr><td><b class="ui">Abmelden</b></td><td>Meldet Sie auf diesem Gerät ab.</td></tr>
-<tr><td><b>Version 26.12.24</b></td><td>Stand der App. Neue Versionen lädt die App von selbst.</td></tr>
+<tr><td><b>Version 26.12.25</b></td><td>Stand der App. Neue Versionen lädt die App von selbst.</td></tr>
 <tr><td><b class="ui">CSV-Export</b></td><td>Speichert alle Termine als Tabelle für Excel oder Numbers.</td></tr>
 <tr><td><b class="ui">+ Kunde</b> / <b class="ui">+ Termin</b></td><td>Legt einen neuen Kunden bzw. Termin an – aus jedem Reiter heraus.</td></tr>
 </table>
@@ -477,12 +477,14 @@ td,th{padding:1.6mm 2.5mm;border-bottom:1px solid var(--line);vertical-align:top
   <li>In der App das <b>Jahr</b> wählen → <b class="ui">📄 CSV-Datei auswählen</b> → Datei des Jahresblatts wählen.</li>
   <li><b>Kunden zuordnen:</b> Die App erkennt die Firmen selbst. Steht „– nicht übernehmen –“, den richtigen Kunden wählen oder „als neuen eigenen Kunden anlegen“.</li>
   <li><b>Vorschau prüfen:</b> „neu“ wird angelegt, „vorhanden“ bleibt unverändert. Es entstehen keine doppelten Termine.</li>
+  <li><b>Mehrtägige Termine</b> (im Jahreskalender an aufeinanderfolgenden Tagen eingetragen oder in der Terminliste als Zeitraum wie „12.–14.03.“, „30.3.–1.4.“ oder „12./13.03.“) werden <b>für jeden Tag als eigener Termin</b> angelegt. Die Vorschau zeigt „Tag 1 von 3“ usw.</li>
   <li><b class="ui">… Termine übernehmen</b> tippen.</li>
   <li>Unter „In der App, aber nicht (mehr) in Numbers“ stehen z. B. verschobene Termine. Diese bei Bedarf anhaken und als „abgesagt“ markieren.</li>
 </ol>
 
 <h3 id="k8c">Apple-Kalender aktualisieren</h3>
 <p><b class="ui">Alle künftigen Termine</b> oder <b class="ui">Alle Termine 2026</b> erstellt eine Kalenderdatei. Datei öffnen → Kalender wählen (z. B. „Firma“). Erneutes Übernehmen aktualisiert die Einträge, statt sie zu verdoppeln. Abgesagte Termine werden als abgesagt markiert.</p>
+<p>Die Einträge lassen sich danach im Kalender ganz normal bearbeiten. Bitte einen eigenen Kalender wählen, keinen abonnierten (z. B. Feiertage). <b>Achtung:</b> Wird dieselbe Kalenderdatei später erneut übernommen, überschreibt sie Änderungen, die Sie im Kalender an diesen Einträgen gemacht haben.</p>
 
 <h3 id="k8d">Einstellungen</h3>
 <p>Unten im Reiter: <b>Link zur Numbers-Tabelle</b>, <b>E-Mail-Adresse für Erinnerungen</b> (Bericht, Hotel) und ggf. ein Absender → <b class="ui">Einstellungen speichern</b>. Die Einstellungen gelten auf allen Geräten. Bitte nur nach Absprache ändern.</p>
@@ -569,19 +571,21 @@ td,th{padding:1.6mm 2.5mm;border-bottom:1px solid var(--line);vertical-align:top
 <div class="faq" id="f10"><h3><span class="q">F10</span>Ein Termin ist ausgefallen – löschen oder absagen?</h3><p>Besser den Terminstatus auf „abgesagt“ setzen. So bleibt nachvollziehbar, dass der Termin geplant war. <a class="ref" href="#k4b">→ <span class="seite">Seite </span><span data-ziel="k4b"></span></a></p><p class="kw"><b>Stichwörter:</b> abgesagt, löschen</p></div>
 <div class="faq" id="f11"><h3><span class="q">F11</span>Ein Kunde fehlt im Reiter Jahresberichte.</h3><p>Im Kundenfenster die Kundenart „Gb-Kunde“ anhaken und speichern. <a class="ref" href="#k7">→ <span class="seite">Seite </span><span data-ziel="k7"></span></a></p><p class="kw"><b>Stichwörter:</b> Gb-Kunde</p></div>
 <div class="faq" id="f12"><h3><span class="q">F12</span>Entstehen beim erneuten Numbers-Import doppelte Termine?</h3><p>Nein. Vorhandene Termine werden erkannt („vorhanden“) und nicht erneut angelegt. <a class="ref" href="#k8b">→ <span class="seite">Seite </span><span data-ziel="k8b"></span></a></p><p class="kw"><b>Stichwörter:</b> Numbers, Doppelungen</p></div>
-<div class="faq" id="f13"><h3><span class="q">F13</span>Numbers-Import meldet „keine Termine gefunden“.</h3><p>Falsche Datei gewählt. Die Datei „Termin JJJJ-Tabelle 1.csv“ des Jahresblatts wählen. <a class="ref" href="#k8b">→ <span class="seite">Seite </span><span data-ziel="k8b"></span></a></p><p class="kw"><b>Stichwörter:</b> CSV, Import</p></div>
+<div class="faq" id="f13"><h3><span class="q">F13</span>Ein mehrtägiger Termin aus Numbers erscheint nur an einem Tag.</h3><p>Seit Version 26.12.25 legt die App jeden Tag als eigenen Termin an. Die CSV-Datei einfach erneut übernehmen: Der schon vorhandene erste Tag bleibt, die fehlenden Tage kommen als „neu“ dazu. <a class="ref" href="#k8b">→ <span class="seite">Seite </span><span data-ziel="k8b"></span></a></p><p class="kw"><b>Stichwörter:</b> mehrtägig, Zeitraum, mehrere Tage</p></div>
+<div class="faq" id="f14"><h3><span class="q">F14</span>Ich kann einen Termin im Apple-Kalender nicht bearbeiten.</h3><p>Die Kalenderdatei aus Version 26.12.25 oder neuer verwenden – ältere Dateien legten die Einträge schreibgeschützt an. Alte Einträge im Kalender löschen und die Datei neu erstellen und übernehmen. Dabei einen eigenen Kalender wählen, keinen abonnierten. <a class="ref" href="#k8c">→ <span class="seite">Seite </span><span data-ziel="k8c"></span></a></p><p class="kw"><b>Stichwörter:</b> Kalender, bearbeiten, schreibgeschützt</p></div>
+<div class="faq" id="f15"><h3><span class="q">F15</span>Numbers-Import meldet „keine Termine gefunden“.</h3><p>Falsche Datei gewählt. Die Datei „Termin JJJJ-Tabelle 1.csv“ des Jahresblatts wählen. <a class="ref" href="#k8b">→ <span class="seite">Seite </span><span data-ziel="k8b"></span></a></p><p class="kw"><b>Stichwörter:</b> CSV, Import</p></div>
 <div class="faqgrp">E-Mails</div>
-<div class="faq" id="f14"><h3><span class="q">F14</span>Warum erscheint eine E-Mail nicht in der App?</h3><p>Der Abruf läuft alle 10 Minuten; „↻ Jetzt abrufen“ holt sofort. Es erscheinen nur E-Mails, die zu den Kriterien passen. Auch unter „Nicht zugeordnet“ nachsehen. <a class="ref" href="#k6a">→ <span class="seite">Seite </span><span data-ziel="k6a"></span></a></p><p class="kw"><b>Stichwörter:</b> Abruf, fehlt</p></div>
-<div class="faq" id="f15"><h3><span class="q">F15</span>Die E-Mail ist dem falschen Kunden zugeordnet.</h3><p>Neben dem Kundennamen auf „ändern“ tippen und den richtigen Kunden wählen. <a class="ref" href="#k6c">→ <span class="seite">Seite </span><span data-ziel="k6c"></span></a></p><p class="kw"><b>Stichwörter:</b> zuordnen</p></div>
-<div class="faq" id="f16"><h3><span class="q">F16</span>Was passiert beim Archivieren oder Löschen im Postfach?</h3><p>Die E-Mail verschwindet sofort aus der App. Beim nächsten Abruf wird sie im Postfach in den Ordner „Archiv“ bzw. in den Papierkorb verschoben – nicht endgültig gelöscht. <a class="ref" href="#k6c">→ <span class="seite">Seite </span><span data-ziel="k6c"></span></a></p><p class="kw"><b>Stichwörter:</b> Archiv, Papierkorb</p></div>
-<div class="faq" id="f17"><h3><span class="q">F17</span>Das Fähnchen erscheint nicht in Apple Mail.</h3><p>Bis zu 10 Minuten warten (nächster Abruf). Wurde die E-Mail in Apple Mail in einen anderen Ordner verschoben, kann sie nicht markiert werden. <a class="ref" href="#k6d">→ <span class="seite">Seite </span><span data-ziel="k6d"></span></a></p><p class="kw"><b>Stichwörter:</b> Fähnchen, Markierung</p></div>
-<div class="faq" id="f18"><h3><span class="q">F18</span>Am Mac kommt beim PDF keine Ordnerauswahl.</h3><p>Safari → Einstellungen → Allgemein → Speicherort für Downloads: „Für jeden Download fragen“. Oder das PDF aus „Downloads“ in den Kundenordner ziehen. <a class="ref" href="#k6e">→ <span class="seite">Seite </span><span data-ziel="k6e"></span></a></p><p class="kw"><b>Stichwörter:</b> PDF, Safari, Downloads</p></div>
-<div class="faq" id="f19"><h3><span class="q">F19</span>Was bedeutet die Ampel?</h3><p>Grün: Tag frei. Gelb: eingeschränkt, z. B. Wochenende oder regionaler Feiertag. Rot: belegt oder Feiertag – mit Ausweichterminen. Grau: Termin liegt in der Vergangenheit. <a class="ref" href="#k6b">→ <span class="seite">Seite </span><span data-ziel="k6b"></span></a></p><p class="kw"><b>Stichwörter:</b> Ampel, Wunschtermin</p></div>
+<div class="faq" id="f16"><h3><span class="q">F16</span>Warum erscheint eine E-Mail nicht in der App?</h3><p>Der Abruf läuft alle 10 Minuten; „↻ Jetzt abrufen“ holt sofort. Es erscheinen nur E-Mails, die zu den Kriterien passen. Auch unter „Nicht zugeordnet“ nachsehen. <a class="ref" href="#k6a">→ <span class="seite">Seite </span><span data-ziel="k6a"></span></a></p><p class="kw"><b>Stichwörter:</b> Abruf, fehlt</p></div>
+<div class="faq" id="f17"><h3><span class="q">F17</span>Die E-Mail ist dem falschen Kunden zugeordnet.</h3><p>Neben dem Kundennamen auf „ändern“ tippen und den richtigen Kunden wählen. <a class="ref" href="#k6c">→ <span class="seite">Seite </span><span data-ziel="k6c"></span></a></p><p class="kw"><b>Stichwörter:</b> zuordnen</p></div>
+<div class="faq" id="f18"><h3><span class="q">F18</span>Was passiert beim Archivieren oder Löschen im Postfach?</h3><p>Die E-Mail verschwindet sofort aus der App. Beim nächsten Abruf wird sie im Postfach in den Ordner „Archiv“ bzw. in den Papierkorb verschoben – nicht endgültig gelöscht. <a class="ref" href="#k6c">→ <span class="seite">Seite </span><span data-ziel="k6c"></span></a></p><p class="kw"><b>Stichwörter:</b> Archiv, Papierkorb</p></div>
+<div class="faq" id="f19"><h3><span class="q">F19</span>Das Fähnchen erscheint nicht in Apple Mail.</h3><p>Bis zu 10 Minuten warten (nächster Abruf). Wurde die E-Mail in Apple Mail in einen anderen Ordner verschoben, kann sie nicht markiert werden. <a class="ref" href="#k6d">→ <span class="seite">Seite </span><span data-ziel="k6d"></span></a></p><p class="kw"><b>Stichwörter:</b> Fähnchen, Markierung</p></div>
+<div class="faq" id="f20"><h3><span class="q">F20</span>Am Mac kommt beim PDF keine Ordnerauswahl.</h3><p>Safari → Einstellungen → Allgemein → Speicherort für Downloads: „Für jeden Download fragen“. Oder das PDF aus „Downloads“ in den Kundenordner ziehen. <a class="ref" href="#k6e">→ <span class="seite">Seite </span><span data-ziel="k6e"></span></a></p><p class="kw"><b>Stichwörter:</b> PDF, Safari, Downloads</p></div>
+<div class="faq" id="f21"><h3><span class="q">F21</span>Was bedeutet die Ampel?</h3><p>Grün: Tag frei. Gelb: eingeschränkt, z. B. Wochenende oder regionaler Feiertag. Rot: belegt oder Feiertag – mit Ausweichterminen. Grau: Termin liegt in der Vergangenheit. <a class="ref" href="#k6b">→ <span class="seite">Seite </span><span data-ziel="k6b"></span></a></p><p class="kw"><b>Stichwörter:</b> Ampel, Wunschtermin</p></div>
 <div class="faqgrp">App und Geräte</div>
-<div class="faq" id="f20"><h3><span class="q">F20</span>„Keine Verbindung zur Datenbank“ – sind meine Daten weg?</h3><p>Nein. Die App zeigt die Lesekopie des letzten Stands. Internetverbindung prüfen. Bleibt die Meldung länger bestehen, der Betreuerin bzw. dem Betreuer der App Bescheid geben. <a class="ref" href="#k13a">→ <span class="seite">Seite </span><span data-ziel="k13a"></span></a></p><p class="kw"><b>Stichwörter:</b> offline, Lesekopie</p></div>
-<div class="faq" id="f21"><h3><span class="q">F21</span>Die App zeigt nach einem Update noch die alte Versionsnummer.</h3><p>App ganz schließen und neu öffnen (iPhone/iPad: vom unteren Rand nach oben wischen und die App wegschieben; Mac: ⌘Q). <a class="ref" href="#k13b">→ <span class="seite">Seite </span><span data-ziel="k13b"></span></a></p><p class="kw"><b>Stichwörter:</b> Update, Version</p></div>
-<div class="faq" id="f22"><h3><span class="q">F22</span>„Dieser Datensatz wurde inzwischen auf einem anderen Gerät geändert“.</h3><p>Zwei Personen haben gleichzeitig geändert. „Meine Fassung speichern“ überschreibt die andere, „Aktuelle Fassung laden“ verwirft Ihre Eingabe. <a class="ref" href="#k13c">→ <span class="seite">Seite </span><span data-ziel="k13c"></span></a></p><p class="kw"><b>Stichwörter:</b> Konflikt, gleichzeitig</p></div>
-<div class="faq" id="f23"><h3><span class="q">F23</span>Ich habe versehentlich etwas gelöscht.</h3><p>Die Daten werden alle 10 Minuten gesichert. Der Betreuerin bzw. dem Betreuer der App Bescheid geben – sie oder er kann den früheren Stand zurückholen. <a class="ref" href="#k11">→ <span class="seite">Seite </span><span data-ziel="k11"></span></a></p><p class="kw"><b>Stichwörter:</b> wiederherstellen, gelöscht</p></div>
+<div class="faq" id="f22"><h3><span class="q">F22</span>„Keine Verbindung zur Datenbank“ – sind meine Daten weg?</h3><p>Nein. Die App zeigt die Lesekopie des letzten Stands. Internetverbindung prüfen. Bleibt die Meldung länger bestehen, der Betreuerin bzw. dem Betreuer der App Bescheid geben. <a class="ref" href="#k13a">→ <span class="seite">Seite </span><span data-ziel="k13a"></span></a></p><p class="kw"><b>Stichwörter:</b> offline, Lesekopie</p></div>
+<div class="faq" id="f23"><h3><span class="q">F23</span>Die App zeigt nach einem Update noch die alte Versionsnummer.</h3><p>App ganz schließen und neu öffnen (iPhone/iPad: vom unteren Rand nach oben wischen und die App wegschieben; Mac: ⌘Q). <a class="ref" href="#k13b">→ <span class="seite">Seite </span><span data-ziel="k13b"></span></a></p><p class="kw"><b>Stichwörter:</b> Update, Version</p></div>
+<div class="faq" id="f24"><h3><span class="q">F24</span>„Dieser Datensatz wurde inzwischen auf einem anderen Gerät geändert“.</h3><p>Zwei Personen haben gleichzeitig geändert. „Meine Fassung speichern“ überschreibt die andere, „Aktuelle Fassung laden“ verwirft Ihre Eingabe. <a class="ref" href="#k13c">→ <span class="seite">Seite </span><span data-ziel="k13c"></span></a></p><p class="kw"><b>Stichwörter:</b> Konflikt, gleichzeitig</p></div>
+<div class="faq" id="f25"><h3><span class="q">F25</span>Ich habe versehentlich etwas gelöscht.</h3><p>Die Daten werden alle 10 Minuten gesichert. Der Betreuerin bzw. dem Betreuer der App Bescheid geben – sie oder er kann den früheren Stand zurückholen. <a class="ref" href="#k11">→ <span class="seite">Seite </span><span data-ziel="k11"></span></a></p><p class="kw"><b>Stichwörter:</b> wiederherstellen, gelöscht</p></div>
 </section>
 
 <!-- 15 Index -->
@@ -592,12 +596,12 @@ td,th{padding:1.6mm 2.5mm;border-bottom:1px solid var(--line);vertical-align:top
 <div class="bu">A</div>
 <div class="e"><span class="w">Abgesagt</span><span class="pg"><a href="#k4b"><span data-ziel="k4b"></span></a>, <a href="#f10">F10</a></span></div>
 <div class="e"><span class="w">Abmelden</span><span class="pg"><a href="#k1d"><span data-ziel="k1d"></span></a></span></div>
-<div class="e"><span class="w">Abruf (E-Mails)</span><span class="pg"><a href="#k6a"><span data-ziel="k6a"></span></a>, <a href="#f14">F14</a></span></div>
-<div class="e"><span class="w">Ampel</span><span class="pg"><a href="#k6b"><span data-ziel="k6b"></span></a>, <a href="#f19">F19</a></span></div>
+<div class="e"><span class="w">Abruf (E-Mails)</span><span class="pg"><a href="#k6a"><span data-ziel="k6a"></span></a>, <a href="#f16">F16</a></span></div>
+<div class="e"><span class="w">Ampel</span><span class="pg"><a href="#k6b"><span data-ziel="k6b"></span></a>, <a href="#f21">F21</a></span></div>
 <div class="e"><span class="w">Anmelden</span><span class="pg"><a href="#k1b"><span data-ziel="k1b"></span></a></span></div>
 <div class="e"><span class="w">Antworten</span><span class="pg"><a href="#k6c"><span data-ziel="k6c"></span></a></span></div>
-<div class="e"><span class="w">Apple Mail</span><span class="pg"><a href="#k6d"><span data-ziel="k6d"></span></a>, <a href="#f17">F17</a></span></div>
-<div class="e"><span class="w">Archivieren</span><span class="pg"><a href="#k6c"><span data-ziel="k6c"></span></a>, <a href="#f16">F16</a></span></div>
+<div class="e"><span class="w">Apple Mail</span><span class="pg"><a href="#k6d"><span data-ziel="k6d"></span></a>, <a href="#f19">F19</a></span></div>
+<div class="e"><span class="w">Archivieren</span><span class="pg"><a href="#k6c"><span data-ziel="k6c"></span></a>, <a href="#f18">F18</a></span></div>
 <div class="e"><span class="w">Auswertung</span><span class="pg"><a href="#k10"><span data-ziel="k10"></span></a></span></div>
 <div class="e"><span class="w">Authenticator</span><span class="pg"><a href="#k1c"><span data-ziel="k1c"></span></a></span></div>
 <div class="bu">B</div>
@@ -609,9 +613,9 @@ td,th{padding:1.6mm 2.5mm;border-bottom:1px solid var(--line);vertical-align:top
 <div class="bu">C</div>
 <div class="e"><span class="w">Code (Zwei-Faktor)</span><span class="pg"><a href="#k1c"><span data-ziel="k1c"></span></a>, <a href="#f1">F1</a></span></div>
 <div class="e"><span class="w">CSV-Export</span><span class="pg"><a href="#k13d"><span data-ziel="k13d"></span></a></span></div>
-<div class="e"><span class="w">CSV-Import (Numbers)</span><span class="pg"><a href="#k8b"><span data-ziel="k8b"></span></a>, <a href="#f13">F13</a></span></div>
+<div class="e"><span class="w">CSV-Import (Numbers)</span><span class="pg"><a href="#k8b"><span data-ziel="k8b"></span></a>, <a href="#f15">F15</a></span></div>
 <div class="bu">D</div>
-<div class="e"><span class="w">Datensicherung</span><span class="pg"><a href="#k11"><span data-ziel="k11"></span></a>, <a href="#f23">F23</a></span></div>
+<div class="e"><span class="w">Datensicherung</span><span class="pg"><a href="#k11"><span data-ziel="k11"></span></a>, <a href="#f25">F25</a></span></div>
 <div class="e"><span class="w">Doppelte Termine</span><span class="pg"><a href="#k8b"><span data-ziel="k8b"></span></a>, <a href="#f12">F12</a></span></div>
 <div class="bu">E</div>
 <div class="e"><span class="w">E-Mails</span><span class="pg"><a href="#k6"><span data-ziel="k6"></span></a></span></div>
@@ -619,7 +623,7 @@ td,th{padding:1.6mm 2.5mm;border-bottom:1px solid var(--line);vertical-align:top
 <div class="e"><span class="w">Entfällt</span><span class="pg"><a href="#k4c"><span data-ziel="k4c"></span></a>, <a href="#f7">F7</a></span></div>
 <div class="e"><span class="w">Erledigt</span><span class="pg"><a href="#k3"><span data-ziel="k3"></span></a>, <a href="#f6">F6</a></span></div>
 <div class="bu">F</div>
-<div class="e"><span class="w">Fähnchen</span><span class="pg"><a href="#k6d"><span data-ziel="k6d"></span></a>, <a href="#f17">F17</a></span></div>
+<div class="e"><span class="w">Fähnchen</span><span class="pg"><a href="#k6d"><span data-ziel="k6d"></span></a>, <a href="#f19">F19</a></span></div>
 <div class="e"><span class="w">Filter (Termine)</span><span class="pg"><a href="#k4a"><span data-ziel="k4a"></span></a></span></div>
 <div class="bu">G</div>
 <div class="e"><span class="w">Gb-Kunde</span><span class="pg"><a href="#k5a"><span data-ziel="k5a"></span></a>, <a href="#f11">F11</a></span></div>
@@ -630,28 +634,30 @@ td,th{padding:1.6mm 2.5mm;border-bottom:1px solid var(--line);vertical-align:top
 <div class="e"><span class="w">Honorarsätze</span><span class="pg"><a href="#k5b"><span data-ziel="k5b"></span></a></span></div>
 <div class="e"><span class="w">Hotel</span><span class="pg"><a href="#k9"><span data-ziel="k9"></span></a>, <a href="#k4f"><span data-ziel="k4f"></span></a></span></div>
 <div class="bu">I</div>
-<div class="e"><span class="w">iCloud / PDF</span><span class="pg"><a href="#k6e"><span data-ziel="k6e"></span></a>, <a href="#f18">F18</a></span></div>
+<div class="e"><span class="w">iCloud / PDF</span><span class="pg"><a href="#k6e"><span data-ziel="k6e"></span></a>, <a href="#f20">F20</a></span></div>
 <div class="e"><span class="w">Ignorieren</span><span class="pg"><a href="#k6c"><span data-ziel="k6c"></span></a></span></div>
 <div class="bu">J</div>
 <div class="e"><span class="w">Jahresberichte</span><span class="pg"><a href="#k7"><span data-ziel="k7"></span></a></span></div>
 <div class="bu">K</div>
-<div class="e"><span class="w">Kalender</span><span class="pg"><a href="#k8c"><span data-ziel="k8c"></span></a>, <a href="#k4d"><span data-ziel="k4d"></span></a></span></div>
-<div class="e"><span class="w">Konflikt (zwei Geräte)</span><span class="pg"><a href="#k13c"><span data-ziel="k13c"></span></a>, <a href="#f22">F22</a></span></div>
+<div class="e"><span class="w">Kalender</span><span class="pg"><a href="#k8c"><span data-ziel="k8c"></span></a>, <a href="#k4d"><span data-ziel="k4d"></span></a>, <a href="#f14">F14</a></span></div>
+<div class="e"><span class="w">Konflikt (zwei Geräte)</span><span class="pg"><a href="#k13c"><span data-ziel="k13c"></span></a>, <a href="#f24">F24</a></span></div>
 <div class="e"><span class="w">Kriterien (E-Mail)</span><span class="pg"><a href="#k6a"><span data-ziel="k6a"></span></a></span></div>
 <div class="e"><span class="w">Kunde anlegen</span><span class="pg"><a href="#k5a"><span data-ziel="k5a"></span></a></span></div>
-<div class="e"><span class="w">Kunde zuordnen (E-Mail)</span><span class="pg"><a href="#k6c"><span data-ziel="k6c"></span></a>, <a href="#f15">F15</a></span></div>
+<div class="e"><span class="w">Kunde zuordnen (E-Mail)</span><span class="pg"><a href="#k6c"><span data-ziel="k6c"></span></a>, <a href="#f17">F17</a></span></div>
 <div class="e"><span class="w">Kundenart</span><span class="pg"><a href="#k5a"><span data-ziel="k5a"></span></a></span></div>
 <div class="bu">L</div>
-<div class="e"><span class="w">Lesekopie</span><span class="pg"><a href="#k13a"><span data-ziel="k13a"></span></a>, <a href="#f20">F20</a></span></div>
-<div class="e"><span class="w">Löschen (E-Mails)</span><span class="pg"><a href="#k6c"><span data-ziel="k6c"></span></a>, <a href="#f16">F16</a></span></div>
+<div class="e"><span class="w">Lesekopie</span><span class="pg"><a href="#k13a"><span data-ziel="k13a"></span></a>, <a href="#f22">F22</a></span></div>
+<div class="e"><span class="w">Löschen (E-Mails)</span><span class="pg"><a href="#k6c"><span data-ziel="k6c"></span></a>, <a href="#f18">F18</a></span></div>
+<div class="bu">M</div>
+<div class="e"><span class="w">Mehrtägige Termine</span><span class="pg"><a href="#k8b"><span data-ziel="k8b"></span></a>, <a href="#f13">F13</a></span></div>
 <div class="bu">N</div>
 <div class="e"><span class="w">Numbers</span><span class="pg"><a href="#k8a"><span data-ziel="k8a"></span></a>, <a href="#k8b"><span data-ziel="k8b"></span></a></span></div>
 <div class="bu">O</div>
 <div class="e"><span class="w">Offene ToDos</span><span class="pg"><a href="#k3"><span data-ziel="k3"></span></a></span></div>
-<div class="e"><span class="w">Offline</span><span class="pg"><a href="#k13a"><span data-ziel="k13a"></span></a>, <a href="#f20">F20</a></span></div>
+<div class="e"><span class="w">Offline</span><span class="pg"><a href="#k13a"><span data-ziel="k13a"></span></a>, <a href="#f22">F22</a></span></div>
 <div class="e"><span class="w">Onlineschulung IHK</span><span class="pg"><a href="#k4f"><span data-ziel="k4f"></span></a>, <a href="#f9">F9</a></span></div>
 <div class="bu">P</div>
-<div class="e"><span class="w">Papierkorb</span><span class="pg"><a href="#k6c"><span data-ziel="k6c"></span></a>, <a href="#f16">F16</a></span></div>
+<div class="e"><span class="w">Papierkorb</span><span class="pg"><a href="#k6c"><span data-ziel="k6c"></span></a>, <a href="#f18">F18</a></span></div>
 <div class="e"><span class="w">Passwort vergessen</span><span class="pg"><a href="#k1d"><span data-ziel="k1d"></span></a>, <a href="#f5">F5</a></span></div>
 <div class="e"><span class="w">Passwörter-App</span><span class="pg"><a href="#k1c"><span data-ziel="k1c"></span></a>, <a href="#f2">F2</a></span></div>
 <div class="bu">Q</div>
@@ -671,16 +677,16 @@ td,th{padding:1.6mm 2.5mm;border-bottom:1px solid var(--line);vertical-align:top
 <div class="e"><span class="w">Trainer</span><span class="pg"><a href="#k4b"><span data-ziel="k4b"></span></a></span></div>
 <div class="bu">U</div>
 <div class="e"><span class="w">UNIVELOP</span><span class="pg"><a href="#k4f"><span data-ziel="k4f"></span></a>, <a href="#k7"><span data-ziel="k7"></span></a></span></div>
-<div class="e"><span class="w">Update / Version</span><span class="pg"><a href="#k13b"><span data-ziel="k13b"></span></a>, <a href="#f21">F21</a></span></div>
+<div class="e"><span class="w">Update / Version</span><span class="pg"><a href="#k13b"><span data-ziel="k13b"></span></a>, <a href="#f23">F23</a></span></div>
 <div class="bu">W</div>
-<div class="e"><span class="w">Wiederherstellen</span><span class="pg"><a href="#k11"><span data-ziel="k11"></span></a>, <a href="#f23">F23</a></span></div>
+<div class="e"><span class="w">Wiederherstellen</span><span class="pg"><a href="#k11"><span data-ziel="k11"></span></a>, <a href="#f25">F25</a></span></div>
 <div class="bu">Y</div>
 <div class="e"><span class="w">Yunex</span><span class="pg"><a href="#k7"><span data-ziel="k7"></span></a></span></div>
 <div class="bu">Z</div>
 <div class="e"><span class="w">Zahlung</span><span class="pg"><a href="#k4f"><span data-ziel="k4f"></span></a>, <a href="#f8">F8</a></span></div>
 <div class="e"><span class="w">Zwei-Faktor-Anmeldung</span><span class="pg"><a href="#k1c"><span data-ziel="k1c"></span></a></span></div>
 </div>
-<p class="foot-note">Stand: Dezember 2026, App-Version 26.12.24. Heißt eine Schaltfläche in Ihrer App anders als hier beschrieben, ist die App inzwischen aktualisiert worden – die Hilfe in der App ist immer auf dem neuesten Stand.</p>
+<p class="foot-note">Stand: Dezember 2026, App-Version 26.12.25. Heißt eine Schaltfläche in Ihrer App anders als hier beschrieben, ist die App inzwischen aktualisiert worden – die Hilfe in der App ist immer auf dem neuesten Stand.</p>
 </section>
 
 <script src="hilfe.js"></script>

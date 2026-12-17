@@ -7,7 +7,7 @@
 
 // Versionsnummer der App: Jahr.Version.Update (z. B. 26.12.01) – bei jeder Veröffentlichung
 // zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "26.12.24";
+const APP_VERSION = "26.12.25";
 // Läuft die Seite in der installierten iPhone/iPad/Mac-App (Capacitor)? Dann wird nativ.js nachgeladen.
 const ISTNATIV = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
 let nativ = null;
@@ -1087,8 +1087,9 @@ async function kalenderEintrag({titel, datum, zeit, notiz, uid}){
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
   // Zeilen über 75 Zeichen nach RFC 5545 falten
   const falten = z => { const out = []; let rest = z; while(rest.length > 74){ out.push(rest.slice(0, 74)); rest = " " + rest.slice(74); } out.push(rest); return out.join("\r\n"); };
-  const ics = ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Kundendatenbank Schulungen//DE","CALSCALE:GREGORIAN","METHOD:PUBLISH",
-    "BEGIN:VEVENT", `UID:${uid}@kundendatenbank`, `DTSTAMP:${stamp}`, `DTSTART:${start}`, `DTEND:${ende}`,
+  // ohne METHOD: gewöhnlicher Import, der Eintrag bleibt im Kalender bearbeitbar
+  const ics = ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Kundendatenbank Schulungen//DE","CALSCALE:GREGORIAN",
+    "BEGIN:VEVENT", `UID:${uid}@kundendatenbank`, `DTSTAMP:${stamp}`, `CREATED:${stamp}`, `LAST-MODIFIED:${stamp}`, "SEQUENCE:0", `DTSTART:${start}`, `DTEND:${ende}`,
     `SUMMARY:${esc_(titel)}`, `DESCRIPTION:${esc_(notiz)}`,
     "BEGIN:VALARM","ACTION:DISPLAY",`DESCRIPTION:${esc_(titel)}`,"TRIGGER:PT0M","END:VALARM",
     "END:VEVENT","END:VCALENDAR"].map(falten).join("\r\n") + "\r\n";
@@ -1396,6 +1397,33 @@ function datumLesen(s, jahr){
   const nurDatum = /^(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\.\d{1,2}\.(\d{2}|\d{4})?)$/.test(s);
   return {datum: iso, uhrzeit: t ? `${String(+t[1]).padStart(2,"0")}:${t[2] || "00"}` : "", abgesagt: /abgesagt|storniert/i.test(s), notiz: nurDatum ? "" : `Aus Numbers-Terminplanung: „${s}“`};
 }
+const plusTage = (iso, n) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
+// Mehrere Tage in einer Zelle der Terminliste, z. B. „12.–14.03.“, „30.3.–1.4.“, „12./13.03.“, „12. u. 13.3.“, „12.–14. Mär“.
+// Liefert die einzelnen Tage (ISO) oder null, wenn die Zelle nur einen Tag nennt.
+function tageLesen(s, jahr){
+  s = String(s||"").trim();
+  const iso = (t, m) => { const d = new Date(jahr, m - 1, t); return d.getMonth() === m - 1 ? `${jahr}-${String(m).padStart(2,"0")}-${String(t).padStart(2,"0")}` : null; };
+  const monat = x => /^\d+$/.test(x) ? +x : MONATE[String(x).toLowerCase().slice(0, 3)] || MONATE[String(x).toLowerCase()];
+  const MON = "(\\d{1,2}|[A-Za-zÄäÖöÜü]{3,})";
+  let m;
+  // Von–bis über einen Monatswechsel: 30.3.–1.4.
+  if((m = s.match(new RegExp(`^(\\d{1,2})\\.\\s*${MON}\\.?(?:\\s*\\d{2,4})?\\s*(?:[-–—]|bis)\\s*(\\d{1,2})\\.\\s*${MON}`)))){
+    const a = iso(+m[1], monat(m[2])), b = iso(+m[3], monat(m[4]));
+    if(a && b && b > a){ const tage = []; for(let d = a; d <= b && tage.length < 31; d = plusTage(d, 1)) tage.push(d); return tage; }
+  }
+  // Von–bis im selben Monat: 12.–14.03.
+  if((m = s.match(new RegExp(`^(\\d{1,2})\\.?\\s*(?:[-–—]|bis)\\s*(\\d{1,2})\\.\\s*${MON}`)))){
+    const mon = monat(m[3]), a = iso(+m[1], mon), b = iso(+m[2], mon);
+    if(a && b && b > a){ const tage = []; for(let d = a; d <= b && tage.length < 31; d = plusTage(d, 1)) tage.push(d); return tage; }
+  }
+  // Einzelne Tage: 12./13.03., 12. + 13.3., 12. u. 13.3., 12., 13. und 15.3.
+  if((m = s.match(new RegExp(`^((?:\\d{1,2}\\.?\\s*(?:\\/|\\+|&|,|u\\.|und)\\s*)+)(\\d{1,2})\\.\\s*${MON}`)))){
+    const mon = monat(m[3]); if(!mon) return null;
+    const tage = [...m[1].matchAll(/\d{1,2}/g)].map(x => iso(+x[0], mon)).concat(iso(+m[2], mon));
+    if(tage.every(Boolean) && tage.length > 1) return [...new Set(tage)].sort();
+  }
+  return null;
+}
 const KURS = /^(Fortbildung Gb|Gb[- ]|Sicherung)/i;
 function planLesen(text, jahr){
   // Jahreskalender (Monate als Spalten, Tage als Zeilen)?
@@ -1419,7 +1447,13 @@ function planLesen(text, jahr){
     if(!kundeName) continue;
     for(const i of spalten){
       const zelle = r[i]; if(!zelle) continue;
-      const d = datumLesen(zelle, jahr);
+      const d = datumLesen(zelle, jahr), tage = tageLesen(zelle, jahr);
+      if(tage){
+        const basis = d || {uhrzeit: "", abgesagt: /abgesagt|storniert/i.test(zelle)};
+        tage.forEach((datum, i) => eintraege.push({firma: kundeName, art, ort, ...basis, datum, tag: i + 1, tage: tage.length, von: tage[0], bis: tage[tage.length - 1],
+          notiz: `Aus Numbers-Terminplanung: „${zelle}“ · mehrtägig ${fmtDate(tage[0])}–${fmtDate(tage[tage.length - 1])}, Tag ${i + 1} von ${tage.length}`}));
+        continue;
+      }
       if(!d){ uebersprungen.push(`${kundeName} · ${art || "–"} · „${zelle}“`); continue; }
       eintraege.push({firma: kundeName, art, ort, ...d});
     }
@@ -1479,16 +1513,24 @@ function planLesenKalender(text, jahr){
       }
     }
   }
-  // Aufeinanderfolgende Tage mit gleichem Eintrag zu einem mehrtägigen Termin zusammenfassen
+  // Mehrtägige Termine (gleicher Eintrag an aufeinanderfolgenden Tagen): jeder Tag wird ein eigener Termin,
+  // die Notiz nennt den Zeitraum und den wievielten Tag
   roh.sort((x, y) => x.text.localeCompare(y.text) || x.datum.localeCompare(y.datum));
   const eintraege = [];
+  let block = [];
+  const blockAbschliessen = () => {
+    block.forEach((e, i) => eintraege.push({firma: e.firma, art: e.art, ort: "", datum: e.datum, uhrzeit: e.uhrzeit, abgesagt: false, quelle: "kalender", text: e.text,
+      tag: block.length > 1 ? i + 1 : 0, tage: block.length > 1 ? block.length : 0, von: block[0].datum, bis: block.length > 1 ? block[block.length - 1].datum : "",
+      notiz: `Aus Numbers-Jahreskalender: „${e.text}“${block.length > 1 ? ` · mehrtägig ${fmtDate(block[0].datum)}–${fmtDate(block[block.length - 1].datum)}, Tag ${i + 1} von ${block.length}` : ""}`}));
+    block = [];
+  };
   for(const e of roh){
-    const letzter = eintraege[eintraege.length - 1];
-    const folgetag = letzter && letzter.text === e.text && (() => { const d = new Date((letzter.bis || letzter.datum) + "T12:00:00"); d.setDate(d.getDate() + 1); return d.toISOString().slice(0,10) === e.datum; })();
-    if(folgetag){ letzter.bis = e.datum; continue; }
-    eintraege.push({firma: e.firma, art: e.art, ort: "", datum: e.datum, uhrzeit: e.uhrzeit, abgesagt: false, quelle: "kalender", text: e.text, bis: ""});
+    const letzter = block[block.length - 1];
+    if(letzter && letzter.text === e.text && plusTage(letzter.datum, 1) === e.datum){ block.push(e); continue; }
+    if(letzter && letzter.text === e.text && letzter.datum === e.datum) continue;   // doppelt am selben Tag
+    blockAbschliessen(); block.push(e);
   }
-  for(const e of eintraege) e.notiz = `Aus Numbers-Jahreskalender: „${e.text}“${e.bis ? ` · mehrtägig ${fmtDate(e.datum)}–${fmtDate(e.bis)}` : ""}`;
+  blockAbschliessen();
   eintraege.sort((x, y) => x.datum.localeCompare(y.datum));
   return {eintraege, uebersprungen};
 }
@@ -1542,7 +1584,7 @@ function renderPlanung(){
       </tbody></table></div>
       <h3>2. Termine prüfen</h3>
       <div class="tablebox plan-scroll"><table class="t-plan"><thead><tr><th>Datum</th><th>Firma</th><th>Art</th><th>Status</th></tr></thead><tbody>
-        ${plan.eintraege.slice().sort((a,b) => a.datum.localeCompare(b.datum)).map(e => `<tr><td class="num">${fmtDate(e.datum)}${e.uhrzeit ? `<span class="sub">${e.uhrzeit} Uhr</span>` : ""}</td><td>${esc(e.firma)}</td><td>${esc(e.art || "–")}${e.bis ? ` <span class="chip c-geplant">bis ${fmtDate(e.bis)}</span>` : ""}${e.abgesagt ? ` <span class="chip c-abgesagt">abgesagt</span>` : ""}</td>
+        ${plan.eintraege.slice().sort((a,b) => a.datum.localeCompare(b.datum)).map(e => `<tr><td class="num">${fmtDate(e.datum)}${e.uhrzeit ? `<span class="sub">${e.uhrzeit} Uhr</span>` : ""}</td><td>${esc(e.firma)}</td><td>${esc(e.art || "–")}${e.tage ? ` <span class="chip c-geplant" title="Mehrtägig ${fmtDate(e.von)}–${fmtDate(e.bis)}">Tag ${e.tag} von ${e.tage}</span>` : ""}${e.abgesagt ? ` <span class="chip c-abgesagt">abgesagt</span>` : ""}</td>
           <td>${e.status === "neu" ? `<span class="chip c-erledigt">neu</span>` : e.status === "vorhanden" ? `<span class="chip c-geplant">vorhanden</span>` : `<span class="chip c-over">Kunde fehlt</span>`}</td></tr>`).join("")}
       </tbody></table></div>
       ${plan.fehlen.length ? `<h3>3. In der App, aber nicht (mehr) in Numbers <span class="chip c-offen">${plan.fehlen.length}</span></h3>
@@ -1579,7 +1621,7 @@ function renderPlanung(){
   </section>
   <section class="card">
     <h2>📅 Apple-Kalender aktualisieren</h2>
-    <p class="er-hint">Erstellt eine Kalenderdatei mit allen Terminen (Titel: Firma – Schulungsart). Beim Öffnen fragt der Kalender, in welchen Kalender sie übernommen werden sollen, z. B. „Firma“. Wiederholtes Übernehmen aktualisiert die Einträge, statt sie zu verdoppeln; abgesagte Termine werden als abgesagt markiert.</p>
+    <p class="er-hint">Erstellt eine Kalenderdatei mit allen Terminen (Titel: Firma – Schulungsart). Beim Öffnen fragt der Kalender, in welchen Kalender sie übernommen werden sollen – bitte einen eigenen Kalender wie „Firma“ wählen, keinen abonnierten (z. B. Feiertage). Danach lassen sich die Einträge im Kalender ganz normal bearbeiten. Wiederholtes Übernehmen aktualisiert die Einträge, statt sie zu verdoppeln – Änderungen, die Sie im Kalender an diesen Einträgen gemacht haben, werden dabei überschrieben. Abgesagte Termine werden als abgesagt markiert.</p>
     <div class="tn-actions">
       <button class="btn" type="button" id="np_ics_kuenftig">Alle künftigen Termine</button>
       <button class="btn" type="button" id="np_ics_jahr">Alle Termine ${jahrJetzt}</button>
@@ -1692,12 +1734,13 @@ const icsFalten = z => { const out = []; let rest = z; while(rest.length > 74){ 
 const icsDatum = iso => iso.replace(/-/g, "");
 function icsBauen(ereignisse, kalenderName){
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
-  const seq = Math.floor(Date.now() / 60000) % 2147483647;   // neuere Datei ersetzt ältere Einträge
   const pad = n => String(n).padStart(2, "0");
-  const zeilen = ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Kundendatenbank Schulungen//DE","CALSCALE:GREGORIAN","METHOD:PUBLISH"];
-  if(kalenderName) zeilen.push(`X-WR-CALNAME:${icsText(kalenderName)}`);
+  // Bewusst ohne METHOD (PUBLISH/REQUEST), ohne Kalendernamen und ohne Organisator: Die Datei wird dann als
+  // gewöhnlicher Import behandelt. Mit METHOD:PUBLISH und X-WR-CALNAME legt der Kalender die Einträge als
+  // „veröffentlicht“ bzw. abonniert an – sie lassen sich danach nicht mehr bearbeiten.
+  const zeilen = ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Kundendatenbank Schulungen//DE","CALSCALE:GREGORIAN"];
   for(const e of ereignisse){
-    zeilen.push("BEGIN:VEVENT", `UID:${e.uid}@kundendatenbank`, `DTSTAMP:${stamp}`, `SEQUENCE:${seq}`);
+    zeilen.push("BEGIN:VEVENT", `UID:${e.uid}@kundendatenbank`, `DTSTAMP:${stamp}`, `CREATED:${stamp}`, `LAST-MODIFIED:${stamp}`, "SEQUENCE:0", "CLASS:PUBLIC", "TRANSP:OPAQUE");
     if(e.zeit){
       const [h, m] = e.zeit.split(":").map(Number);
       const ende = new Date(e.datum + "T00:00:00"); ende.setHours(h, (m||0) + (e.dauerMin || 60));
@@ -1739,7 +1782,7 @@ async function kalenderVieleTermine(liste, name){
     notiz: [`Kunde: ${kName(t.kundeId)}`, t.schulungsart ? `Schulungsart: ${t.schulungsart}` : "", t.teilnehmer ? `Teilnehmer: ${t.teilnehmer}` : "", `Kundendatenbank: ${app}`].filter(Boolean).join("\n"),
     abgesagt: t.status === "abgesagt"
   }));
-  await icsTeilen(`${dateiName(name)}.ics`, icsBauen(ereignisse, "Kundendatenbank Termine"), name);
+  await icsTeilen(`${dateiName(name)}.ics`, icsBauen(ereignisse), name);
 }
 
 /* ---------- E-Mails aus dem Postfach (automatischer Abruf, Erweiterung 10) ---------- */
