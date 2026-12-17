@@ -312,7 +312,7 @@ a.ref{color:var(--sp);border-bottom:.2mm solid #9db2d8}
   <tr><th>Reiter</th><th>Wofür</th></tr>
   <tr><td>Offene ToDos</td><td>Kacheln und Liste aller offenen Punkte je Kunde und Termin: Bericht (rotes <b>!</b> bei Entwurf), Bescheinigungen, Rechnung, Zahlung, UNIVELOP, <b>Hotel buchen</b> (ab 6 Wochen vor dem Termin), neue Terminanfragen per E-Mail. ✓ erledigt einen Punkt mit heutigem Datum.</td></tr>
   <tr><td>E-Mails</td><td>E-Mails aus Ihrem Postfach, die zu den Kriterien passen – automatisch alle 10 Minuten abgeholt, Kunden zugeordnet, Wunschtermine mit Ampel geprüft. Termin direkt anlegen, <b>archivieren</b>, <b>als PDF in iCloud sichern</b>, <b>löschen</b>.</td></tr>
-  <tr><td>Termine</td><td>Alle Termine mit Filter, Suche (auch nach Berichts-Nr., Teilnehmernamen, Trainer) und Spalten für Bericht, Bescheinigungen, Rechnung, UNIVELOP. <b>Sortieren</b> und Auswahl nach <b>Jahr</b> und <b>Monat</b> – die App merkt sich die Auswahl. Je Termin: <b>Trainer</b>, bei Onlineschulung IHK die <b>Abrechnung</b> nach Stunden oder Pauschale.</td></tr>
+  <tr><td>Termine</td><td>Alle Termine mit Filter, Suche (auch nach Berichts-Nr., Teilnehmernamen, Trainer) und Spalten für Bericht, Bescheinigungen, Rechnung, UNIVELOP. <b>Sortieren</b> und Auswahl nach <b>Jahr</b> und <b>Monat</b> – die App merkt sich die Auswahl. Datum <b>von–bis</b> legt je Tag einen Termin an. Bis zu <b>zwei Berichte</b> je Termin (Berichtsart, Nr., Daten; SQL-Erweiterung 17). Je Termin: <b>Trainer</b> (nur bei eigenen Kunden), bei Onlineschulung IHK die <b>Abrechnung</b> nach Stunden oder Pauschale.</td></tr>
   <tr><td>Kunden</td><td>Kundenkarten mit Auftraggeber, <b>Kundenart</b>, zwei Ansprechpartnern, Honorarsätzen, Terminen und – bei eigenen Kunden – Hotelbuchungen. Strober-und-Partner-Kunden sind hellgelb markiert.</td></tr>
   <tr><td>Jahresberichte</td><td>Alle Gb-Kunden (eigene und Strober) je Berichtsjahr: Zuarbeit, Bericht erstellt, verschickt, Honorar, bei Strober UNIVELOP.</td></tr>
   <tr><td>Terminplanung</td><td>Numbers-Tabelle öffnen (<b class="ui">Tabelle öffnen</b>), Termine aus Numbers übernehmen, Apple-Kalender aktualisieren, <b>Einstellungen</b>.</td></tr>
@@ -537,6 +537,7 @@ a.ref{color:var(--sp);border-bottom:.2mm solid #9db2d8}
   <tr><td>Fenster „Sicherheit“: „Noch keine Sicherung erfolgt“ oder Fehler</td><td>Sicherungs-Funktion fehlt oder ist gestört.</td><td>Screenshot an Claude. Die Funktion heißt in Supabase <code>quick-service</code> (Edge Functions).</td></tr>
   <tr><td>„⚑ wird in Apple Mail markiert“ bleibt stehen</td><td>Abruf-Funktion noch nicht aktualisiert, oder die E-Mail wurde in Apple Mail in einen anderen Ordner verschoben.</td><td>Schritt 10 der Einrichtung (Funktion <code>smart-endpoint</code> aktualisieren). Verschobene E-Mails werden nicht markiert.</td></tr>
   <tr><td>„Bearbeitet von ist noch nicht eingerichtet“</td><td>SQL-Erweiterung 16 fehlt.</td><td><code>supabase-erweiterung-16.sql</code> ausführen.</td></tr>
+  <tr><td>„Für den 2. Bericht fehlt noch die Datenbank-Erweiterung“</td><td>SQL-Erweiterung 17 fehlt.</td><td><code>supabase-erweiterung-17.sql</code> ausführen.</td></tr>
   <tr><td>„Zahlung offen“ erscheint nicht</td><td>Gewollt: nur wenn ein Rechnungsdatum eingetragen ist.</td><td>Rechnungsdatum beim Termin eintragen.</td></tr>
 </table>
 
@@ -644,7 +645,7 @@ a.ref{color:var(--sp);border-bottom:.2mm solid #9db2d8}
 <div class="e"><a href="#zweifaktor"><span class="w">2FA → Zwei-Faktor</span></a><span><a href="#zweifaktor" class="pg" data-ziel="zweifaktor"></a> <a href="#faq1" class="pg" data-ziel="faq1"></a></span></div>
 <div class="e"><a href="#zweifaktor"><span class="w">Zwei-Faktor-Anmeldung</span></a><span><a href="#zweifaktor" class="pg" data-ziel="zweifaktor"></a> <a href="#faq1" class="pg" data-ziel="faq1"></a></span></div>
 </div>
-<p class="foot-note">Stand: Dezember 2026, App-Version 26.12.24 · Supabase und GitHub ändern ihre Oberflächen gelegentlich. Heißt ein Menüpunkt anders als hier beschrieben, schicken Sie Claude einen Screenshot.</p>
+<p class="foot-note">Stand: Dezember 2026, App-Version 26.12.26 · Supabase und GitHub ändern ihre Oberflächen gelegentlich. Heißt ein Menüpunkt anders als hier beschrieben, schicken Sie Claude einen Screenshot.</p>
 
 <script src="hilfe.js"></script>
 </body>

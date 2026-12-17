@@ -236,7 +236,7 @@ td,th{padding:1.6mm 2.5mm;border-bottom:1px solid var(--line);vertical-align:top
 <tr><td><b class="ui">Hilfe</b></td><td>Öffnet die Hilfe mit Suchfeld (<a class="ref" href="#k12">Kapitel 12</a>).</td></tr>
 <tr><td><b class="ui">Sicherheit</b></td><td>Zeigt den Stand der automatischen Datensicherung (<a class="ref" href="#k11">Kapitel 11</a>).</td></tr>
 <tr><td><b class="ui">Abmelden</b></td><td>Meldet Sie auf diesem Gerät ab.</td></tr>
-<tr><td><b>Version 26.12.25</b></td><td>Stand der App. Neue Versionen lädt die App von selbst.</td></tr>
+<tr><td><b>Version 26.12.26</b></td><td>Stand der App. Neue Versionen lädt die App von selbst.</td></tr>
 <tr><td><b class="ui">CSV-Export</b></td><td>Speichert alle Termine als Tabelle für Excel oder Numbers.</td></tr>
 <tr><td><b class="ui">+ Kunde</b> / <b class="ui">+ Termin</b></td><td>Legt einen neuen Kunden bzw. Termin an – aus jedem Reiter heraus.</td></tr>
 </table>
@@ -303,8 +303,8 @@ td,th{padding:1.6mm 2.5mm;border-bottom:1px solid var(--line);vertical-align:top
 <ol>
   <li>Oben <b class="ui">+ Termin</b> tippen (oder im Kundenfenster <b class="ui">+ Termin für diesen Kunden</b>).</li>
   <li><b>Auftraggeber</b> und <b>Kunde</b> wählen. Darunter zeigt die App Kundenart und Honorarsätze des Kunden.</li>
-  <li><b>Datum, Uhrzeit, Ort</b> eintragen, ggf. <b>Gefahrene Kilometer</b> und <b>Strecke</b> (z. B. „Würzburg – Schweinfurt und zurück“).</li>
-  <li><b>Schulungsart</b> auswählen oder frei eingeben, <b>Terminstatus</b> (geplant, durchgeführt, abgesagt) und <b>Trainer</b> wählen.</li>
+  <li><b>Datum (von), Uhrzeit, Ort</b> eintragen. Mehrtägig: zusätzlich <b>bis</b> – die App legt je Tag einen Termin an. Dann ggf. <b>Gefahrene Kilometer</b> und <b>Strecke</b> (z. B. „Würzburg – Schweinfurt und zurück“).</li>
+  <li><b>Schulungsart</b> auswählen (z. B. SCH BP, SCH LaSi GrdK) oder frei eingeben, <b>Terminstatus</b> wählen; bei eigenen Kunden auch den <b>Trainer</b> (bei Strober-Kunden entfällt er).</li>
   <li>Bei Übernachtung <b>Hotelübernachtung erforderlich</b> anhaken.</li>
   <li><b class="ui">Speichern</b>.</li>
 </ol>
@@ -322,7 +322,7 @@ td,th{padding:1.6mm 2.5mm;border-bottom:1px solid var(--line);vertical-align:top
   <li><b>erledigt</b> – mit Datum (Bericht erstellt/versandt am bzw. ausgestellt/versandt am).</li>
   <li><b>entfällt</b> – wird für diesen Termin nicht gebraucht und verschwindet aus den ToDos.</li>
 </ul>
-<p><b>Bericht:</b> Berichtsart, Berichtsnummer, Datum „erstellt / versandt“, Datum „im Entwurf erstellt“ und eine Notiz.</p>
+<p><b>Bericht:</b> Berichtsart, Berichtsnummer, Datum „erstellt / versandt“, Datum „im Entwurf erstellt“ und eine Notiz. Darunter kann ein <b>2. Bericht</b> mit denselben Angaben eingetragen werden. Der Bericht springt auf „erledigt“, wenn jeder eingetragene Bericht ein Versanddatum hat.</p>
 <p><b>Schulungsbescheinigungen:</b> Datum, Anzahl und Notiz.</p>
 </div>
 </div>
@@ -686,7 +686,7 @@ td,th{padding:1.6mm 2.5mm;border-bottom:1px solid var(--line);vertical-align:top
 <div class="e"><span class="w">Zahlung</span><span class="pg"><a href="#k4f"><span data-ziel="k4f"></span></a>, <a href="#f8">F8</a></span></div>
 <div class="e"><span class="w">Zwei-Faktor-Anmeldung</span><span class="pg"><a href="#k1c"><span data-ziel="k1c"></span></a></span></div>
 </div>
-<p class="foot-note">Stand: Dezember 2026, App-Version 26.12.25. Heißt eine Schaltfläche in Ihrer App anders als hier beschrieben, ist die App inzwischen aktualisiert worden – die Hilfe in der App ist immer auf dem neuesten Stand.</p>
+<p class="foot-note">Stand: Dezember 2026, App-Version 26.12.26. Heißt eine Schaltfläche in Ihrer App anders als hier beschrieben, ist die App inzwischen aktualisiert worden – die Hilfe in der App ist immer auf dem neuesten Stand.</p>
 </section>
 
 <script src="hilfe.js"></script>

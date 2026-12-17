@@ -7,7 +7,7 @@
 
 // Versionsnummer der App: Jahr.Version.Update (z. B. 26.12.01) – bei jeder Veröffentlichung
 // zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "26.12.25";
+const APP_VERSION = "26.12.26";
 // Läuft die Seite in der installierten iPhone/iPad/Mac-App (Capacitor)? Dann wird nativ.js nachgeladen.
 const ISTNATIV = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
 let nativ = null;
@@ -15,14 +15,17 @@ let nativ = null;
 if(ISTNATIV){ document.documentElement.classList.add("nativ"); try { if(localStorage.getItem("kdb_faceid") !== "0") document.documentElement.classList.add("nativ-sperre"); } catch(e){} }
 
 const SCHULUNGSARTEN = [
+  "SCH BP",
+  "SCH LaSi GrdK",
+  "SCH LaSi FoBi",
+  "SCH Unterweisung",
+  "SCH Onlineschulung",
+  "SCH Gb FoBi",
+  "SCH Gb GrdK ADR",
+  "Begehung + Unterweisung",
   "Unterweisung nach Kap. 1.3 ADR/RID",
-  "ADR-Fahrerschulung Basiskurs",
-  "ADR-Fahrerschulung Aufbaukurs Tank",
-  "ADR-Fahrerschulung Auffrischung",
   "Gefahrgutbeauftragter Fortbildung",
-  "IATA-DGR Luftfracht",
   "IMDG-Code Seeverkehr",
-  "Ladungssicherung",
   "Betriebsbegehung / Audit",
   "Beratung"
 ];
@@ -95,8 +98,12 @@ const daysSince = iso => iso ? Math.round((new Date(todayISO()) - new Date(Strin
 const fmtEur = v => (v === "" || v == null || isNaN(+v)) ? "" : (+v).toLocaleString("de-DE",{style:"currency",currency:"EUR"});
 const kName = id => kunden.get(id)?.name || "Unbekannter Kunde";
 const agOf = id => kunden.get(id)?.auftraggeber || "eigen";
-const agChip = (ag, art, gb) => `<span class="chip ${ag==="strober"?"c-sp":"c-eigen"}">${ag==="strober" ? "Strober und Partner" + (STROBER_ART[art] ? " · " + STROBER_ART[art] : "") : "Eigener Kunde" + (gb ? " · Gb-Kunde" : "")}</span>`;
-const kChip = id => { const k = kunden.get(id); return agChip(k?.auftraggeber || "eigen", k?.stroberArt, k?.gbKunde); };
+const EIGENE_ARTEN = {schulung: "Schulungskunde", gb: "Gb-Kunde", beratung: "Beratungskunde", ihk: "IHK-Kunde"};
+// Chip mit Auftraggeber und Kundenart(en); bei eigenen Kunden alle angehakten Kundenarten
+const agChip = (ag, art, gb, arten) => `<span class="chip ${ag==="strober"?"c-sp":"c-eigen"}">${ag==="strober" ? "Strober und Partner" + (STROBER_ART[art] ? " · " + STROBER_ART[art] : "")
+  : ["Eigener Kunde", ...Object.entries(EIGENE_ARTEN).filter(([key]) => key === "gb" ? gb : (arten || []).includes(key)).map(([, l]) => l)].join(" · ")}</span>`;
+const kChipK = k => agChip(k?.auftraggeber || "eigen", k?.stroberArt, k?.gbKunde, k?.kundenarten);
+const kChip = id => kChipK(kunden.get(id));
 const fmtKm = v => (v === "" || v == null || isNaN(+v)) ? "" : (+v).toLocaleString("de-DE",{minimumFractionDigits:2, maximumFractionDigits:3}) + " €/km";
 function honSummary(k){
   if(!k) return "";
@@ -170,10 +177,14 @@ function kundeToRow(k){
   for(const key of HON_ALL) r["hon_"+key] = erlaubt.has(key) ? nnum(k.hon?.[key]) : null;
   return r;
 }
-function rowToTermin(r){ return {
+// Zweiter Bericht (SQL-Erweiterung 17): Spalten nur senden, wenn die Datenbank sie kennt oder ein Wert eingetragen ist
+let bericht2Da = false;
+const hatBericht2 = b => !!(b && (b.art || b.nr || b.datum || b.entwurf));
+function rowToTermin(r){ if(r && "bericht2_art" in r) bericht2Da = true; return {
   id:r.id, kundeId:r.kunde_id, datum:r.datum||"", uhrzeit:r.uhrzeit||"", ort:r.ort||"", teilnehmer:r.teilnehmer ?? "",
   schulungsart:r.schulungsart||"", status:r.status||"geplant", notizen:r.notizen||"",
   bericht:{st:r.bericht_status||"offen", datum:r.bericht_datum||"", info:r.bericht_info||"", art:r.bericht_art||"", nr:r.bericht_nr||"", entwurf:r.bericht_entwurf_datum||""},
+  bericht2:{art:r.bericht2_art||"", nr:r.bericht2_nr||"", datum:r.bericht2_datum||"", entwurf:r.bericht2_entwurf_datum||""},
   bescheinigung:{st:r.besch_status||"offen", datum:r.besch_datum||"", anzahl:r.besch_anzahl ?? "", info:r.besch_info||""},
   rechnung:{st:r.rechnung_status||"offen", datum:r.rechnung_datum||"", nummer:r.rechnung_nr||"", betrag:r.rechnung_betrag ?? "", bezahltAm:r.bezahlt_am||""},
   km:r.km ?? "", strecke:r.strecke||"", univelop:{st:r.univelop_status||"offen", datum:r.univelop_datum||""},
@@ -190,7 +201,8 @@ function terminToRow(t){ return {
   km:nnum(t.km), strecke:t.strecke||"", univelop_status:t.univelop?.st||"offen", univelop_datum:nz(t.univelop?.datum),
   schulungsinhalte:t.schulungsinhalte||"", hotel_noetig:!!t.hotelNoetig,
   trainer:t.trainer||"", online_art:t.online?.art||"", online_stunden:t.online?.art === "stunden" ? nnum(t.online?.stunden) : null, online_satz:t.online?.art ? nnum(t.online?.satz) : null,
-  teilnehmer_liste:(t.teilnehmerListe||[]).map(p => ({anrede:p.anrede||"", vorname:(p.vorname||"").trim(), name:(p.name||"").trim()})).filter(p => p.vorname || p.name) }; }
+  teilnehmer_liste:(t.teilnehmerListe||[]).map(p => ({anrede:p.anrede||"", vorname:(p.vorname||"").trim(), name:(p.name||"").trim()})).filter(p => p.vorname || p.name),
+  ...((bericht2Da || hatBericht2(t.bericht2)) ? {bericht2_art:t.bericht2?.art||"", bericht2_nr:t.bericht2?.nr||"", bericht2_datum:nz(t.bericht2?.datum), bericht2_entwurf_datum:nz(t.bericht2?.entwurf)} : {}) }; }
 
 function rowToHotel(r){ return {id:r.id, terminId:r.termin_id, hotel:r.hotel||"", adresse:r.adresse||"", telefon:r.telefon||"",
   anreise:r.anreise||"", abreise:r.abreise||"", buchungsnr:r.buchungsnr||"", preis:r.preis ?? "", status:r.status||"offen", notizen:r.notizen||"", stamp:r.geaendert_am}; }
@@ -312,7 +324,9 @@ function render(){
 }
 
 // Offener Bericht, für den schon ein Entwurf erstellt wurde
-const istEntwurf = t => stOf(t,"bericht") === "offen" && !!t.bericht?.entwurf;
+const berichtKurz = t => [t.bericht, t.bericht2].map(b => [b?.art, b?.nr && "Nr. " + b.nr].filter(Boolean).join(" ")).filter(Boolean).join(" · ");
+const istEntwurf = t => stOf(t,"bericht") === "offen" && !!(t.bericht?.entwurf || t.bericht2?.entwurf);
+const entwurfDatum = t => [t.bericht?.entwurf, t.bericht2?.entwurf].filter(Boolean).sort()[0] || "";
 const ALARM = `<span class="alarm" aria-label="Achtung">!</span>`;
 function todoChip(t,k){
   if(k === "hotel"){
@@ -376,11 +390,11 @@ function renderTodos(tList){
 }
 
 function itemChip(t,k){
-  const extra = k === "bericht" && (t.bericht?.art || t.bericht?.nr) ? `<span class="sub">${esc([t.bericht.art, t.bericht.nr && "Nr. " + t.bericht.nr].filter(Boolean).join(" · "))}</span>` : "";
+  const extra = k === "bericht" && (t.bericht?.art || t.bericht?.nr || hatBericht2(t.bericht2)) ? `<span class="sub">${esc(berichtKurz(t))}</span>` : "";
   return itemChipCore(t,k) + extra;
 }
 function itemChipCore(t,k){
-  if(k === "bericht" && istEntwurf(t)) return `<span class="chip c-entwurf">! Entwurf ${fmtDate(t.bericht.entwurf)}</span>`;
+  if(k === "bericht" && istEntwurf(t)) return `<span class="chip c-entwurf">! Entwurf ${fmtDate(entwurfDatum(t))}</span>`;
   const st = stOf(t,k);
   if(st === "erledigt"){
     const d = t[k]?.datum ? fmtDate(t[k].datum) : "erledigt";
@@ -415,7 +429,7 @@ function renderTermine(tList){
     if(ui.status === "abgeschlossen" && (open || t.status === "abgesagt" || !past)) return false;
     if(ui.status === "geplant" && (t.status === "abgesagt" || past)) return false;
     if(ui.status === "abgesagt" && t.status !== "abgesagt") return false;
-    if(q){ const hay = [kName(t.kundeId), t.schulungsart, t.ort, t.notizen, t.rechnung?.nummer, t.bericht?.nr, t.bericht?.art, t.strecke, t.schulungsinhalte, t.trainer ? trainerText(t) : "", (t.teilnehmerListe||[]).map(tnText).join(" ")].join(" ").toLowerCase(); if(!hay.includes(q)) return false; }
+    if(q){ const hay = [kName(t.kundeId), t.schulungsart, t.ort, t.notizen, t.rechnung?.nummer, t.bericht?.nr, t.bericht?.art, t.bericht2?.nr, t.bericht2?.art, t.strecke, t.schulungsinhalte, t.trainer ? trainerText(t) : "", (t.teilnehmerListe||[]).map(tnText).join(" ")].join(" ").toLowerCase(); if(!hay.includes(q)) return false; }
     return true;
   }).sort((a,b) => {
     const x = (a.datum||"") + (a.uhrzeit||""), y = (b.datum||"") + (b.uhrzeit||"");
@@ -442,7 +456,7 @@ function renderTermine(tList){
     <tbody>${rows.map(t => `<tr data-termin="${esc(t.id)}" tabindex="0">
       <td class="num">${fmtDate(t.datum)}${t.uhrzeit?`<span class="sub">${esc(t.uhrzeit)} Uhr</span>`:""}</td>
       <td>${esc(kName(t.kundeId))}<span class="sub">${esc([agLabel(kunden.get(t.kundeId)), t.ort].filter(Boolean).join(" · "))}</span></td>
-      <td>${esc(t.schulungsart||"–")}${t.trainer ? `<span class="sub">Trainer: ${esc(trainerText(t))}</span>` : ""}${isOnline(t.kundeId) && t.online?.art ? `<span class="sub">Online · ${esc(ONLINE_ART[t.online.art])}${onlineHonorar(t.online) !== null ? " · " + esc(fmtEur(onlineHonorar(t.online))) : ""}</span>` : ""}</td>
+      <td>${esc(t.schulungsart||"–")}${t.trainer && agOf(t.kundeId) !== "strober" ? `<span class="sub">Trainer: ${esc(trainerText(t))}</span>` : ""}${isOnline(t.kundeId) && t.online?.art ? `<span class="sub">Online · ${esc(ONLINE_ART[t.online.art])}${onlineHonorar(t.online) !== null ? " · " + esc(fmtEur(onlineHonorar(t.online))) : ""}</span>` : ""}</td>
       <td class="num">${t.teilnehmer!==""?esc(t.teilnehmer):"–"}</td>
       <td class="num">${isOnline(t.kundeId) ? "online" : t.km!==""&&t.km!=null?esc(fmtEdit(t.km)):"–"}</td>
       <td>${terminStatusChip(t)}</td>
@@ -468,12 +482,12 @@ function renderKunden(tList){
     const ts = tList.filter(t => t.kundeId === k.id);
     const open = ts.reduce((n,t)=>n+todosFor(t).length,0);
     const next = ts.filter(t => t.datum > today && t.status !== "abgesagt").sort((a,b)=>a.datum.localeCompare(b.datum))[0];
-    return `<button type="button" class="kcard" data-kunde="${esc(k.id)}">
-      <div class="kc-h"><h3>${esc(k.name)}</h3>${agChip(k.auftraggeber||"eigen", k.stroberArt, k.gbKunde)}</div>
-      <div class="meta">${k.ansprechpartner?`<span>${esc(k.ansprechpartner)}</span>`:""}${k.telefon?`<span class="mono">${esc(k.telefon)}</span>`:""}${k.mobil?`<span class="mono">${esc(k.mobil)} <small>(mobil)</small></span>`:""}${k.email?`<span>${esc(k.email)}</span>`:""}${(k.ansprechpartner2||k.telefon2||k.email2)?`<span class="ap2">2. Ansprechpartner: ${esc([k.ansprechpartner2, k.telefon2, k.email2].filter(Boolean).join(" · "))}</span>`:""}${k.ort?`<span>${esc(k.ort)}</span>`:""}</div>
+    return `<div class="kcard" role="button" tabindex="0" data-kunde="${esc(k.id)}">
+      <div class="kc-h"><h3>${esc(k.name)}</h3>${kChipK(k)}</div>
+      <div class="meta">${k.ansprechpartner?`<span>${esc(k.ansprechpartner)}</span>`:""}${k.telefon?`<span class="tel">${esc(k.telefon)}</span>`:""}${k.mobil?`<span class="tel">${esc(k.mobil)} <small>(mobil)</small></span>`:""}${k.email?`<span>${esc(k.email)}</span>`:""}${(k.ansprechpartner2||k.telefon2||k.email2)?`<span class="ap2">2. Ansprechpartner: ${esc([k.ansprechpartner2, k.telefon2, k.email2].filter(Boolean).join(" · "))}</span>`:""}${k.ort?`<span>${esc(k.ort)}</span>`:""}</div>
       ${honSummary(k) ? `<div class="hon">${esc(honSummary(k))}</div>` : ""}
       <div class="foot"><span class="chip c-geplant">${ts.length} Termin${ts.length===1?"":"e"}</span>${open?`<span class="chip c-offen">${open} ToDo${open===1?"":"s"} offen</span>`:`<span class="chip c-erledigt">nichts offen</span>`}${next?`<span class="chip c-geplant">nächster: ${fmtDate(next.datum)}</span>`:""}${emailsVon(k.id).length?`<span class="chip c-sp">✉️ ${emailsVon(k.id).length} offen</span>`:""}</div>
-    </button>`;}).join("")}</div>`;
+    </div>`;}).join("")}</div>`;
 }
 
 function bindView(){
@@ -484,7 +498,7 @@ function bindView(){
     el.onclick = () => openTermin(el.dataset.termin);
     el.onkeydown = e => { if(e.key === "Enter" && el.tagName === "TR") openTermin(el.dataset.termin); };
   });
-  v.querySelectorAll("[data-kunde]").forEach(el => el.onclick = () => openKunde(el.dataset.kunde));
+  v.querySelectorAll("[data-kunde]").forEach(el => { el.onclick = () => openKunde(el.dataset.kunde); if(el.matches(".kcard")) el.onkeydown = e => { if(e.key === "Enter" || e.key === " "){ e.preventDefault(); openKunde(el.dataset.kunde); } }; });
   const keepFocus = (id, key) => { const el = $("#"+id); if(!el) return; el.oninput = () => { ui[key] = el.value; const p = el.selectionStart; render(); const n = $("#"+id); n.focus(); try{ n.setSelectionRange(p,p); }catch(e){} }; };
   keepFocus("fq","q"); keepFocus("fkq","kq");
   const fk = $("#fk"); if(fk) fk.onchange = () => { ui.kunde = fk.value; render(); };
@@ -589,14 +603,15 @@ function openTermin(id, presetKunde, entwurf, nachSpeichern){
         <div class="field"><label for="t_ag">Auftraggeber</label><select id="t_ag" ${dis}><option value="">Alle</option>${Object.entries(AUFTRAGGEBER).map(([v,l])=>`<option value="${v}" ${tAg===v?"selected":""}>${l}</option>`).join("")}</select></div>
         <div class="field" style="grid-column:span 2"><label for="t_kunde">Kunde</label><select id="t_kunde" required ${dis}><option value="">Kunde wählen …</option>${isNew && canWrite() ? NEU_KUNDE_OPTS : ""}${kundeOptions(tAg, t.kundeId)}${isNew && canWrite() ? "</optgroup>" : ""}</select></div>
         <div class="field wide hint" id="t_hon"></div>
-        ${field("t_datum","Datum",t.datum,"date","required")}
+        ${field("t_datum","Datum (von)",t.datum,"date","required")}
+        <div class="field"><label for="t_bis">bis <span class="opt">(mehrtägig, optional)</span></label><input id="t_bis" type="date" value="" ${canWrite()?"":"disabled"} aria-describedby="t_bis_h"><small class="f-hint" id="t_bis_h" hidden></small></div>
         ${field("t_uhrzeit","Uhrzeit",t.uhrzeit,"time")}
         ${field("t_ort","Ort",t.ort)}
         <div class="field" id="t_km_box"><label for="t_km">Gefahrene Kilometer</label><input id="t_km" type="text" value="${esc(fmtEdit(t.km))}" inputmode="decimal" placeholder="z. B. 420" ${dis}></div>
         <div class="field" style="grid-column:span 2" id="t_strecke_box"><label for="t_strecke">Strecke</label><input id="t_strecke" type="text" value="${esc(t.strecke||"")}" placeholder="z. B. Koblenz – Waldkraiburg und zurück" ${dis}></div>
         <div class="field wide"><label for="t_art">Schulungsart</label><input id="t_art" list="arten" value="${esc(t.schulungsart||"")}" placeholder="Auswählen oder frei eingeben" ${dis}><datalist id="arten">${SCHULUNGSARTEN.map(a=>`<option value="${esc(a)}">`).join("")}</datalist></div>
         <div class="field"><label for="t_status">Terminstatus</label><select id="t_status" ${dis}>${[["geplant","geplant"],["durchgefuehrt","durchgeführt"],["abgesagt","abgesagt"]].map(([v,l])=>`<option value="${v}" ${t.status===v?"selected":""}>${l}</option>`).join("")}</select></div>
-        <div class="field"><label for="t_trainer">Trainer</label><select id="t_trainer" ${dis}>
+        <div class="field" id="t_trainer_feld"><label for="t_trainer">Trainer</label><select id="t_trainer" ${dis}>
           <option value="">${TRAINER_STANDARD} (Standard)</option>
           ${TRAINER_VORSCHLAG.map(n => `<option value="${esc(n)}" ${t.trainer===n?"selected":""}>${esc(n)}</option>`).join("")}
           <option value="__anders" ${t.trainer && !TRAINER_VORSCHLAG.includes(t.trainer) ? "selected" : ""}>Anderer Trainer …</option></select></div>
@@ -617,6 +632,11 @@ function openTermin(id, presetKunde, entwurf, nachSpeichern){
           ${field("b_nr","Berichtsnummer",t.bericht?.nr)}
           ${field("b_datum","Bericht erstellt / versandt am",t.bericht?.datum,"date")}
           ${field("b_entwurf","Bericht im Entwurf erstellt am",t.bericht?.entwurf,"date")}
+          <div class="field wide b2-kopf"><span class="b2-titel">2. Bericht <span class="opt">(optional)</span></span></div>
+          <div class="field"><label for="b2_art">Berichtsart (2. Bericht)</label><select id="b2_art" ${dis}><option value="">– keiner –</option>${BERICHTSARTEN.map(a=>`<option ${t.bericht2?.art===a?"selected":""}>${a}</option>`).join("")}${t.bericht2?.art && !BERICHTSARTEN.includes(t.bericht2.art) ? `<option selected>${esc(t.bericht2.art)}</option>` : ""}</select></div>
+          ${field("b2_nr","Berichtsnummer (2. Bericht)",t.bericht2?.nr)}
+          ${field("b2_datum","2. Bericht erstellt / versandt am",t.bericht2?.datum,"date")}
+          ${field("b2_entwurf","2. Bericht im Entwurf erstellt am",t.bericht2?.entwurf,"date")}
           ${field("b_info","Notiz zum Bericht",t.bericht?.info,"text","",true)}
         </div>
         <div class="erinnerung">
@@ -682,9 +702,13 @@ function openTermin(id, presetKunde, entwurf, nachSpeichern){
     const k = kunden.get($("#t_kunde").value); const h = honSummary(k);
     const km = nnum($("#t_km").value), satz = nnum(k?.hon?.km);
     const fahrt = k && km !== null && satz !== null ? ` · <b>Fahrtkosten ${esc(fmtEdit(km))} km × ${esc(fmtKm(satz))} = ${esc(fmtEur(km * satz))}</b>` : "";
-    $("#t_hon").innerHTML = k ? `${agChip(k.auftraggeber||"eigen", k.stroberArt, k.gbKunde)} <span>${h ? esc(h) : "Keine Honorarsätze hinterlegt."}${fahrt}</span>` : "";
+    $("#t_hon").innerHTML = k ? `${kChipK(k)} <span>${h ? esc(h) : "Keine Honorarsätze hinterlegt."}${fahrt}</span>` : "";
     $("#t_hon").hidden = !k;
     $("#univelop_box").hidden = !(k && k.auftraggeber === "strober" && k.stroberArt === "gb");
+    // Trainerauswahl nur bei eigenen Kunden
+    const stroberK = !!k && k.auftraggeber === "strober";
+    $("#t_trainer_feld").hidden = stroberK;
+    $("#t_trainer_box").hidden = stroberK || $("#t_trainer").value !== "__anders";
     const online = !!k && isOnline(k.id);
     $("#t_km_box").hidden = online; $("#t_strecke_box").hidden = online;
     $("#online_box").hidden = !online;
@@ -713,6 +737,12 @@ function openTermin(id, presetKunde, entwurf, nachSpeichern){
   $("#on_satz").addEventListener("input", () => onlineZeigen(false));
   $("#t_trainer").onchange = () => { $("#t_trainer_box").hidden = $("#t_trainer").value !== "__anders"; if(!$("#t_trainer_box").hidden) $("#t_trainer_name").focus(); };
   $("#t_km").addEventListener("input", showHon);
+  // Zeitraum: für jeden weiteren Tag wird beim Speichern ein eigener Termin angelegt
+  const bisZeigen = () => { const von = $("#t_datum").value, bis = $("#t_bis").value, h = $("#t_bis_h");
+    const n = von && bis && bis > von ? Math.round((new Date(bis + "T12:00:00") - new Date(von + "T12:00:00")) / 864e5) + 1 : 0;
+    h.hidden = !bis; h.textContent = !bis ? "" : !von ? "Bitte zuerst das Datum (von) eingeben." : bis <= von ? "„bis“ muss nach dem Datum (von) liegen." : n > 31 ? "Höchstens 31 Tage." : `${n} Tage – je Tag ein eigener Termin`;
+    h.classList.toggle("warn", !!bis && !(n >= 2 && n <= 31)); };
+  $("#t_bis").addEventListener("input", bisZeigen); $("#t_datum").addEventListener("input", bisZeigen);
   $("#t_ag").onchange = () => { tAg = $("#t_ag").value; const cur = $("#t_kunde").value; $("#t_kunde").innerHTML = `<option value="">Kunde wählen …</option>${isNew && canWrite() ? NEU_KUNDE_OPTS : ""}${kundeOptions(tAg, cur)}${isNew && canWrite() ? "</optgroup>" : ""}`; showHon(); };
   $("#t_kunde").onchange = () => {
     const wahl = $("#t_kunde").value;
@@ -845,8 +875,11 @@ function openTermin(id, presetKunde, entwurf, nachSpeichern){
   const setSeg = (k,v) => { segState[k] = v; document.querySelectorAll(`[data-seg="${k}"] button`).forEach(b => b.setAttribute("aria-pressed", b.dataset.v === v)); };
   document.querySelectorAll("[data-seg]").forEach(s => s.querySelectorAll("button").forEach(b => b.onclick = () => setSeg(s.dataset.seg, b.dataset.v)));
   // Entwurf eingetragen und noch kein Versanddatum: Bericht ist offen
-  $("#b_entwurf").addEventListener("change", () => { if($("#b_entwurf").value && !$("#b_datum").value && segState.bericht !== "offen") setSeg("bericht", "offen"); });
-  [["b_datum","bericht"],["s_datum","bescheinigung"],["r_datum","rechnung"],["u_datum","univelop"]].forEach(([f,k]) => { const el = $("#"+f); el.addEventListener("change", () => { if(el.value && segState[k] === "offen") setSeg(k,"erledigt"); }); });
+  ["b_entwurf","b2_entwurf"].forEach(f => $("#"+f).addEventListener("change", () => { const d = f === "b_entwurf" ? "b_datum" : "b2_datum"; if($("#"+f).value && !$("#"+d).value && segState.bericht !== "offen") setSeg("bericht", "offen"); }));
+  // Bericht gilt als erledigt, wenn jeder eingetragene Bericht ein Versanddatum hat
+  const b2Belegt = () => !!($("#b2_art").value || $("#b2_nr").value.trim() || $("#b2_datum").value || $("#b2_entwurf").value);
+  ["b_datum","b2_datum"].forEach(f => $("#"+f).addEventListener("change", () => { if($("#"+f).value && segState.bericht === "offen" && $("#b_datum").value && (!b2Belegt() || $("#b2_datum").value)) setSeg("bericht","erledigt"); }));
+  [["s_datum","bescheinigung"],["r_datum","rechnung"],["u_datum","univelop"]].forEach(([f,k]) => { const el = $("#"+f); el.addEventListener("change", () => { if(el.value && segState[k] === "offen") setSeg(k,"erledigt"); }); });
 
   const del = $("#t_del");
   if(del) del.onclick = async () => {
@@ -860,6 +893,10 @@ function openTermin(id, presetKunde, entwurf, nachSpeichern){
     const kid = $("#t_kunde").value, datum = $("#t_datum").value;
     if(!kid){ toast("Bitte einen Kunden wählen"); $("#t_kunde").focus(); return; }
     if(!datum){ toast("Bitte ein Datum eingeben"); $("#t_datum").focus(); return; }
+    const bis = $("#t_bis").value;
+    const tageAnz = bis ? Math.round((new Date(bis + "T12:00:00") - new Date(datum + "T12:00:00")) / 864e5) + 1 : 1;
+    if(bis && (tageAnz < 2 || tageAnz > 31)){ toast(tageAnz < 2 ? "„bis“ muss nach dem Datum (von) liegen" : "Ein Zeitraum darf höchstens 31 Tage umfassen"); $("#t_bis").focus(); return; }
+    const zeitraum = tageAnz > 1 ? `mehrtägig ${fmtDate(datum)}–${fmtDate(bis)}` : "";
     const betrag = $("#r_betrag").value.trim();
     if(betrag && nnum(betrag) === null){ toast("Bitte den Betrag als Zahl eingeben, z. B. 950,00"); $("#r_betrag").focus(); return; }
     const online = isOnline(kid);
@@ -869,12 +906,13 @@ function openTermin(id, presetKunde, entwurf, nachSpeichern){
     if(on.art === "stunden" && on.stunden && nnum(on.stunden) === null){ toast("Bitte die Dauer als Zahl eingeben, z. B. 3,5"); $("#on_std").focus(); return; }
     if(on.art && on.satz && nnum(on.satz) === null){ toast("Bitte den Satz als Zahl eingeben, z. B. 95,00"); $("#on_satz").focus(); return; }
     const tw = $("#t_trainer").value;
-    const trainer = tw === "__anders" ? ($("#t_trainer_name").value.trim() || TRAINER_OFFEN) : tw;
+    const trainer = kunden.get(kid)?.auftraggeber === "strober" ? "" : tw === "__anders" ? ($("#t_trainer_name").value.trim() || TRAINER_OFFEN) : tw;
     const model = {
       kundeId: kid, datum, uhrzeit: $("#t_uhrzeit").value, ort: $("#t_ort").value.trim(),
       teilnehmer: $("#t_tn").value, schulungsart: $("#t_art").value.trim(), status: $("#t_status").value,
-      notizen: $("#t_notiz").value.trim(),
+      notizen: [$("#t_notiz").value.trim(), zeitraum ? `${zeitraum}, Tag 1 von ${tageAnz}` : ""].filter(Boolean).join(" · "),
       bericht: {st: segState.bericht, datum: $("#b_datum").value, info: $("#b_info").value.trim(), art: $("#b_art").value, nr: $("#b_nr").value.trim(), entwurf: $("#b_entwurf").value},
+      bericht2: {art: $("#b2_art").value, nr: $("#b2_nr").value.trim(), datum: $("#b2_datum").value, entwurf: $("#b2_entwurf").value},
       bescheinigung: {st: segState.bescheinigung, datum: $("#s_datum").value, anzahl: $("#s_anz").value, info: $("#s_info").value.trim()},
       rechnung: {st: segState.rechnung, datum: $("#r_datum").value, nummer: $("#r_nr").value.trim(), betrag, bezahltAm: $("#r_bez").value},
       km: kmWert, strecke: online ? "" : $("#t_strecke").value.trim(), trainer, online: on,
@@ -886,10 +924,22 @@ function openTermin(id, presetKunde, entwurf, nachSpeichern){
     sv.disabled = true;
     const res = await saveRow("termine", id, terminToRow(model), openDialog?.stamp, force);
     sv.disabled = false;
-    if(res.error){ toast(errText(res.error)); return; }
+    if(res.error){ toast(/bericht2/.test(res.error.message||"") ? "Für den 2. Bericht fehlt noch die Datenbank-Erweiterung (SQL-Schritt 17)." : errText(res.error)); return; }
     if(res.conflict){ showConflict(() => sv.onclick(null, true, danach), () => { closeModal(); openTermin(id); }); return; }
-    applyTermin(res.row); saveSnapshot(); render(); closeModal();
-    if(danach) danach(res.row); else { toast(isNew ? "Termin angelegt" : "Termin gespeichert"); if(isNew && nachSpeichern) nachSpeichern(res.row); }
+    applyTermin(res.row);
+    // Weitere Tage eines Zeitraums als eigene Termine anlegen (gleiche Angaben, Notiz „Tag x von n“)
+    let weitere = 0;
+    if(tageAnz > 1){
+      const rows = [];
+      for(let i = 1; i < tageAnz; i++){ const d = new Date(datum + "T12:00:00"); d.setDate(d.getDate() + i);
+        const iso = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+        rows.push(terminToRow({...model, datum: iso, notizen: [$("#t_notiz").value.trim(), `${zeitraum}, Tag ${i + 1} von ${tageAnz}`].filter(Boolean).join(" · ")})); }
+      const {data, error} = await sb.from("termine").insert(rows).select();
+      if(error){ saveSnapshot(); render(); closeModal(); toast("Erster Tag gespeichert, weitere Tage fehlgeschlagen: " + errText(error)); return; }
+      (data||[]).forEach(applyTermin); weitere = (data||[]).length;
+    }
+    saveSnapshot(); render(); closeModal();
+    if(danach) danach(res.row); else { toast(weitere ? `${weitere + 1} Termine angelegt (${fmtDate(datum)}–${fmtDate(bis)})` : isNew ? "Termin angelegt" : "Termin gespeichert"); if(isNew && nachSpeichern) nachSpeichern(res.row); }
   };
 }
 
@@ -960,7 +1010,7 @@ function openKunde(id, opts){
       ${isNew ? "" : `<div><div class="sec-h" style="margin-top:4px"><h3>Termine (${ts.length})</h3>${canWrite()?`<button class="btn small" type="button" id="k_newt">+ Termin für diesen Kunden</button>`:""}</div>
         ${ts.length ? `<div class="klist">${ts.map(t => { const td = todosFor(t); return `<div class="trow" data-kt="${esc(t.id)}">
           <div class="when">${fmtDate(t.datum)}</div>
-          <div class="what"><b>${esc(t.schulungsart||"Termin")}</b><br><span>${esc([t.ort, t.bericht?.art, t.bericht?.nr && "Nr. "+t.bericht.nr].filter(Boolean).join(" · "))}</span></div>
+          <div class="what"><b>${esc(t.schulungsart||"Termin")}</b><br><span>${esc([t.ort, berichtKurz(t)].filter(Boolean).join(" · "))}</span></div>
           <div class="todos">${td.length ? td.map(x=>`<span class="chip ${isOver(t)?"c-over":"c-offen"}">${ITEMS[x]}</span>`).join("") : terminStatusChip(t)}</div></div>`;}).join("")}</div>`
           : `<div class="empty">Für diesen Kunden sind noch keine Termine eingetragen.</div>`}</div>`}
       ${isNew || !emailsDa ? "" : (() => { const ms = [...emails.values()].filter(e => e.kundeId === id && e.status === "offen").sort((a,b) => b.datum.localeCompare(a.datum));
@@ -1105,11 +1155,11 @@ async function kalenderEintrag({titel, datum, zeit, notiz, uid}){
   toast("Kalendereintrag erstellt – Datei öffnen, um ihn in den Kalender zu übernehmen");
 }
 $("#btnExport").onclick = async () => {
-  const cols = ["Datum","Uhrzeit","Kunde","Auftraggeber","Kunden-Nr.","Ort","Schulungsart","Trainer","Teilnehmer","Terminstatus","Bericht","Bericht Datum","Bericht Entwurf","Berichtsart","Berichts-Nr.","Bescheinigungen","Bescheinigungen Datum","Anzahl","Rechnung","Rechnungsdatum","Rechnungs-Nr.","Betrag","Bezahlt am","Kilometer","Strecke","Kilometersatz","Fahrtkosten","Online-Abrechnung","Stunden","Stundensatz / Pauschale","Online-Honorar","UNIVELOP","UNIVELOP Datum","Schulungsinhalte","Teilnehmernamen","Hotel","Offene ToDos","Notizen"];
+  const cols = ["Datum","Uhrzeit","Kunde","Auftraggeber","Kunden-Nr.","Ort","Schulungsart","Trainer","Teilnehmer","Terminstatus","Bericht","Bericht Datum","Bericht Entwurf","Berichtsart","Berichts-Nr.","2. Berichtsart","2. Berichts-Nr.","2. Bericht Datum","2. Bericht Entwurf","Bescheinigungen","Bescheinigungen Datum","Anzahl","Rechnung","Rechnungsdatum","Rechnungs-Nr.","Betrag","Bezahlt am","Kilometer","Strecke","Kilometersatz","Fahrtkosten","Online-Abrechnung","Stunden","Stundensatz / Pauschale","Online-Honorar","UNIVELOP","UNIVELOP Datum","Schulungsinhalte","Teilnehmernamen","Hotel","Offene ToDos","Notizen"];
   const q = csvQ;
   const rows = [...termine.values()].sort((a,b)=>(a.datum||"").localeCompare(b.datum||"")).map(t => [
     fmtDate(t.datum), t.uhrzeit, kName(t.kundeId), agLabel(kunden.get(t.kundeId)), kunden.get(t.kundeId)?.kundennr, t.ort, t.schulungsart, trainerText(t), t.teilnehmer, t.status,
-    stOf(t,"bericht"), t.bericht?.datum?fmtDate(t.bericht.datum):"", t.bericht?.entwurf?fmtDate(t.bericht.entwurf):"", t.bericht?.art, t.bericht?.nr, stOf(t,"bescheinigung"), t.bescheinigung?.datum?fmtDate(t.bescheinigung.datum):"", t.bescheinigung?.anzahl,
+    stOf(t,"bericht"), t.bericht?.datum?fmtDate(t.bericht.datum):"", t.bericht?.entwurf?fmtDate(t.bericht.entwurf):"", t.bericht?.art, t.bericht?.nr, t.bericht2?.art, t.bericht2?.nr, t.bericht2?.datum?fmtDate(t.bericht2.datum):"", t.bericht2?.entwurf?fmtDate(t.bericht2.entwurf):"", stOf(t,"bescheinigung"), t.bescheinigung?.datum?fmtDate(t.bescheinigung.datum):"", t.bescheinigung?.anzahl,
     stOf(t,"rechnung"), t.rechnung?.datum?fmtDate(t.rechnung.datum):"", t.rechnung?.nummer, t.rechnung?.betrag!==""?String(t.rechnung.betrag).replace(".",","):"", t.rechnung?.bezahltAm?fmtDate(t.rechnung.bezahltAm):"",
     fmtEdit(t.km), t.strecke, fmtEdit(kunden.get(t.kundeId)?.hon?.km),
     (nnum(t.km) !== null && nnum(kunden.get(t.kundeId)?.hon?.km) !== null) ? fmtEdit((nnum(t.km) * nnum(kunden.get(t.kundeId).hon.km)).toFixed(2)) : "",
@@ -1183,7 +1233,7 @@ function renderJahresberichte(){
         <div class="field" ${j.abrechnung === "buerotag" ? "" : "hidden"}><label for="${id("honorar")}">Honorar Bürotag (€)</label><input type="text" inputmode="decimal" id="${id("honorar")}" data-jbk="${esc(k.id)}" data-jbf="honorar" value="${esc(fmtEdit(j.honorar))}" placeholder="${satz !== "" && satz != null ? esc(fmtEdit(satz)) : "z. B. 700,00"}" ${dis}></div>`;
     const datum = ([f, l]) => `<div class="field"><label for="${id(f)}">${l} am</label><input type="date" id="${id(f)}" data-jbk="${esc(k.id)}" data-jbf="${f}" value="${esc(j[f]||"")}" ${dis}></div>`;
     return `<div class="kcard jb ${fertig === schritte.length ? "jb-fertig" : ""}" id="jbk_${esc(k.id)}">
-      <div class="kc-h"><h3><button class="link" type="button" data-kunde="${esc(k.id)}">${esc(k.name)}</button></h3>${agChip(k.auftraggeber||"eigen", k.stroberArt, k.gbKunde)}</div>
+      <div class="kc-h"><h3><button class="link" type="button" data-kunde="${esc(k.id)}">${esc(k.name)}</button></h3>${kChipK(k)}</div>
       <div class="jb-stand"><span class="chip ${fertig === schritte.length ? "c-ok" : fertig ? "c-warn" : "c-eigen"}">${fertig === schritte.length ? "✓ erledigt" : `${fertig} von ${schritte.length} erledigt`}</span></div>
       <div class="grid jb-grid">
         ${schritte.filter(([f]) => f !== "univelop").map(datum).join("")}
