@@ -2,13 +2,13 @@
 @media screen {
   :root{color-scheme:light}
   html{background:#eef0f3}
-  body{max-width:860px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 76px) 16px calc(env(safe-area-inset-bottom,0px) + 40px);
+  body{max-width:860px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 118px) 16px calc(env(safe-area-inset-bottom,0px) + 40px);
     background:#fff;min-height:100vh;font-family:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,sans-serif;font-size:15px;line-height:1.55}
   h1,h2,h3{font-family:-apple-system,BlinkMacSystemFont,"Inter Display","Inter","Segoe UI",sans-serif}
   h1{font-size:26px} h2{font-size:21px} .step h2{font-size:18px} h3{font-size:16px}
   code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
   code{white-space:normal;word-break:break-word}
-  [id],.step,.faq,tr,.box,.short{scroll-margin-top:calc(env(safe-area-inset-top,0px) + 84px)}
+  [id],.step,.faq,tr,.box,.short,h3{scroll-margin-top:calc(env(safe-area-inset-top,0px) + 126px)}
   .step > div{min-width:0}
   b.ui{white-space:normal}
   .cover{padding-top:8px}
@@ -51,6 +51,16 @@
   .hl-erg small.wo{color:#9a4a00;font-weight:600;font-size:11px;letter-spacing:.03em;text-transform:uppercase}
   .hl-erg mark{background:#ffe08a;color:inherit;border-radius:2px}
   .hl-leer{padding:12px;font-size:14px;color:#5d6676}
+  .hl-anders{display:block;padding:9px 12px;font-size:13.5px;font-weight:600;color:#24529c;text-decoration:none;background:#f4f7fc;border-top:1px solid #e3e6eb}
+  .hl-doc{max-width:860px;margin:8px auto 0;display:flex;gap:4px;background:#eef0f3;border-radius:9px;padding:3px}
+  .hl-doc a{flex:1;text-align:center;padding:6px 8px;border-radius:7px;font-size:14px;font-weight:600;color:#5d6676;text-decoration:none;line-height:1.25}
+  .hl-doc a small{font-weight:400;font-size:12px;margin-left:4px}
+  .hl-doc a[aria-selected]{background:#fff;color:#1b2230;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+  .hl-doc a[href]:hover{color:#1b2230}
+  /* Nutzerhandbuch auf dem Bildschirm */
+  section{padding-top:4px} section + section{margin-top:22px}
+  figure img{height:auto}
+  [data-doc="handbuch"] h2 .num{font-size:14px;height:30px;min-width:30px}
 
   @media (max-width:640px){
     body{font-size:14.5px;padding-left:16px;padding-right:16px}
@@ -72,6 +82,7 @@
     .links tr:first-child{display:none}
     .hl-btn{padding:9px 10px}
     .hl-btn .lang{display:none}
+    .hl-doc a small{display:block;margin:0;font-size:11px}
   }
 }
 @media print { .hl-bar{display:none !important} }

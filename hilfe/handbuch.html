@@ -1,0 +1,688 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8">
+<title>Nutzerhandbuch Kundendatenbank Schulungen</title>
+<meta name="keywords" content="Kundendatenbank, Nutzerhandbuch, Bedienung, Termine, Kunden, E-Mails, Jahresberichte, Hotels, Auswertung, FAQ">
+<style>
+@page { size: A4; margin: 18mm 17mm 20mm 17mm; }
+:root{
+  --ink:#1b2230; --muted:#5d6676; --line:#d5d9e0; --soft:#f1f3f6;
+  --accent:#e8710a; --accent-soft:#fdf0e3;
+  --ok:#1f7a4d; --ok-soft:#e3f2ea; --warn:#8a5200; --warn-soft:#fdf0d8; --bad:#a3202b; --bad-soft:#fbe5e7;
+  --sp:#24529c; --sp-soft:#e4ebf8;
+}
+*{box-sizing:border-box}
+html{-webkit-print-color-adjust:exact; print-color-adjust:exact}
+body{margin:0;font-family:"Inter",sans-serif;font-size:10pt;line-height:1.5;color:var(--ink)}
+h1,h2,h3{font-family:"Inter Display","Inter",sans-serif;margin:0;line-height:1.2}
+h1{font-size:24pt;font-weight:700;letter-spacing:-.01em}
+h2{font-size:15pt;font-weight:650;margin:0 0 3mm;display:flex;align-items:center;gap:3mm;break-after:avoid}
+h3{font-size:11pt;font-weight:650;margin:4mm 0 1.5mm;break-after:avoid}
+p{margin:0 0 2mm}
+code,.mono{font-family:"JetBrains Mono",monospace;font-size:8.6pt}
+code{background:var(--soft);border-radius:3px;padding:.2mm 1.2mm;white-space:nowrap}
+b.ui{font-weight:600;background:var(--soft);border:1px solid var(--line);border-radius:3px;padding:0 1.2mm;white-space:nowrap}
+.plate{width:16mm;height:11mm;background:var(--accent);border:1mm solid #111;border-radius:1.2mm;display:grid;grid-template-rows:1fr 1fr;flex:none}
+.plate span{border-bottom:.7mm solid #111}
+.cover{display:flex;gap:6mm;align-items:center;padding-bottom:5mm;border-bottom:.5mm solid var(--ink);margin-bottom:6mm}
+.cover .sub{color:var(--muted);font-size:11pt;margin-top:1.5mm}
+.lead{font-size:10.5pt;margin-bottom:5mm}
+
+/* Ablauf-Übersicht */
+.flow{display:grid;grid-template-columns:repeat(3,1fr);gap:3mm;margin:4mm 0 6mm}
+.flow div{border:1px solid var(--line);border-radius:2mm;padding:3mm 3.5mm;background:#fff}
+.flow b{display:block;font-family:"Inter Display";font-size:11pt;margin-bottom:.8mm}
+.flow small{color:var(--muted);font-size:8.6pt;line-height:1.4;display:block}
+.flow .who{display:inline-block;margin-top:1.5mm;font-size:7.8pt;font-weight:600;letter-spacing:.04em;text-transform:uppercase;padding:.3mm 1.8mm;border-radius:5mm}
+.who.claude{background:var(--accent-soft);color:#9a4a00}
+.who.sie{background:var(--sp-soft);color:var(--sp)}
+.who.auto{background:var(--ok-soft);color:var(--ok)}
+
+/* Kurzfassung */
+.short{border:.5mm solid var(--accent);border-radius:2.5mm;padding:4mm 5mm;background:var(--accent-soft);margin-bottom:6mm;break-inside:avoid}
+.short h2{margin-bottom:2mm}
+.short ol{margin:0;padding-left:5.5mm}
+.short li{margin:1mm 0}
+
+/* Tabellen */
+table{width:100%;border-collapse:collapse;margin:2mm 0 4mm;font-size:9pt}
+th{text-align:left;font-size:7.8pt;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600;padding:1.8mm 2.5mm;border-bottom:.4mm solid var(--ink)}
+td{padding:2mm 2.5mm;border-bottom:1px solid var(--line);vertical-align:top}
+tr{break-inside:avoid}
+td:first-child{font-weight:600;width:33%}
+.links td:first-child{width:27%}
+.links td:last-child{word-break:break-all}
+
+/* Schritte */
+.step{display:grid;grid-template-columns:9mm 1fr;gap:0 4mm;margin:0 0 5mm;break-inside:avoid-page}
+.num{width:9mm;height:9mm;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font-family:"Inter Display";font-weight:700;font-size:11pt;margin-top:.3mm}
+.step h2{font-size:13pt;margin:1.2mm 0 2mm}
+.step ol,.step ul{margin:1mm 0 2mm;padding-left:5mm}
+.step li{margin:.8mm 0}
+.tag{display:inline-block;font-size:7.6pt;font-weight:600;letter-spacing:.04em;text-transform:uppercase;padding:.3mm 1.8mm;border-radius:5mm;vertical-align:middle;margin-left:1.5mm}
+
+.box{border-radius:2mm;padding:2.6mm 3.5mm;margin:2.5mm 0;font-size:9.2pt;break-inside:avoid}
+.box.tip{background:var(--ok-soft);color:#14513a}
+.box.warn{background:var(--warn-soft);color:var(--warn)}
+.box.stop{background:var(--bad-soft);color:var(--bad)}
+.box b:first-child{margin-right:1mm}
+.quote{border-left:1mm solid var(--accent);background:var(--soft);padding:2.5mm 3.5mm;margin:2mm 0;font-size:9.2pt;border-radius:0 2mm 2mm 0}
+
+.check{display:grid;grid-template-columns:1fr 1fr;gap:2mm 4mm;margin:2mm 0 3mm}
+.check div{border:1px solid var(--line);border-radius:2mm;padding:2mm 3mm;font-size:8.8pt}
+.check .yes{border-color:var(--ok);background:var(--ok-soft)}
+.check .no{border-color:var(--bad);background:var(--bad-soft)}
+.check strong{display:block;font-size:8pt;letter-spacing:.05em;text-transform:uppercase;margin-bottom:.8mm}
+
+/* Fehlertabelle */
+.errors td:first-child{width:36%;font-weight:500}
+.errors td:first-child .mono{display:block;font-size:8pt;color:var(--bad);margin-top:.6mm;word-break:break-word}
+.errors td:nth-child(2){width:24%;color:var(--muted)}
+.cath{font-size:8.5pt;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);margin:4mm 0 0;break-after:avoid}
+.errors{break-before:avoid}
+table.errors{table-layout:fixed}
+table.errors code{white-space:normal;word-break:break-word}
+.betrieb{break-inside:avoid}
+.errgroup{break-after:avoid;break-inside:avoid}
+.errors tr:nth-child(2){break-before:avoid}
+.cat{font-size:8pt;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);padding:3.5mm 2.5mm 1mm !important;border-bottom:none !important}
+
+.page-break{break-before:page}
+.tag[data-t]::before{content:attr(data-t)}
+.kw{font-size:7.8pt;color:var(--muted);margin:-1mm 0 2mm;line-height:1.35}
+.kw b{font-weight:600;color:var(--ink)}
+a{color:inherit;text-decoration:none}
+a.ref{color:var(--sp);border-bottom:.2mm solid #9db2d8}
+.suche{display:grid;grid-template-columns:1fr 1.1fr;gap:5mm;border:1px solid var(--line);border-radius:2.5mm;padding:3mm 4.5mm;margin:0 0 6mm;break-inside:avoid}
+.suche h2{font-size:12pt;margin-bottom:2mm}
+.suche ol{margin:0;padding-left:5mm;font-size:8.5pt;line-height:1.4}.suche li{margin:.4mm 0}
+.toc{columns:2;column-gap:5mm;font-size:8.3pt;line-height:1.35;margin:0;padding:0;list-style:none}
+.toc li{break-inside:avoid;margin:0 0 .7mm}
+.toc li.sub{padding-left:3.5mm;color:var(--muted)}
+.toc a{display:flex;gap:1.5mm}.toc a span.l{flex:1}
+.toc .pg,.idx .pg{font-variant-numeric:tabular-nums;color:var(--muted)}
+.faqgrp{font-size:8.5pt;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);margin:5mm 0 1.5mm;break-after:avoid}
+.faq{border-bottom:1px solid var(--line);padding:2mm 0 2.2mm;break-inside:avoid}
+.faq h3{margin:0 0 1mm;font-size:10pt;display:flex;gap:2mm}
+.faq h3 .q{color:var(--accent);flex:none}
+.faq p{margin:0 0 1mm;font-size:9.2pt}
+.faq .kw{margin:0}
+.idx{columns:3;column-gap:6mm;font-size:8.6pt}
+.idx .bu{font-family:"Inter Display";font-weight:700;font-size:11pt;color:var(--accent);margin:2.5mm 0 .8mm;break-after:avoid}
+.idx .bu:first-child{margin-top:0}
+.idx div.e{break-inside:avoid;display:flex;gap:1.5mm;margin:0 0 .5mm}
+.idx div.e span.w{flex:1}
+.foot-note{color:var(--muted);font-size:8.4pt;margin-top:4mm}
+
+.num{flex:none;width:auto;min-width:9mm;padding:0 2mm;border-radius:5mm}
+h2 .num{font-size:11pt}
+figure{margin:2.5mm 0 4mm;break-inside:avoid;text-align:center}
+figure img{width:100%;border:1px solid var(--line);border-radius:2mm;display:block;margin:0 auto}
+figcaption{font-size:8pt;color:var(--muted);margin-top:1.2mm}
+.flex{display:flex;gap:6mm;align-items:flex-start}
+.flex > div{flex:1;min-width:0}
+figure.phone{flex:none;width:44mm;margin-top:0}
+figure.tall{flex:none;width:72mm;margin-top:0}
+ul,ol{margin:1mm 0 2.5mm;padding-left:5.5mm} li{margin:.8mm 0}
+section h2{margin-bottom:1.5mm}
+.pill{display:inline-block;font-size:8pt;font-weight:600;padding:0 1.8mm;border-radius:5mm;white-space:nowrap}
+.pill.w{background:var(--warn-soft);color:var(--warn)} .pill.b{background:var(--bad-soft);color:var(--bad)}
+.pill.g{background:#e3f2ea;color:#1f7a4d} .pill.o{background:#fdf0e3;color:#9a4a00}
+@media screen and (max-width:640px){.flex{flex-direction:column}.flex figure.phone{width:60%;margin:0 auto}.flex figure.tall{width:100%}}
+@media screen{.seite{display:none}.toc .pg{display:none}}
+td,th{padding:1.6mm 2.5mm;border-bottom:1px solid var(--line);vertical-align:top}
+</style>
+<link rel="stylesheet" href="hilfe.css">
+</head>
+<body data-doc="handbuch" data-pdf="Nutzerhandbuch_Kundendatenbank.pdf">
+<div class="cover">
+  <div class="plate"><span></span><span></span></div>
+  <div><h1>Nutzerhandbuch Kundendatenbank Schulungen</h1>
+  <div class="sub">Bedienung der App für Mitarbeiterinnen und Mitarbeiter – Schritt für Schritt, mit Bildern, häufigen Fragen und Stichwortverzeichnis</div></div>
+</div>
+
+<p class="lead">Mit der Kundendatenbank verwalten Sie Kunden, Schulungstermine, Berichte, Bescheinigungen, Rechnungen, Hotelbuchungen und eingehende E-Mails an einem Ort. Die App läuft im Browser und als App auf Mac, iPhone und iPad. Alle Geräte zeigen denselben Stand: Was Sie auf einem Gerät ändern, sehen die anderen sofort.</p>
+
+<div class="suche">
+  <div>
+    <h2>So finden Sie etwas</h2>
+    <ol>
+      <li><b>Suchen:</b> ⌘F (Mac) bzw. Lupe (iPhone/iPad) und ein Stichwort eingeben, z. B. <i>Hotel</i>, <i>Rechnung</i> oder <i>Code</i>.</li>
+      <li><b>Stichwörter</b> stehen unter jedem Abschnitt – so werden auch andere Begriffe gefunden.</li>
+      <li><b>Stichwortverzeichnis A–Z</b> am Ende: Begriff anklicken, die Seite öffnet sich.</li>
+      <li><b>Häufige Fragen</b> zu typischen Situationen ab Kapitel 14.</li>
+      <li>In der App hilft jederzeit der Link <b class="ui">Hilfe</b> oben.</li>
+    </ol>
+  </div>
+  <div>
+    <h2>Inhalt</h2>
+    <ul class="toc">
+<li class=""><a href="#k1"><span class="l">1 Erste Schritte</span><span class="pg" data-ziel="k1"></span></a></li>
+<li class="sub"><a href="#k1c"><span class="l">Zwei-Faktor-Code einrichten</span><span class="pg" data-ziel="k1c"></span></a></li>
+<li class=""><a href="#k2"><span class="l">2 Die Oberfläche</span><span class="pg" data-ziel="k2"></span></a></li>
+<li class=""><a href="#k3"><span class="l">3 Offene ToDos</span><span class="pg" data-ziel="k3"></span></a></li>
+<li class=""><a href="#k4"><span class="l">4 Termine</span><span class="pg" data-ziel="k4"></span></a></li>
+<li class="sub"><a href="#k4b"><span class="l">Termin anlegen</span><span class="pg" data-ziel="k4b"></span></a></li>
+<li class="sub"><a href="#k4c"><span class="l">Das Terminfenster</span><span class="pg" data-ziel="k4c"></span></a></li>
+<li class="sub"><a href="#k4f"><span class="l">Hotel, Rechnung, UNIVELOP</span><span class="pg" data-ziel="k4f"></span></a></li>
+<li class=""><a href="#k5"><span class="l">5 Kunden</span><span class="pg" data-ziel="k5"></span></a></li>
+<li class="sub"><a href="#k5a"><span class="l">Das Kundenfenster</span><span class="pg" data-ziel="k5a"></span></a></li>
+<li class=""><a href="#k6"><span class="l">6 E-Mails</span><span class="pg" data-ziel="k6"></span></a></li>
+<li class="sub"><a href="#k6c"><span class="l">Schaltflächen einer E-Mail</span><span class="pg" data-ziel="k6c"></span></a></li>
+<li class="sub"><a href="#k6d"><span class="l">Bearbeitet von, Apple Mail</span><span class="pg" data-ziel="k6d"></span></a></li>
+<li class="sub"><a href="#k6e"><span class="l">E-Mail als PDF ablegen</span><span class="pg" data-ziel="k6e"></span></a></li>
+<li class=""><a href="#k7"><span class="l">7 Jahresberichte</span><span class="pg" data-ziel="k7"></span></a></li>
+<li class=""><a href="#k8"><span class="l">8 Terminplanung</span><span class="pg" data-ziel="k8"></span></a></li>
+<li class="sub"><a href="#k8b"><span class="l">Termine aus Numbers</span><span class="pg" data-ziel="k8b"></span></a></li>
+<li class=""><a href="#k9"><span class="l">9 Hotels</span><span class="pg" data-ziel="k9"></span></a></li>
+<li class=""><a href="#k10"><span class="l">10 Auswertung</span><span class="pg" data-ziel="k10"></span></a></li>
+<li class=""><a href="#k11"><span class="l">11 Sicherheit und Datensicherung</span><span class="pg" data-ziel="k11"></span></a></li>
+<li class=""><a href="#k12"><span class="l">12 Hilfe in der App</span><span class="pg" data-ziel="k12"></span></a></li>
+<li class=""><a href="#k13"><span class="l">13 Unterwegs, offline, Updates</span><span class="pg" data-ziel="k13"></span></a></li>
+<li class=""><a href="#k14"><span class="l">14 Häufige Fragen</span><span class="pg" data-ziel="k14"></span></a></li>
+<li class=""><a href="#k15"><span class="l">Stichwortverzeichnis A–Z</span><span class="pg" data-ziel="k15"></span></a></li>
+    </ul>
+  </div>
+</div>
+
+<!-- 1 -->
+<section id="k1" class="page-break">
+<h2><span class="num">1</span>Erste Schritte: App öffnen und anmelden</h2>
+<p class="kw"><b>Stichwörter:</b> Anmeldung, Login, Passwort, Zwei-Faktor, 2FA, Code, QR-Code, Home-Bildschirm, Dock, Abmelden</p>
+
+<h3 id="k1a">App öffnen</h3>
+<ul>
+  <li><b>Im Browser:</b> die Adresse der App öffnen, die Sie von Ihrer Ansprechperson bekommen haben.</li>
+  <li><b>Als Symbol auf dem Gerät</b> (empfohlen): iPhone/iPad in Safari: <b class="ui">Teilen</b> → <b class="ui">Zum Home-Bildschirm</b>. Mac in Safari: <b class="ui">Ablage</b> → <b class="ui">Zum Dock hinzufügen</b>. Danach startet die App wie jedes andere Programm.</li>
+  <li>Wurde Ihnen die eigene App für iPhone, iPad oder Mac eingerichtet, öffnen Sie einfach diese. Die Bedienung ist gleich.</li>
+</ul>
+
+<h3 id="k1b">Anmelden</h3>
+<ol>
+  <li>E-Mail-Adresse und Passwort eingeben → <b class="ui">Anmelden</b>.</li>
+  <li>Den <b>6-stelligen Code</b> aus Ihrer Code-App eingeben (siehe unten) → <b class="ui">Bestätigen</b>.</li>
+</ol>
+<p>Solange die App geöffnet bleibt, fragt sie nicht erneut. Nach dem Schließen der App oder nach dem Abmelden ist der Code wieder nötig.</p>
+
+<h3 id="k1c">Zwei-Faktor-Code einmalig einrichten</h3>
+<div class="flex">
+<div>
+<p>Bei Ihrer ersten Anmeldung zeigt die App „Zwei-Faktor einrichten“ mit einem QR-Code. Der Code schützt Ihre Daten: Wer nur Ihr Passwort kennt, kommt nicht hinein.</p>
+<ol>
+  <li><b>Am Mac:</b> Auf dem iPhone die App <b>„Passwörter“</b> öffnen (oder Google bzw. Microsoft Authenticator) → <b class="ui">Bestätigungscode hinzufügen</b> → QR-Code scannen.</li>
+  <li><b>Am iPhone/iPad:</b> auf <b class="ui">Auf diesem Gerät zur Code-App hinzufügen</b> tippen. Alternativ <b class="ui">Oder Schlüssel von Hand eingeben</b>.</li>
+  <li>Den angezeigten 6-stelligen Code in die App eingeben → <b class="ui">Bestätigen</b>. Es erscheint „Zwei-Faktor-Anmeldung eingerichtet“.</li>
+</ol>
+<div class="box tip"><b>Tipp:</b> Die App „Passwörter“ gleicht die Codes über iCloud ab. So haben Sie den Code auf iPhone, iPad und Mac. Der Code wechselt alle 30 Sekunden.</div>
+</div>
+<figure class="phone"><img src="bilder/mfa.png" alt=""><figcaption>Code-Abfrage auf dem iPhone</figcaption></figure>
+</div>
+
+<h3 id="k1d">Passwort vergessen, Abmelden</h3>
+<ul>
+  <li><b>Passwort vergessen:</b> Auf der Anmeldeseite <b class="ui">Passwort vergessen?</b> tippen und dem Link in der E-Mail folgen.</li>
+  <li><b>Abmelden:</b> oben in der Kopfzeile auf <b class="ui">Abmelden</b>. Auf fremden oder gemeinsam genutzten Geräten bitte immer abmelden.</li>
+</ul>
+</section>
+
+<!-- 2 -->
+<section id="k2" class="page-break">
+<h2><span class="num">2</span>Die Oberfläche im Überblick</h2>
+<p class="kw"><b>Stichwörter:</b> Startseite, Reiter, Kopfzeile, Live synchronisiert, Version, CSV-Export, + Kunde, + Termin, Zähler</p>
+<figure><img src="bilder/tab-todos.png" alt=""><figcaption>Startseite mit Kopfzeile, Reitern und den offenen ToDos</figcaption></figure>
+
+<h3>Die Kopfzeile</h3>
+<table>
+<tr><th>Element</th><th>Bedeutung</th></tr>
+<tr><td><b>● Live synchronisiert</b></td><td>Grüner Punkt: Die App ist verbunden, Änderungen anderer erscheinen sofort. Steht dort ein anderer Hinweis, siehe <a class="ref" href="#k13">Kapitel 13</a>.</td></tr>
+<tr><td><b class="ui">Hilfe</b></td><td>Öffnet die Hilfe mit Suchfeld (<a class="ref" href="#k12">Kapitel 12</a>).</td></tr>
+<tr><td><b class="ui">Sicherheit</b></td><td>Zeigt den Stand der automatischen Datensicherung (<a class="ref" href="#k11">Kapitel 11</a>).</td></tr>
+<tr><td><b class="ui">Abmelden</b></td><td>Meldet Sie auf diesem Gerät ab.</td></tr>
+<tr><td><b>Version 26.12.24</b></td><td>Stand der App. Neue Versionen lädt die App von selbst.</td></tr>
+<tr><td><b class="ui">CSV-Export</b></td><td>Speichert alle Termine als Tabelle für Excel oder Numbers.</td></tr>
+<tr><td><b class="ui">+ Kunde</b> / <b class="ui">+ Termin</b></td><td>Legt einen neuen Kunden bzw. Termin an – aus jedem Reiter heraus.</td></tr>
+</table>
+
+<h3>Die Reiter</h3>
+<p>Die Zahl neben einem Reiter zeigt, wie viele Einträge dort stehen (bei <b>E-Mails</b> orange: offene E-Mails).</p>
+<table>
+<tr><th>Reiter</th><th>Wofür</th></tr>
+<tr><td><b>Offene ToDos</b></td><td>Alles, was noch zu erledigen ist – je Kunde und Termin.</td></tr>
+<tr><td><b>E-Mails</b></td><td>Passende E-Mails aus dem Postfach, Terminanfragen, Bearbeitung.</td></tr>
+<tr><td><b>Termine</b></td><td>Alle Schulungstermine mit Suche und Filtern.</td></tr>
+<tr><td><b>Kunden</b></td><td>Alle Kunden mit Ansprechpartnern und Honorarsätzen.</td></tr>
+<tr><td><b>Jahresberichte</b></td><td>Jahresberichte der Gb-Kunden (Gefahrgutbeauftragter).</td></tr>
+<tr><td><b>Terminplanung</b></td><td>Numbers-Tabelle, Termine übernehmen, Kalender, Einstellungen.</td></tr>
+<tr><td><b>Hotels</b></td><td>Hotels, die noch zu buchen sind, und alle Buchungen.</td></tr>
+<tr><td><b>Auswertung</b></td><td>Kundenverteilung in Prozent.</td></tr>
+</table>
+<div class="box tip"><b>Speichern:</b> Fenster für Kunden und Termine haben unten <b class="ui">Speichern</b>. Schließen ohne Speichern mit <b class="ui">Abbrechen</b>, ✕ oder der Esc-Taste. Kleine Schalter direkt in den Listen (z. B. ✓) speichern sofort.</div>
+</section>
+
+<!-- 3 -->
+<section id="k3" class="page-break">
+<h2><span class="num">3</span>Offene ToDos</h2>
+<p class="kw"><b>Stichwörter:</b> Aufgaben, offen, überfällig, Bericht, Entwurf, Bescheinigungen, Rechnung, Zahlung, UNIVELOP, Hotel buchen, Häkchen, erledigt</p>
+<p>Der Reiter zeigt oben Kacheln mit der Anzahl offener Punkte und darunter die Liste <b>„Offen je Kunde und Termin“</b>.</p>
+
+<h3>Die Kacheln</h3>
+<table>
+<tr><th>Kachel</th><th>Erscheint, wenn …</th></tr>
+<tr><td>Bericht offen</td><td>der Termin vorbei ist und der Bericht noch „offen“ ist. „davon … im Entwurf erstellt“ zählt Berichte mit Entwurfsdatum.</td></tr>
+<tr><td>Bescheinigungen offen</td><td>die Schulungsbescheinigungen noch nicht ausgestellt sind.</td></tr>
+<tr><td>Rechnung offen</td><td>noch kein Rechnungsdatum eingetragen ist.</td></tr>
+<tr><td>Zahlungseingänge offen</td><td>eine Rechnung gestellt, aber noch nicht bezahlt ist.</td></tr>
+<tr><td>UNIVELOP-Abschlüsse offen</td><td>ein Strober-Termin noch nicht in UNIVELOP abgeschlossen ist.</td></tr>
+<tr><td>Hotelbuchungen offen</td><td>ein Hotel nötig ist und der Termin weniger als 6 Wochen entfernt ist.</td></tr>
+</table>
+<p><b>Rot</b> bedeutet: seit mehr als 14 Tagen überfällig. Ein rotes <b>!</b> kennzeichnet einen Bericht, der schon im Entwurf erstellt ist.</p>
+
+<h3>Punkte erledigen</h3>
+<ol>
+  <li>In der Liste beim Kunden und Termin den offenen Punkt suchen, z. B. <b class="ui">Rechnung</b>.</li>
+  <li>Auf das <b class="ui">✓</b> daneben tippen. Der Punkt gilt als erledigt mit dem <b>heutigen Datum</b> und verschwindet.</li>
+  <li>Ein anderes Datum oder weitere Angaben (z. B. Rechnungs-Nr.) tragen Sie im Termin ein: dazu auf den Termin tippen.</li>
+</ol>
+<p>Bei „Hotel buchen“ gibt es statt ✓ zwei Schalter: <b class="ui">✉</b> öffnet eine vorbereitete E-Mail als Erinnerung, <b class="ui">+</b> legt direkt die Hotelbuchung an.</p>
+<p>Der blaue Hinweis ganz oben (<b>„… offene E-Mails“</b>) führt mit <b class="ui">anzeigen →</b> direkt in den Reiter E-Mails.</p>
+</section>
+
+<!-- 4 -->
+<section id="k4" class="page-break">
+<h2><span class="num">4</span>Termine</h2>
+<p class="kw"><b>Stichwörter:</b> Schulung, Termin anlegen, bearbeiten, Suche, Filter, Jahr, Monat, Sortierung, Status, geplant, abgesagt, Trainer</p>
+<figure><img src="bilder/tab-termine.png" alt=""><figcaption>Reiter Termine mit Suche, Filtern und Statusspalten</figcaption></figure>
+
+<h3 id="k4a">Termine finden</h3>
+<ul>
+  <li><b>Suchfeld:</b> Kunde, Schulungsart, Ort, Rechnungs- oder Berichts-Nr., auch Teilnehmernamen und Trainer.</li>
+  <li><b>Filter:</b> Auftraggeber (Strober und Partner / Eigene Kunden), Kunde, Status (Alle, Mit offenen ToDos, Abgeschlossen, Geplant, Abgesagt), Sortierung, Jahr und Monat. Die App merkt sich Ihre Auswahl.</li>
+  <li>Die Spalten <b>Bericht, Bescheinigungen, Rechnung, UNIVELOP</b> zeigen den Stand: „noch nicht fällig“ (Termin liegt in der Zukunft), <span class="pill w">offen</span>, <span class="pill b">! Entwurf</span> oder ein grünes Datum (erledigt).</li>
+  <li>Auf eine Zeile tippen öffnet den Termin.</li>
+</ul>
+
+<h3 id="k4b">Neuen Termin anlegen</h3>
+<ol>
+  <li>Oben <b class="ui">+ Termin</b> tippen (oder im Kundenfenster <b class="ui">+ Termin für diesen Kunden</b>).</li>
+  <li><b>Auftraggeber</b> und <b>Kunde</b> wählen. Darunter zeigt die App Kundenart und Honorarsätze des Kunden.</li>
+  <li><b>Datum, Uhrzeit, Ort</b> eintragen, ggf. <b>Gefahrene Kilometer</b> und <b>Strecke</b> (z. B. „Würzburg – Schweinfurt und zurück“).</li>
+  <li><b>Schulungsart</b> auswählen oder frei eingeben, <b>Terminstatus</b> (geplant, durchgeführt, abgesagt) und <b>Trainer</b> wählen.</li>
+  <li>Bei Übernachtung <b>Hotelübernachtung erforderlich</b> anhaken.</li>
+  <li><b class="ui">Speichern</b>.</li>
+</ol>
+</section>
+
+<section id="k4c" class="page-break">
+<h3 style="margin-top:0">Das Terminfenster</h3>
+<div class="flex">
+<figure class="tall"><img src="bilder/dlg-termin-c.png" alt=""><figcaption>Oberer Teil des Terminfensters</figcaption></figure>
+<div>
+<p>Das Fenster ist in Bereiche gegliedert. Nach unten scrollen, um alle zu sehen.</p>
+<p><b>Bericht</b> und <b>Schulungsbescheinigungen</b> haben oben einen Schalter mit drei Stellungen:</p>
+<ul>
+  <li><span class="pill w">offen</span> – noch zu erledigen, erscheint in den ToDos.</li>
+  <li><b>erledigt</b> – mit Datum (Bericht erstellt/versandt am bzw. ausgestellt/versandt am).</li>
+  <li><b>entfällt</b> – wird für diesen Termin nicht gebraucht und verschwindet aus den ToDos.</li>
+</ul>
+<p><b>Bericht:</b> Berichtsart, Berichtsnummer, Datum „erstellt / versandt“, Datum „im Entwurf erstellt“ und eine Notiz.</p>
+<p><b>Schulungsbescheinigungen:</b> Datum, Anzahl und Notiz.</p>
+</div>
+</div>
+
+<h3 id="k4d">Erinnerungen zum Bericht</h3>
+<ul>
+  <li><b class="ui">📅 Erinnerung im Kalender</b>: Datum, Uhrzeit und Zuständig wählen → <b class="ui">Kalendereintrag erstellen</b>. Es entsteht ein Kalendereintrag mit Alarm. Im Kalender kann er über „Teilnehmer“ einer Kollegin zugewiesen werden.</li>
+  <li><b class="ui">✉️ Erinnerung per E-Mail</b>: öffnet Ihre Mail-App mit fertigem Betreff (Firma, Termindatum, Entwurfsdatum). Nur noch <b>Senden</b> tippen.</li>
+</ul>
+
+<h3 id="k4e">Schulungsinhalte und Teilnehmer</h3>
+<ul>
+  <li><b>Schulungsinhalte</b> als Text eingeben. <b class="ui">In Liste umwandeln</b> macht daraus eine Aufzählung.</li>
+  <li><b>Teilnehmeranzahl</b> eintragen. Namen einzeln mit <b class="ui">+ Teilnehmer</b> oder viele auf einmal mit <b class="ui">Liste einfügen</b> (ein Name pro Zeile, z. B. aus einer E-Mail kopiert).</li>
+  <li><b class="ui">⤓ Teilnehmer als CSV</b> speichert die Teilnehmerliste als Tabelle, z. B. für Bescheinigungen.</li>
+</ul>
+
+<h3 id="k4f">Hotel, Rechnung, UNIVELOP</h3>
+<ul>
+  <li><b>Hotelbuchung:</b> <b class="ui">+ Hotelbuchung</b> → Hotel, Zeitraum, Buchungs-Nr., Preis, Status (angefragt, gebucht, storniert). Mehr in <a class="ref" href="#k9">Kapitel 9</a>.</li>
+  <li><b>Rechnungslegung:</b> Rechnungsdatum, Rechnungs-Nr., Betrag netto und – wenn das Geld da ist – <b>Bezahlt am</b>. Erst mit Rechnungsdatum erscheint „Zahlung offen“ in den ToDos.</li>
+  <li><b>UNIVELOP</b> (nur Strober und Partner): Datum „In UNIVELOP abgeschlossen am“.</li>
+  <li><b>Onlineschulung IHK:</b> Abrechnung nach Stunden (Dauer × Stundensatz), Halbtages- oder Tagespauschale. Das Honorar wird automatisch als Rechnungsbetrag übernommen – außer Sie haben den Betrag von Hand geändert.</li>
+  <li><b>Notizen</b> zum Termin ganz unten.</li>
+</ul>
+<div class="box warn"><b>Termin löschen:</b> unten <b class="ui">Termin löschen</b> und bestätigen. Ein abgesagter Termin sollte besser auf Status „abgesagt“ gesetzt werden – dann bleibt er nachvollziehbar.</div>
+</section>
+
+<!-- 5 -->
+<section id="k5" class="page-break">
+<h2><span class="num">5</span>Kunden</h2>
+<p class="kw"><b>Stichwörter:</b> Kunde anlegen, Kundenkarte, Ansprechpartner, Kundenart, Schulungskunde, Gb-Kunde, Beratungskunde, IHK-Kunde, Strober und Partner, Honorar, Tagessatz, Kilometersatz</p>
+<figure><img src="bilder/tab-kunden.png" alt=""><figcaption>Reiter Kunden – Strober-und-Partner-Kunden sind hellgelb markiert</figcaption></figure>
+<ul>
+  <li><b>Suchen:</b> Feld „Kunden suchen“ oben im Reiter.</li>
+  <li><b>Öffnen:</b> auf eine Kundenkarte tippen.</li>
+  <li><b>Neu:</b> oben <b class="ui">+ Kunde</b>.</li>
+</ul>
+</section>
+
+<section id="k5a" class="page-break">
+<h3 style="margin-top:0">Das Kundenfenster</h3>
+<div class="flex">
+<figure class="tall"><img src="bilder/dlg-kunde-c.png" alt=""><figcaption>Kundenfenster eines eigenen Kunden</figcaption></figure>
+<div>
+<ol>
+  <li><b>Auftraggeber</b> wählen: <b>Strober und Partner</b> oder <b>Eigene Kunden</b>.</li>
+  <li><b>Kundenart</b> anhaken – bei eigenen Kunden mehrere möglich: Schulungskunde, Gb-Kunde, Beratungskunde, IHK-Kunde. Bei Strober und Partner: Gb-Kunde, Schulungskunde oder Onlineschulung IHK.</li>
+  <li><b>Firma/Name</b>, Ansprechpartner, Telefon, Telefon mobil, E-Mail eintragen.</li>
+  <li>Optional einen <b>2. Ansprechpartner</b> mit Telefon und E-Mail, die <b>Kunden-Nr.</b>, Straße und PLZ/Ort.</li>
+  <li><b class="ui">Speichern</b>.</li>
+</ol>
+<div class="box tip"><b>Gb-Kunde</b> (Gefahrgutbeauftragter) anhaken, damit der Kunde im Reiter <b>Jahresberichte</b> erscheint.</div>
+</div>
+</div>
+
+<h3 id="k5b">Honorarsätze</h3>
+<p>Tagessatz, Kilometersatz, Seminarunterlagen, Übernachtungspauschale, Bürotagessatz Jahresbericht, Jahrespauschale sowie ein individuelles Honorar mit Abrechnungsart und Beschreibung. Die Sätze werden im Terminfenster unter dem Kunden angezeigt.</p>
+
+<h3 id="k5c">Weitere Angaben im Kundenfenster</h3>
+<ul>
+  <li><b>Notizen</b> zum Kunden.</li>
+  <li><b>Termine</b> des Kunden mit <b class="ui">+ Termin für diesen Kunden</b>.</li>
+  <li><b>Offene E-Mails</b> des Kunden und – bei eigenen Kunden – seine <b>Hotelbuchungen</b>.</li>
+  <li><b class="ui">Kunde löschen</b> unten (mit Rückfrage). Nur löschen, wenn der Kunde wirklich nicht mehr gebraucht wird.</li>
+</ul>
+</section>
+
+<!-- 6 -->
+<section id="k6" class="page-break">
+<h2><span class="num">6</span>E-Mails</h2>
+<p class="kw"><b>Stichwörter:</b> E-Mail, Postfach, Abruf, Terminanfrage, Ampel, Wunschtermin, Kunde zuordnen, Erledigt, Ignorieren, Antworten, Bearbeitet von, Beatrix Franz, Jürgen Franz, Fähnchen, Apple Mail, Archivieren, iCloud, PDF, Löschen, Papierkorb</p>
+<figure><img src="bilder/tab-emails.png" alt=""><figcaption>Reiter E-Mails mit einer Terminanfrage</figcaption></figure>
+
+<h3 id="k6a">So kommen E-Mails in die App</h3>
+<p>Die App holt alle 10 Minuten passende E-Mails aus dem Postfach und ordnet sie den Kunden zu. Oben steht der letzte Abruf. <b class="ui">↻ Jetzt abrufen</b> holt sofort. <b class="ui">⚙️ Kriterien</b> legt fest, welche E-Mails übernommen werden – bitte nur nach Absprache ändern.</p>
+<p>Die Schalter oben filtern: <b>Offen</b>, <b>Terminanfragen</b>, <b>Nicht zugeordnet</b> (kein Kunde erkannt) und <b>Erledigt</b>. Mit ▸ vor dem Text klappen Sie die ganze E-Mail auf.</p>
+
+<h3 id="k6b">Terminanfragen und Ampel</h3>
+<p>Nennt eine E-Mail einen Wunschtermin, prüft die App diesen Tag:</p>
+<ul>
+  <li><b>🟢 frei</b> – an diesem Tag ist nichts geplant.</li>
+  <li><b>🟡 mit Einschränkung</b> – z. B. Wochenende oder Feiertag in einigen Bundesländern.</li>
+  <li><b>🔴 belegt</b> oder Feiertag – die App schlägt Ausweichtermine vor.</li>
+  <li><b>grau</b> – der Wunschtermin liegt in der Vergangenheit.</li>
+</ul>
+<p>Mit <b class="ui">+ Termin</b> neben dem Datum oder <b class="ui">+ Termin anlegen</b> öffnet sich ein neuer Termin mit Kunde und Datum bereits eingetragen.</p>
+
+<h3 id="k6c">Die Schaltflächen einer E-Mail</h3>
+<table>
+<tr><th>Schaltfläche</th><th>Wirkung</th></tr>
+<tr><td><b class="ui">Kunde: … ändern</b></td><td>Anderen Kunden zuordnen, wenn die App falsch oder keinen erkannt hat.</td></tr>
+<tr><td><b class="ui">✓ Erledigt</b></td><td>E-Mail ist bearbeitet und wandert nach „Erledigt“.</td></tr>
+<tr><td><b class="ui">+ Termin anlegen</b></td><td>Neuer Termin für den zugeordneten Kunden.</td></tr>
+<tr><td><b class="ui">↩ Antworten</b></td><td>Öffnet Ihre Mail-App mit einer Antwort an den Absender.</td></tr>
+<tr><td><b class="ui">Ignorieren</b></td><td>Gehört nicht in die Kundendatenbank – wird ausgeblendet.</td></tr>
+<tr><td><b class="ui">🗄 Archivieren</b></td><td>Verschwindet aus der Liste und wird im Postfach in den Ordner „Archiv“ verschoben.</td></tr>
+<tr><td><b class="ui">☁ In iCloud sichern</b></td><td>Erstellt ein PDF der E-Mail zum Ablegen im Kundenordner.</td></tr>
+<tr><td><b class="ui">🗑 Löschen</b></td><td>Nach Rückfrage „Wirklich löschen?“ verschwindet sie aus der App und kommt im Postfach in den Papierkorb.</td></tr>
+</table>
+<p><b>Mehrere auf einmal:</b> Häkchen links an den E-Mails setzen (oder <b class="ui">Alle auswählen</b>) → <b class="ui">🗄 Markierte archivieren</b> bzw. <b class="ui">🗑 Markierte löschen</b>.</p>
+</section>
+
+<section id="k6d" class="page-break">
+<h3 style="margin-top:0">Bearbeitet von – und die Fähnchen in Apple Mail</h3>
+<figure><img src="bilder/mail-karte-c.png" alt=""><figcaption>„Bearbeitet von“ mit Zeitpunkt und Hinweis „in Apple Mail markiert“</figcaption></figure>
+<ol>
+  <li>Bei der E-Mail unter <b>Bearbeitet von</b> den Namen wählen: <b>Beatrix Franz</b> oder <b>Jürgen Franz</b>. Datum und Uhrzeit trägt die App selbst ein.</li>
+  <li>Beim nächsten Abruf bekommt die E-Mail in Apple Mail ein Fähnchen: <span class="pill g">⚑ Grün = Beatrix Franz</span> <span class="pill o">⚑ Orange = Jürgen Franz</span>. Die App zeigt dann „⚑ in Apple Mail markiert“.</li>
+  <li>Das klappt auch umgekehrt: Wer in Apple Mail das Fähnchen setzt, ändert oder entfernt, sieht die Änderung beim nächsten Abruf in der App.</li>
+</ol>
+<div class="box tip"><b>Automatisch:</b> Haben Sie auf einem Gerät einmal Ihren Namen gewählt, trägt die App ihn dort beim Erledigen, Archivieren oder „Termin anlegen“ selbst ein. „Bearbeitet von“ steht auch im PDF der E-Mail und in den Datensicherungen.</div>
+<div class="box tip"><b>Tipp für Apple Mail:</b> In der Seitenleiste <b>Markiert</b> aufklappen → Rechtsklick auf <b>Grün</b> bzw. <b>Orange</b> → umbenennen in „Beatrix Franz“ bzw. „Jürgen Franz“. Dann zeigt Apple Mail je Person einen eigenen Ordner.</div>
+
+<h3 id="k6e">E-Mail als PDF im Kundenordner ablegen</h3>
+<ul>
+  <li><b>iPhone/iPad:</b> <b class="ui">☁ In iCloud sichern</b> → Teilen-Menü → <b>In Dateien sichern</b> → iCloud Drive → Kundenordner wählen → <b>Sichern</b>.</li>
+  <li><b>Mac:</b> Safari speichert das PDF. Damit Safari nach dem Ordner fragt, einmalig: <b>Safari → Einstellungen → Allgemein → Speicherort für Downloads: „Für jeden Download fragen“</b>. Sonst liegt das PDF in „Downloads“ und kann in den Kundenordner gezogen werden.</li>
+</ul>
+<div class="box warn"><b>Gut zu wissen:</b> Archivieren und Löschen wirken im Postfach beim nächsten Abruf (spätestens nach 10 Minuten). Gelöschte E-Mails liegen im Papierkorb des Mailprogramms und lassen sich dort wiederherstellen.</div>
+</section>
+
+<!-- 7 -->
+<section id="k7" class="page-break">
+<h2><span class="num">7</span>Jahresberichte</h2>
+<p class="kw"><b>Stichwörter:</b> Jahresbericht, Gb-Kunde, Gefahrgutbeauftragter, Zuarbeit, Bericht erstellt, verschickt, Honorar, Pauschale, Bürotag, UNIVELOP, Yunex, Thermo Fisher, Standort, CSV</p>
+<figure><img src="bilder/tab-jahresberichte-c.png" alt=""><figcaption>Jahresberichte mit Verweis zwischen zwei Yunex-Standorten</figcaption></figure>
+<ol>
+  <li>Oben das <b>Berichtsjahr</b> wählen. Filter: Alle / Offen / Erledigt und Alle / Strober und Partner / Eigene Kunden.</li>
+  <li>Je Kunde die Daten eintragen: <b>Zuarbeit Daten erfolgt am</b>, <b>Bericht erstellt am</b>, <b>Bericht verschickt am</b>. Die Angabe „… von … erledigt“ zeigt den Fortschritt.</li>
+  <li><b>Honorar Bericht</b> wählen: „in der Pauschale“ oder „Bürotag (Honorar)“ mit Betrag.</li>
+  <li>Bei Strober-Kunden zusätzlich <b>In UNIVELOP erledigt am</b>.</li>
+</ol>
+<p>Eingaben werden sofort gespeichert. <b class="ui">CSV-Export</b> speichert die Übersicht als Tabelle.</p>
+<h3>Kunden mit mehreren Standorten</h3>
+<p>Bei <b>Yunex</b> wird der Bürotag nur bei <b>Essen</b> gewählt, bei <b>Thermo Fisher</b> nur bei <b>Erlangen</b>. Die anderen Standorte zeigen „↪ Bürotag wird über … abgerechnet“ – ein Klick auf den Namen springt zum abrechnenden Standort. Dort steht „Gilt auch für: …“.</p>
+<div class="box tip"><b>Kunde fehlt?</b> Eigene Kunden erscheinen hier, sobald im Kundenfenster die Kundenart <b>Gb-Kunde</b> angehakt ist. Strober-Kunden mit Kundenart Gb-Kunde erscheinen automatisch.</div>
+</section>
+
+<!-- 8 -->
+<section id="k8" class="page-break">
+<h2><span class="num">8</span>Terminplanung</h2>
+<p class="kw"><b>Stichwörter:</b> Numbers, Terminplanung, CSV-Datei, Import, übernehmen, Kalender, Apple-Kalender, Kalenderdatei, Einstellungen, Erinnerungs-Adresse</p>
+<figure><img src="bilder/tab-planung.png" alt="" style="width:64%"><figcaption>Reiter Terminplanung</figcaption></figure>
+
+<h3 id="k8a">Numbers-Tabelle öffnen</h3>
+<p>Ist der Link hinterlegt, öffnet <b class="ui">Tabelle öffnen</b> die Numbers-Tabelle „Terminplanung“ direkt (Mac: Numbers oder Browser, iPhone/iPad: Numbers-App).</p>
+
+<h3 id="k8b">Termine aus Numbers übernehmen</h3>
+<ol>
+  <li>In Numbers: <b>Ablage → Exportieren → CSV … → Weiter → Speichern</b>. Numbers legt je Tabellenblatt eine Datei an, z. B. „Termin 2027-Tabelle 1.csv“.</li>
+  <li>In der App das <b>Jahr</b> wählen → <b class="ui">📄 CSV-Datei auswählen</b> → Datei des Jahresblatts wählen.</li>
+  <li><b>Kunden zuordnen:</b> Die App erkennt die Firmen selbst. Steht „– nicht übernehmen –“, den richtigen Kunden wählen oder „als neuen eigenen Kunden anlegen“.</li>
+  <li><b>Vorschau prüfen:</b> „neu“ wird angelegt, „vorhanden“ bleibt unverändert. Es entstehen keine doppelten Termine.</li>
+  <li><b class="ui">… Termine übernehmen</b> tippen.</li>
+  <li>Unter „In der App, aber nicht (mehr) in Numbers“ stehen z. B. verschobene Termine. Diese bei Bedarf anhaken und als „abgesagt“ markieren.</li>
+</ol>
+
+<h3 id="k8c">Apple-Kalender aktualisieren</h3>
+<p><b class="ui">Alle künftigen Termine</b> oder <b class="ui">Alle Termine 2026</b> erstellt eine Kalenderdatei. Datei öffnen → Kalender wählen (z. B. „Firma“). Erneutes Übernehmen aktualisiert die Einträge, statt sie zu verdoppeln. Abgesagte Termine werden als abgesagt markiert.</p>
+
+<h3 id="k8d">Einstellungen</h3>
+<p>Unten im Reiter: <b>Link zur Numbers-Tabelle</b>, <b>E-Mail-Adresse für Erinnerungen</b> (Bericht, Hotel) und ggf. ein Absender → <b class="ui">Einstellungen speichern</b>. Die Einstellungen gelten auf allen Geräten. Bitte nur nach Absprache ändern.</p>
+</section>
+
+<!-- 9 -->
+<section id="k9" class="page-break">
+<h2><span class="num">9</span>Hotels</h2>
+<p class="kw"><b>Stichwörter:</b> Hotel, Hotelbuchung, Übernachtung, jetzt buchen, Erinnerung, 6 Wochen, gebucht, angefragt, storniert</p>
+<figure><img src="bilder/tab-hotels-c.png" alt=""><figcaption>Reiter Hotels</figcaption></figure>
+<ol>
+  <li>Im Termin <b>Hotelübernachtung erforderlich</b> anhaken.</li>
+  <li>Ab 6 Wochen vor dem Termin erscheint er unter <b>„Hotel noch zu buchen“</b> (und in den ToDos). Jeden Morgen geht dann einmalig eine Erinnerungs-E-Mail an die hinterlegte Adresse – auch wenn die App geschlossen ist.</li>
+  <li>Hotel buchen, dann <b class="ui">+ Buchung</b> (bzw. oben <b class="ui">+ Hotelbuchung</b>): Hotel, Zeitraum, Buchungs-Nr., Preis eintragen, Status <b>gebucht</b> → <b class="ui">Speichern</b>. Damit verschwindet der Termin aus „noch zu buchen“.</li>
+</ol>
+<p><b class="ui">✉ E-Mail</b> öffnet eine vorbereitete Erinnerungs-E-Mail. Der Hinweis „✉ versandt“ mit Datum zeigt, dass die automatische Erinnerung schon verschickt wurde. Wird ein Termin verschoben, kommt zum neuen Datum wieder eine Erinnerung.</p>
+<p>Die Tabelle <b>Hotelbuchungen</b> zeigt alle Buchungen; oben zwischen <b>Kommende Termine</b> und <b>Alle</b> umschalten. Auf eine Buchung tippen, um sie zu ändern oder zu stornieren.</p>
+</section>
+
+<!-- 10 -->
+<section id="k10" class="page-break">
+<h2><span class="num">10</span>Auswertung</h2>
+<p class="kw"><b>Stichwörter:</b> Auswertung, Statistik, Prozent, Kundenverteilung, eigene Firma, Strober und Partner, Kundenart</p>
+<figure><img src="bilder/tab-auswertung.png" alt=""><figcaption>Reiter Auswertung</figcaption></figure>
+<p>Die Auswertung zeigt die Anzahl aller Kunden, den Anteil <b>eigene Firma</b> gegenüber <b>Strober und Partner</b> und darunter die Verteilung nach Kundenart. Ein eigener Kunde kann mehrere Kundenarten haben – deshalb ergeben die Unterpunkte zusammen mehr als 100 %. Die Werte aktualisieren sich von selbst.</p>
+</section>
+
+<!-- 11 -->
+<section id="k11" class="page-break">
+<h2><span class="num">11</span>Sicherheit und Datensicherung</h2>
+<p class="kw"><b>Stichwörter:</b> Sicherung, Backup, Datensicherung, Vollsicherung, Herunterladen, Jetzt sichern, Sicherheit</p>
+<figure><img src="bilder/dlg-sicherheit-c.png" alt="" style="width:78%"><figcaption>Fenster „Sicherheit“, Bereich Automatische Sicherung</figcaption></figure>
+<p>Ihre Daten werden automatisch gesichert: alle 10 Minuten die Änderungen, jede Nacht alles komplett. Die Sicherungen bleiben 30 Tage erhalten. Sie müssen dafür nichts tun.</p>
+<ul>
+  <li>Oben auf <b class="ui">Sicherheit</b> tippen: Dort stehen die letzte Vollsicherung, die letzte Änderungssicherung und die Liste der Sicherungen.</li>
+  <li><b class="ui">⬇ Herunterladen</b> speichert eine Sicherung als Datei, z. B. zur zusätzlichen Ablage.</li>
+  <li><b class="ui">⟳ Jetzt komplett sichern</b> erstellt sofort eine Vollsicherung – sinnvoll vor größeren Änderungen, z. B. vor einem großen Numbers-Import.</li>
+</ul>
+<div class="box warn"><b>Daten zurückholen:</b> Wurde etwas versehentlich gelöscht, wenden Sie sich an die Person, die die App betreut. Sie kann einen früheren Stand aus der Sicherung wiederherstellen.</div>
+
+<!-- 12 -->
+<h2 id="k12" style="margin-top:8mm"><span class="num">12</span>Hilfe in der App</h2>
+<p class="kw"><b>Stichwörter:</b> Hilfe, Suche, Anleitung, nachschlagen</p>
+<p>Oben auf <b class="ui">Hilfe</b> tippen. Die Hilfe öffnet sich über der App, mit eigenem <b>Suchfeld</b> und Trefferliste: Stichwort eingeben, Treffer antippen – die Hilfe springt an die Stelle. <b class="ui">PDF</b> öffnet die Anleitung zum Speichern oder Drucken. Schließen mit ✕. Die Hilfe ist auch auf der Anmeldeseite erreichbar.</p>
+<p>Die Hilfe öffnet mit diesem <b>Nutzerhandbuch</b>. Oben lässt sich zur <b>Anleitung (Verwaltung &amp; Änderungen)</b> umschalten – sie richtet sich an die Person, die die App betreut. Findet die Suche nichts, bietet sie an, im jeweils anderen Dokument weiterzusuchen.</p>
+</section>
+
+<!-- 13 -->
+<section id="k13" class="page-break">
+<h2><span class="num">13</span>Unterwegs, offline und Updates</h2>
+<p class="kw"><b>Stichwörter:</b> iPhone, iPad, unterwegs, offline, kein Internet, Lesekopie, Update, neue Version, Versionsnummer, zwei Geräte, Konflikt</p>
+<div class="flex">
+<div>
+<h3 style="margin-top:0">Auf iPhone und iPad</h3>
+<p>Die App passt sich dem Bildschirm an. Die Reiter lassen sich seitlich wischen, Tabellen werden zu Karten. Alles andere funktioniert wie am Mac.</p>
+<h3 id="k13a">Ohne Internet</h3>
+<p>Ohne Verbindung zeigt die App eine <b>Lesekopie</b> des letzten Stands. Sie können nachschlagen, aber nichts ändern. Sobald das Internet wieder da ist, verbindet sie sich von selbst („● Live synchronisiert“).</p>
+<h3 id="k13b">Neue Versionen</h3>
+<p>Die App sucht beim Start, beim Zurückholen in den Vordergrund und alle 30 Minuten nach Updates und lädt sich dann selbst neu („Neue Version wird geladen …“). Ist gerade ein Fenster offen, wartet sie, bis Sie es schließen – es geht nichts verloren. Die aktuelle Nummer steht oben neben <b>Abmelden</b>.</p>
+<h3 id="k13c">Zwei Geräte gleichzeitig</h3>
+<p>Haben zwei Personen denselben Kunden oder Termin gleichzeitig geändert, fragt die App beim Speichern: <b class="ui">Meine Fassung speichern</b> überschreibt die andere Änderung, <b class="ui">Aktuelle Fassung laden</b> verwirft Ihre Eingabe.</p>
+</div>
+<figure class="phone"><img src="bilder/iphone-todos.png" alt=""><figcaption>Offene ToDos auf dem iPhone</figcaption></figure>
+</div>
+
+<h3 id="k13d">CSV-Export</h3>
+<p>Oben <b class="ui">CSV-Export</b> speichert alle Termine als Tabelle (Excel, Numbers). Auf iPhone/iPad öffnet sich das Teilen-Menü: <b>In Dateien sichern</b>, AirDrop oder direkt in Numbers öffnen.</p>
+</section>
+
+<!-- 14 FAQ -->
+<section id="k14" class="page-break">
+<h2><span class="num">14</span>Häufige Fragen</h2>
+<div class="faqgrp">Anmeldung</div>
+<div class="faq" id="f1"><h3><span class="q">F1</span>Warum fragt die App bei jedem Start nach einem Code?</h3><p>Das ist die Zwei-Faktor-Anmeldung: Passwort und 6-stelliger Code schützen Ihre Daten. Solange die App geöffnet bleibt, wird nicht erneut gefragt. <a class="ref" href="#k1c">→ <span class="seite">Seite </span><span data-ziel="k1c"></span></a></p><p class="kw"><b>Stichwörter:</b> 2FA, Code, Start</p></div>
+<div class="faq" id="f2"><h3><span class="q">F2</span>Wo finde ich den 6-stelligen Code?</h3><p>In der App „Passwörter“ (iPhone, iPad, Mac) bzw. Ihrer Authenticator-App im Eintrag „Kundendatenbank“. Der Code wechselt alle 30 Sekunden. <a class="ref" href="#k1c">→ <span class="seite">Seite </span><span data-ziel="k1c"></span></a></p><p class="kw"><b>Stichwörter:</b> Passwörter-App, Authenticator</p></div>
+<div class="faq" id="f3"><h3><span class="q">F3</span>Der Code wird abgelehnt.</h3><p>Auf den nächsten Code warten und ihn zügig eingeben. Prüfen, ob Sie den Eintrag „Kundendatenbank“ verwenden. Die Uhrzeit des Geräts muss auf „automatisch“ stehen. <a class="ref" href="#k1c">→ <span class="seite">Seite </span><span data-ziel="k1c"></span></a></p><p class="kw"><b>Stichwörter:</b> Code falsch, Uhrzeit</p></div>
+<div class="faq" id="f4"><h3><span class="q">F4</span>Ich habe mein Handy verloren oder die Code-App gelöscht.</h3><p>Wenden Sie sich an die Person, die die App betreut. Sie setzt den Code zurück; bei der nächsten Anmeldung richten Sie ihn neu ein. <a class="ref" href="#k1c">→ <span class="seite">Seite </span><span data-ziel="k1c"></span></a></p><p class="kw"><b>Stichwörter:</b> Handy verloren, gesperrt</p></div>
+<div class="faq" id="f5"><h3><span class="q">F5</span>Ich habe mein Passwort vergessen.</h3><p>Auf der Anmeldeseite „Passwort vergessen?“ tippen und dem Link in der E-Mail folgen. <a class="ref" href="#k1d">→ <span class="seite">Seite </span><span data-ziel="k1d"></span></a></p><p class="kw"><b>Stichwörter:</b> Passwort zurücksetzen</p></div>
+<div class="faqgrp">Termine und Kunden</div>
+<div class="faq" id="f6"><h3><span class="q">F6</span>Wie erledige ich einen offenen Punkt am schnellsten?</h3><p>Im Reiter Offene ToDos auf das ✓ neben dem Punkt tippen. Er gilt dann als erledigt mit heutigem Datum. <a class="ref" href="#k3">→ <span class="seite">Seite </span><span data-ziel="k3"></span></a></p><p class="kw"><b>Stichwörter:</b> Häkchen, ToDo</p></div>
+<div class="faq" id="f7"><h3><span class="q">F7</span>Ein Bericht ist für diesen Termin nicht nötig.</h3><p>Im Termin beim Bericht den Schalter auf „entfällt“ stellen. Dann taucht er nicht mehr in den ToDos auf. Gleiches gilt für Bescheinigungen. <a class="ref" href="#k4c">→ <span class="seite">Seite </span><span data-ziel="k4c"></span></a></p><p class="kw"><b>Stichwörter:</b> entfällt, Bericht</p></div>
+<div class="faq" id="f8"><h3><span class="q">F8</span>Warum erscheint „Zahlung offen“ nicht?</h3><p>Erst wenn im Termin ein Rechnungsdatum eingetragen ist, wartet die App auf den Zahlungseingang. <a class="ref" href="#k4f">→ <span class="seite">Seite </span><span data-ziel="k4f"></span></a></p><p class="kw"><b>Stichwörter:</b> Zahlung, Rechnung</p></div>
+<div class="faq" id="f9"><h3><span class="q">F9</span>Warum ändert sich der Rechnungsbetrag von selbst?</h3><p>Bei Onlineschulungen IHK übernimmt die App das berechnete Honorar als Rechnungsbetrag. Tragen Sie einen anderen Betrag von Hand ein, bleibt Ihr Betrag stehen. <a class="ref" href="#k4f">→ <span class="seite">Seite </span><span data-ziel="k4f"></span></a></p><p class="kw"><b>Stichwörter:</b> Onlineschulung IHK, Honorar</p></div>
+<div class="faq" id="f10"><h3><span class="q">F10</span>Ein Termin ist ausgefallen – löschen oder absagen?</h3><p>Besser den Terminstatus auf „abgesagt“ setzen. So bleibt nachvollziehbar, dass der Termin geplant war. <a class="ref" href="#k4b">→ <span class="seite">Seite </span><span data-ziel="k4b"></span></a></p><p class="kw"><b>Stichwörter:</b> abgesagt, löschen</p></div>
+<div class="faq" id="f11"><h3><span class="q">F11</span>Ein Kunde fehlt im Reiter Jahresberichte.</h3><p>Im Kundenfenster die Kundenart „Gb-Kunde“ anhaken und speichern. <a class="ref" href="#k7">→ <span class="seite">Seite </span><span data-ziel="k7"></span></a></p><p class="kw"><b>Stichwörter:</b> Gb-Kunde</p></div>
+<div class="faq" id="f12"><h3><span class="q">F12</span>Entstehen beim erneuten Numbers-Import doppelte Termine?</h3><p>Nein. Vorhandene Termine werden erkannt („vorhanden“) und nicht erneut angelegt. <a class="ref" href="#k8b">→ <span class="seite">Seite </span><span data-ziel="k8b"></span></a></p><p class="kw"><b>Stichwörter:</b> Numbers, Doppelungen</p></div>
+<div class="faq" id="f13"><h3><span class="q">F13</span>Numbers-Import meldet „keine Termine gefunden“.</h3><p>Falsche Datei gewählt. Die Datei „Termin JJJJ-Tabelle 1.csv“ des Jahresblatts wählen. <a class="ref" href="#k8b">→ <span class="seite">Seite </span><span data-ziel="k8b"></span></a></p><p class="kw"><b>Stichwörter:</b> CSV, Import</p></div>
+<div class="faqgrp">E-Mails</div>
+<div class="faq" id="f14"><h3><span class="q">F14</span>Warum erscheint eine E-Mail nicht in der App?</h3><p>Der Abruf läuft alle 10 Minuten; „↻ Jetzt abrufen“ holt sofort. Es erscheinen nur E-Mails, die zu den Kriterien passen. Auch unter „Nicht zugeordnet“ nachsehen. <a class="ref" href="#k6a">→ <span class="seite">Seite </span><span data-ziel="k6a"></span></a></p><p class="kw"><b>Stichwörter:</b> Abruf, fehlt</p></div>
+<div class="faq" id="f15"><h3><span class="q">F15</span>Die E-Mail ist dem falschen Kunden zugeordnet.</h3><p>Neben dem Kundennamen auf „ändern“ tippen und den richtigen Kunden wählen. <a class="ref" href="#k6c">→ <span class="seite">Seite </span><span data-ziel="k6c"></span></a></p><p class="kw"><b>Stichwörter:</b> zuordnen</p></div>
+<div class="faq" id="f16"><h3><span class="q">F16</span>Was passiert beim Archivieren oder Löschen im Postfach?</h3><p>Die E-Mail verschwindet sofort aus der App. Beim nächsten Abruf wird sie im Postfach in den Ordner „Archiv“ bzw. in den Papierkorb verschoben – nicht endgültig gelöscht. <a class="ref" href="#k6c">→ <span class="seite">Seite </span><span data-ziel="k6c"></span></a></p><p class="kw"><b>Stichwörter:</b> Archiv, Papierkorb</p></div>
+<div class="faq" id="f17"><h3><span class="q">F17</span>Das Fähnchen erscheint nicht in Apple Mail.</h3><p>Bis zu 10 Minuten warten (nächster Abruf). Wurde die E-Mail in Apple Mail in einen anderen Ordner verschoben, kann sie nicht markiert werden. <a class="ref" href="#k6d">→ <span class="seite">Seite </span><span data-ziel="k6d"></span></a></p><p class="kw"><b>Stichwörter:</b> Fähnchen, Markierung</p></div>
+<div class="faq" id="f18"><h3><span class="q">F18</span>Am Mac kommt beim PDF keine Ordnerauswahl.</h3><p>Safari → Einstellungen → Allgemein → Speicherort für Downloads: „Für jeden Download fragen“. Oder das PDF aus „Downloads“ in den Kundenordner ziehen. <a class="ref" href="#k6e">→ <span class="seite">Seite </span><span data-ziel="k6e"></span></a></p><p class="kw"><b>Stichwörter:</b> PDF, Safari, Downloads</p></div>
+<div class="faq" id="f19"><h3><span class="q">F19</span>Was bedeutet die Ampel?</h3><p>Grün: Tag frei. Gelb: eingeschränkt, z. B. Wochenende oder regionaler Feiertag. Rot: belegt oder Feiertag – mit Ausweichterminen. Grau: Termin liegt in der Vergangenheit. <a class="ref" href="#k6b">→ <span class="seite">Seite </span><span data-ziel="k6b"></span></a></p><p class="kw"><b>Stichwörter:</b> Ampel, Wunschtermin</p></div>
+<div class="faqgrp">App und Geräte</div>
+<div class="faq" id="f20"><h3><span class="q">F20</span>„Keine Verbindung zur Datenbank“ – sind meine Daten weg?</h3><p>Nein. Die App zeigt die Lesekopie des letzten Stands. Internetverbindung prüfen. Bleibt die Meldung länger bestehen, der Betreuerin bzw. dem Betreuer der App Bescheid geben. <a class="ref" href="#k13a">→ <span class="seite">Seite </span><span data-ziel="k13a"></span></a></p><p class="kw"><b>Stichwörter:</b> offline, Lesekopie</p></div>
+<div class="faq" id="f21"><h3><span class="q">F21</span>Die App zeigt nach einem Update noch die alte Versionsnummer.</h3><p>App ganz schließen und neu öffnen (iPhone/iPad: vom unteren Rand nach oben wischen und die App wegschieben; Mac: ⌘Q). <a class="ref" href="#k13b">→ <span class="seite">Seite </span><span data-ziel="k13b"></span></a></p><p class="kw"><b>Stichwörter:</b> Update, Version</p></div>
+<div class="faq" id="f22"><h3><span class="q">F22</span>„Dieser Datensatz wurde inzwischen auf einem anderen Gerät geändert“.</h3><p>Zwei Personen haben gleichzeitig geändert. „Meine Fassung speichern“ überschreibt die andere, „Aktuelle Fassung laden“ verwirft Ihre Eingabe. <a class="ref" href="#k13c">→ <span class="seite">Seite </span><span data-ziel="k13c"></span></a></p><p class="kw"><b>Stichwörter:</b> Konflikt, gleichzeitig</p></div>
+<div class="faq" id="f23"><h3><span class="q">F23</span>Ich habe versehentlich etwas gelöscht.</h3><p>Die Daten werden alle 10 Minuten gesichert. Der Betreuerin bzw. dem Betreuer der App Bescheid geben – sie oder er kann den früheren Stand zurückholen. <a class="ref" href="#k11">→ <span class="seite">Seite </span><span data-ziel="k11"></span></a></p><p class="kw"><b>Stichwörter:</b> wiederherstellen, gelöscht</p></div>
+</section>
+
+<!-- 15 Index -->
+<section id="k15" class="page-break">
+<h2><span class="num">A–Z</span>Stichwortverzeichnis</h2>
+<p class="foot-note" style="margin:0 0 3mm">Seitenzahl anklicken, um zur Stelle zu springen. F = Frage aus Kapitel 14.</p>
+<div class="idx">
+<div class="bu">A</div>
+<div class="e"><span class="w">Abgesagt</span><span class="pg"><a href="#k4b"><span data-ziel="k4b"></span></a>, <a href="#f10">F10</a></span></div>
+<div class="e"><span class="w">Abmelden</span><span class="pg"><a href="#k1d"><span data-ziel="k1d"></span></a></span></div>
+<div class="e"><span class="w">Abruf (E-Mails)</span><span class="pg"><a href="#k6a"><span data-ziel="k6a"></span></a>, <a href="#f14">F14</a></span></div>
+<div class="e"><span class="w">Ampel</span><span class="pg"><a href="#k6b"><span data-ziel="k6b"></span></a>, <a href="#f19">F19</a></span></div>
+<div class="e"><span class="w">Anmelden</span><span class="pg"><a href="#k1b"><span data-ziel="k1b"></span></a></span></div>
+<div class="e"><span class="w">Antworten</span><span class="pg"><a href="#k6c"><span data-ziel="k6c"></span></a></span></div>
+<div class="e"><span class="w">Apple Mail</span><span class="pg"><a href="#k6d"><span data-ziel="k6d"></span></a>, <a href="#f17">F17</a></span></div>
+<div class="e"><span class="w">Archivieren</span><span class="pg"><a href="#k6c"><span data-ziel="k6c"></span></a>, <a href="#f16">F16</a></span></div>
+<div class="e"><span class="w">Auswertung</span><span class="pg"><a href="#k10"><span data-ziel="k10"></span></a></span></div>
+<div class="e"><span class="w">Authenticator</span><span class="pg"><a href="#k1c"><span data-ziel="k1c"></span></a></span></div>
+<div class="bu">B</div>
+<div class="e"><span class="w">Bearbeitet von</span><span class="pg"><a href="#k6d"><span data-ziel="k6d"></span></a></span></div>
+<div class="e"><span class="w">Bericht</span><span class="pg"><a href="#k4c"><span data-ziel="k4c"></span></a>, <a href="#f7">F7</a></span></div>
+<div class="e"><span class="w">Bericht-Erinnerung</span><span class="pg"><a href="#k4d"><span data-ziel="k4d"></span></a></span></div>
+<div class="e"><span class="w">Bescheinigungen</span><span class="pg"><a href="#k4c"><span data-ziel="k4c"></span></a></span></div>
+<div class="e"><span class="w">Bürotag</span><span class="pg"><a href="#k7"><span data-ziel="k7"></span></a></span></div>
+<div class="bu">C</div>
+<div class="e"><span class="w">Code (Zwei-Faktor)</span><span class="pg"><a href="#k1c"><span data-ziel="k1c"></span></a>, <a href="#f1">F1</a></span></div>
+<div class="e"><span class="w">CSV-Export</span><span class="pg"><a href="#k13d"><span data-ziel="k13d"></span></a></span></div>
+<div class="e"><span class="w">CSV-Import (Numbers)</span><span class="pg"><a href="#k8b"><span data-ziel="k8b"></span></a>, <a href="#f13">F13</a></span></div>
+<div class="bu">D</div>
+<div class="e"><span class="w">Datensicherung</span><span class="pg"><a href="#k11"><span data-ziel="k11"></span></a>, <a href="#f23">F23</a></span></div>
+<div class="e"><span class="w">Doppelte Termine</span><span class="pg"><a href="#k8b"><span data-ziel="k8b"></span></a>, <a href="#f12">F12</a></span></div>
+<div class="bu">E</div>
+<div class="e"><span class="w">E-Mails</span><span class="pg"><a href="#k6"><span data-ziel="k6"></span></a></span></div>
+<div class="e"><span class="w">Einstellungen</span><span class="pg"><a href="#k8d"><span data-ziel="k8d"></span></a></span></div>
+<div class="e"><span class="w">Entfällt</span><span class="pg"><a href="#k4c"><span data-ziel="k4c"></span></a>, <a href="#f7">F7</a></span></div>
+<div class="e"><span class="w">Erledigt</span><span class="pg"><a href="#k3"><span data-ziel="k3"></span></a>, <a href="#f6">F6</a></span></div>
+<div class="bu">F</div>
+<div class="e"><span class="w">Fähnchen</span><span class="pg"><a href="#k6d"><span data-ziel="k6d"></span></a>, <a href="#f17">F17</a></span></div>
+<div class="e"><span class="w">Filter (Termine)</span><span class="pg"><a href="#k4a"><span data-ziel="k4a"></span></a></span></div>
+<div class="bu">G</div>
+<div class="e"><span class="w">Gb-Kunde</span><span class="pg"><a href="#k5a"><span data-ziel="k5a"></span></a>, <a href="#f11">F11</a></span></div>
+<div class="bu">H</div>
+<div class="e"><span class="w">Handy verloren</span><span class="pg"><a href="#f4">F4</a></span></div>
+<div class="e"><span class="w">Herunterladen (Sicherung)</span><span class="pg"><a href="#k11"><span data-ziel="k11"></span></a></span></div>
+<div class="e"><span class="w">Hilfe</span><span class="pg"><a href="#k12"><span data-ziel="k12"></span></a></span></div>
+<div class="e"><span class="w">Honorarsätze</span><span class="pg"><a href="#k5b"><span data-ziel="k5b"></span></a></span></div>
+<div class="e"><span class="w">Hotel</span><span class="pg"><a href="#k9"><span data-ziel="k9"></span></a>, <a href="#k4f"><span data-ziel="k4f"></span></a></span></div>
+<div class="bu">I</div>
+<div class="e"><span class="w">iCloud / PDF</span><span class="pg"><a href="#k6e"><span data-ziel="k6e"></span></a>, <a href="#f18">F18</a></span></div>
+<div class="e"><span class="w">Ignorieren</span><span class="pg"><a href="#k6c"><span data-ziel="k6c"></span></a></span></div>
+<div class="bu">J</div>
+<div class="e"><span class="w">Jahresberichte</span><span class="pg"><a href="#k7"><span data-ziel="k7"></span></a></span></div>
+<div class="bu">K</div>
+<div class="e"><span class="w">Kalender</span><span class="pg"><a href="#k8c"><span data-ziel="k8c"></span></a>, <a href="#k4d"><span data-ziel="k4d"></span></a></span></div>
+<div class="e"><span class="w">Konflikt (zwei Geräte)</span><span class="pg"><a href="#k13c"><span data-ziel="k13c"></span></a>, <a href="#f22">F22</a></span></div>
+<div class="e"><span class="w">Kriterien (E-Mail)</span><span class="pg"><a href="#k6a"><span data-ziel="k6a"></span></a></span></div>
+<div class="e"><span class="w">Kunde anlegen</span><span class="pg"><a href="#k5a"><span data-ziel="k5a"></span></a></span></div>
+<div class="e"><span class="w">Kunde zuordnen (E-Mail)</span><span class="pg"><a href="#k6c"><span data-ziel="k6c"></span></a>, <a href="#f15">F15</a></span></div>
+<div class="e"><span class="w">Kundenart</span><span class="pg"><a href="#k5a"><span data-ziel="k5a"></span></a></span></div>
+<div class="bu">L</div>
+<div class="e"><span class="w">Lesekopie</span><span class="pg"><a href="#k13a"><span data-ziel="k13a"></span></a>, <a href="#f20">F20</a></span></div>
+<div class="e"><span class="w">Löschen (E-Mails)</span><span class="pg"><a href="#k6c"><span data-ziel="k6c"></span></a>, <a href="#f16">F16</a></span></div>
+<div class="bu">N</div>
+<div class="e"><span class="w">Numbers</span><span class="pg"><a href="#k8a"><span data-ziel="k8a"></span></a>, <a href="#k8b"><span data-ziel="k8b"></span></a></span></div>
+<div class="bu">O</div>
+<div class="e"><span class="w">Offene ToDos</span><span class="pg"><a href="#k3"><span data-ziel="k3"></span></a></span></div>
+<div class="e"><span class="w">Offline</span><span class="pg"><a href="#k13a"><span data-ziel="k13a"></span></a>, <a href="#f20">F20</a></span></div>
+<div class="e"><span class="w">Onlineschulung IHK</span><span class="pg"><a href="#k4f"><span data-ziel="k4f"></span></a>, <a href="#f9">F9</a></span></div>
+<div class="bu">P</div>
+<div class="e"><span class="w">Papierkorb</span><span class="pg"><a href="#k6c"><span data-ziel="k6c"></span></a>, <a href="#f16">F16</a></span></div>
+<div class="e"><span class="w">Passwort vergessen</span><span class="pg"><a href="#k1d"><span data-ziel="k1d"></span></a>, <a href="#f5">F5</a></span></div>
+<div class="e"><span class="w">Passwörter-App</span><span class="pg"><a href="#k1c"><span data-ziel="k1c"></span></a>, <a href="#f2">F2</a></span></div>
+<div class="bu">Q</div>
+<div class="e"><span class="w">QR-Code</span><span class="pg"><a href="#k1c"><span data-ziel="k1c"></span></a></span></div>
+<div class="bu">R</div>
+<div class="e"><span class="w">Rechnung</span><span class="pg"><a href="#k4f"><span data-ziel="k4f"></span></a>, <a href="#f8">F8</a></span></div>
+<div class="bu">S</div>
+<div class="e"><span class="w">Sicherheit (Fenster)</span><span class="pg"><a href="#k11"><span data-ziel="k11"></span></a></span></div>
+<div class="e"><span class="w">Strober und Partner</span><span class="pg"><a href="#k5a"><span data-ziel="k5a"></span></a>, <a href="#k7"><span data-ziel="k7"></span></a></span></div>
+<div class="e"><span class="w">Suche (Termine)</span><span class="pg"><a href="#k4a"><span data-ziel="k4a"></span></a></span></div>
+<div class="bu">T</div>
+<div class="e"><span class="w">Teilnehmer</span><span class="pg"><a href="#k4e"><span data-ziel="k4e"></span></a></span></div>
+<div class="e"><span class="w">Termin anlegen</span><span class="pg"><a href="#k4b"><span data-ziel="k4b"></span></a>, <a href="#k6b"><span data-ziel="k6b"></span></a></span></div>
+<div class="e"><span class="w">Terminanfrage</span><span class="pg"><a href="#k6b"><span data-ziel="k6b"></span></a></span></div>
+<div class="e"><span class="w">Terminplanung</span><span class="pg"><a href="#k8"><span data-ziel="k8"></span></a></span></div>
+<div class="e"><span class="w">Thermo Fisher</span><span class="pg"><a href="#k7"><span data-ziel="k7"></span></a></span></div>
+<div class="e"><span class="w">Trainer</span><span class="pg"><a href="#k4b"><span data-ziel="k4b"></span></a></span></div>
+<div class="bu">U</div>
+<div class="e"><span class="w">UNIVELOP</span><span class="pg"><a href="#k4f"><span data-ziel="k4f"></span></a>, <a href="#k7"><span data-ziel="k7"></span></a></span></div>
+<div class="e"><span class="w">Update / Version</span><span class="pg"><a href="#k13b"><span data-ziel="k13b"></span></a>, <a href="#f21">F21</a></span></div>
+<div class="bu">W</div>
+<div class="e"><span class="w">Wiederherstellen</span><span class="pg"><a href="#k11"><span data-ziel="k11"></span></a>, <a href="#f23">F23</a></span></div>
+<div class="bu">Y</div>
+<div class="e"><span class="w">Yunex</span><span class="pg"><a href="#k7"><span data-ziel="k7"></span></a></span></div>
+<div class="bu">Z</div>
+<div class="e"><span class="w">Zahlung</span><span class="pg"><a href="#k4f"><span data-ziel="k4f"></span></a>, <a href="#f8">F8</a></span></div>
+<div class="e"><span class="w">Zwei-Faktor-Anmeldung</span><span class="pg"><a href="#k1c"><span data-ziel="k1c"></span></a></span></div>
+</div>
+<p class="foot-note">Stand: Dezember 2026, App-Version 26.12.24. Heißt eine Schaltfläche in Ihrer App anders als hier beschrieben, ist die App inzwischen aktualisiert worden – die Hilfe in der App ist immer auf dem neuesten Stand.</p>
+</section>
+
+<script src="hilfe.js"></script>
+</body>
+</html>

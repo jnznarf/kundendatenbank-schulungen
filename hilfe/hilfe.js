@@ -5,15 +5,23 @@
   const imFenster = window.parent !== window;
   const norm = s => (s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ß/g, "ss");
   const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-  const text = el => (el ? el.textContent : "").replace(/\s+/g, " ").trim();
+  const text = el => (el ? el.textContent : "").replace(/→ Seite /g, "→ ").replace(/\s+/g, " ").trim();
 
-  // Verweise im Stichwortverzeichnis: statt Seitenzahlen kurze Namen der Abschnitte
+  // Zwei Dokumente: Nutzerhandbuch (Bedienung, handbuch.html) und Anleitung (Verwaltung, index.html)
+  const istHandbuch = document.body.dataset.doc === "handbuch";
+  const pdf = document.body.dataset.pdf || "Anleitung_Kundendatenbank.pdf";
+  const anderes = istHandbuch ? "index.html" : "handbuch.html";
+  const ver = new URLSearchParams(location.search).get("v");
+  const andereUrl = (q, hash) => anderes + "?" + new URLSearchParams(Object.assign(ver ? {v: ver} : {}, q ? {q} : {})).toString() + (hash || "");
+
+  // Verweise (Stichwortverzeichnis, FAQ): statt Seitenzahlen kurze Namen der Abschnitte
   const kurz = {};
-  document.querySelectorAll(".toc a[href^='#']").forEach(a => { kurz[a.getAttribute("href").slice(1)] = text(a.querySelector(".l")); });
-  document.querySelectorAll(".idx .pg[data-ziel]").forEach(el => {
+  document.querySelectorAll(".toc a[href^='#']").forEach(a => { kurz[a.getAttribute("href").slice(1)] = text(a.querySelector(".l")).replace(/^\d+\s+/, ""); });
+  document.querySelectorAll(istHandbuch ? "[data-ziel]" : ".idx .pg[data-ziel]").forEach(el => {
+    if(el.closest(".toc")) return;
     const id = el.dataset.ziel, ziel = document.getElementById(id);
     el.textContent = /^faq\d+$/.test(id) ? "F" + id.slice(3)
-      : kurz[id] || (ziel ? text(ziel).replace(/^Schlagwörter:.*$/, "").slice(0, 40) : "→");
+      : kurz[id] || (ziel ? text(ziel.matches("section") ? ziel.querySelector("h2,h3") : ziel).replace(/^Schlagwörter:.*$/, "").slice(0, 40) : "→");
   });
 
   // Suchbare Abschnitte mit Überschrift und Bereich
@@ -30,6 +38,23 @@
     tab.querySelectorAll("tr").forEach(tr => { if(tr.querySelector("th")) return; add(tr, text(tr.querySelector("td")), ber); });
   });
   document.querySelectorAll("body > .box").forEach(el => add(el, text(el.querySelector("b")).replace(/:$/, ""), bereichVon(el)));
+  // Nutzerhandbuch: je Zwischenüberschrift (h3) bzw. Kapitelanfang ein Treffer mit dem Text bis zur nächsten Überschrift
+  if(istHandbuch){
+    const ohneNr = h => text(h).slice(text(h.querySelector(".num")).length).trim();
+    const kapitel = el => { const sec = el.closest("section"); let h = sec && sec.querySelector("h2"); 
+      if(!h){ let p = sec && sec.previousElementSibling; while(p && !(h = p.querySelector("h2"))) p = p.previousElementSibling; }
+      return h ? ohneNr(h) : ""; };
+    document.querySelectorAll("section h2, section h3").forEach(h => {
+      if(h.closest(".faq, .suche")) return;
+      const teile = [h]; let n = h.nextElementSibling;
+      while(n && !n.matches("h2, h3, .faq, .faqgrp") && !n.querySelector("h2, h3")){ if(!n.matches("table")) teile.push(n); n = n.nextElementSibling; }
+      const t = teile.map(text).join(" ");
+      const titel = ohneNr(h);
+      if(t) bloecke.push({el: h, titel, bereich: h.matches("h2") ? "Nutzerhandbuch" : kapitel(h), voll: norm(t), roh: teile.slice(1).map(text).join(" ") || t, nt: norm(titel)});
+    });
+    // Tabellenzeilen tragen im Handbuch das Kapitel als Bereich
+    bloecke.forEach(b => { if(b.el.matches("tr")) b.bereich = kapitel(b.el); });
+  }
 
   // Leiste
   const bar = document.createElement("div");
@@ -37,8 +62,12 @@
   bar.innerHTML = `<div class="in">
       ${imFenster ? `<button class="hl-btn" type="button" id="hlZu" aria-label="Hilfe schließen">✕ <span class="lang">Schließen</span></button>`
                   : `<a class="hl-btn" href="../">← <span class="lang">Zur App</span></a>`}
-      <input type="search" id="hlSuche" placeholder="Hilfe durchsuchen, z. B. Code, Backup, Papierkorb" autocomplete="off" enterkeyhint="search" aria-label="Hilfe durchsuchen">
-      <a class="hl-btn" href="Anleitung_Kundendatenbank.pdf" target="_blank" rel="noopener" title="Anleitung als PDF öffnen oder sichern">PDF</a>
+      <input type="search" id="hlSuche" placeholder="${istHandbuch ? "Handbuch durchsuchen, z. B. Rechnung, Hotel, Code" : "Anleitung durchsuchen, z. B. Code, Backup, Papierkorb"}" autocomplete="off" enterkeyhint="search" aria-label="Hilfe durchsuchen">
+      <a class="hl-btn" href="${pdf}" target="_blank" rel="noopener" title="${istHandbuch ? "Nutzerhandbuch" : "Anleitung"} als PDF öffnen oder sichern">PDF</a>
+    </div>
+    <div class="hl-doc" role="tablist" aria-label="Dokument">
+      <a role="tab" ${istHandbuch ? 'aria-selected="true"' : `href="${andereUrl()}"`}>Nutzerhandbuch <small>Bedienung</small></a>
+      <a role="tab" ${istHandbuch ? `href="${andereUrl()}"` : 'aria-selected="true"'}>Anleitung <small>Verwaltung &amp; Änderungen</small></a>
     </div>
     <div class="hl-erg" id="hlErg" hidden role="listbox"></div>`;
   document.body.prepend(bar);
@@ -75,8 +104,9 @@
     erg.innerHTML = treffer.length
       ? `<div class="kopf">${treffer.length} Treffer${treffer.length > 40 ? " · die ersten 40" : ""} · Enter öffnet den ersten</div>` +
         treffer.slice(0, 40).map((b, i) => `<button type="button" data-i="${i}" role="option">
-          <small class="wo">${esc(b.bereich || "Anleitung")}</small><b class="t">${markieren(b.titel, woerter)}</b><small>${ausschnitt(b, woerter)}</small></button>`).join("")
+          <small class="wo">${esc(b.bereich || (istHandbuch ? "Nutzerhandbuch" : "Anleitung"))}</small><b class="t">${markieren(b.titel, woerter)}</b><small>${ausschnitt(b, woerter)}</small></button>`).join("")
       : `<div class="hl-leer">Keine Treffer für „${esc(feld.value.trim())}“. Anderes Wort versuchen, z. B. einen Begriff aus dem Stichwortverzeichnis.</div>`;
+    erg.innerHTML += `<a class="hl-anders" href="${esc(andereUrl(feld.value.trim()))}">„${esc(feld.value.trim())}“ in ${istHandbuch ? "der Anleitung (Verwaltung)" : "dem Nutzerhandbuch"} suchen →</a>`;
     erg.hidden = false; erg.scrollTop = 0;
   }
   function zeigen(el){

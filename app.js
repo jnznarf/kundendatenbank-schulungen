@@ -7,7 +7,7 @@
 
 // Versionsnummer der App: Jahr.Version.Update (z. B. 26.12.01) – bei jeder Veröffentlichung
 // zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "26.12.23";
+const APP_VERSION = "26.12.24";
 // Läuft die Seite in der installierten iPhone/iPad/Mac-App (Capacitor)? Dann wird nativ.js nachgeladen.
 const ISTNATIV = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
 let nativ = null;
@@ -2626,14 +2626,17 @@ function neuLaden(){
 }
 $("#appVersion").textContent = "Version " + APP_VERSION;
 
-/* ---------- Hilfe: Anleitung (hilfe/index.html) mit Suche als Fenster über der App ----------
+/* ---------- Hilfe: Nutzerhandbuch (hilfe/handbuch.html) und Anleitung (hilfe/index.html) mit Suche als Fenster über der App ----------
  * Jeder Knopf mit data-hilfe öffnet sie; der Wert ist ein Sprungziel (z. B. "zweifaktor").
+ * Standard ist das Nutzerhandbuch; oben in der Hilfe lässt sich zur Anleitung (Verwaltung) umschalten.
  */
+const HILFE_ZIELE = {zweifaktor: "k1c", "f-app": "k1"};   // Sprungziele der Anleitung → Kapitel im Nutzerhandbuch
 function openHilfe(ziel){
   if($("#hilfeFenster")) return;
   const d = document.createElement("div");
   d.id = "hilfeFenster"; d.className = "hilfe-fenster";
-  d.innerHTML = `<iframe src="hilfe/index.html?v=${encodeURIComponent(APP_VERSION)}${ziel ? "#" + encodeURIComponent(ziel) : ""}" title="Hilfe"></iframe>`;
+  const anker = ziel ? (HILFE_ZIELE[ziel] || ziel) : "";
+  d.innerHTML = `<iframe src="hilfe/handbuch.html?v=${encodeURIComponent(APP_VERSION)}${anker ? "#" + encodeURIComponent(anker) : ""}" title="Hilfe"></iframe>`;
   d.addEventListener("click", e => { if(e.target === d) hilfeZu(); });
   document.body.append(d);
   document.addEventListener("keydown", hilfeEsc);
