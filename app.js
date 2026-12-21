@@ -7,7 +7,18 @@
 
 // Versionsnummer der App: Jahr.Version.Update (z. B. 26.12.01) – bei jeder Veröffentlichung
 // zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "26.12.26";
+const APP_VERSION = "26.12.27";
+// Aus dem GCF-Portal geöffnet (Adresse mit ?von=portal)? Dann führt „Abmelden“ zurück zur Portalansicht.
+// Der Merker gilt nur für diese Registerkarte; Aufrufe ohne Portal melden sich wie bisher ab.
+const PORTAL = "https://jnznarf.github.io/portal/", VON_PORTAL_KEY = "kdb_von_portal";
+try {
+  const u = new URL(location.href);
+  if(u.searchParams.get("von") === "portal"){
+    sessionStorage.setItem(VON_PORTAL_KEY, "1");
+    u.searchParams.delete("von");
+    history.replaceState(history.state, "", u.pathname + u.search + u.hash);
+  }
+} catch(e){}
 // Läuft die Seite in der installierten iPhone/iPad/Mac-App (Capacitor)? Dann wird nativ.js nachgeladen.
 const ISTNATIV = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
 let nativ = null;
@@ -2669,6 +2680,8 @@ $("#logoutBtn").onclick = async () => {
   appFreigegeben = false;
   await sb.auth.signOut();
   kunden.clear(); termine.clear(); hotels.clear(); einstellungen.clear(); emails.clear(); jahresberichte.clear(); emailsDa = false; plan = null; loaded = false;
+  let vonPortal = false; try { vonPortal = sessionStorage.getItem(VON_PORTAL_KEY) === "1"; } catch(e){}
+  if(vonPortal && !ISTNATIV) location.replace(PORTAL);
 };
 
 $("#setupForm").addEventListener("submit", e => {
