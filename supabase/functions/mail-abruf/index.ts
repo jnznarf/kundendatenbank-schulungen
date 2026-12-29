@@ -11,6 +11,8 @@
 // abgeglichen: als farbige Markierung, die Apple Mail anzeigt
 // (Beatrix Franz = Grün, Jürgen Franz = Orange). Wird die Markierung in Apple Mail
 // gesetzt, geändert oder entfernt, übernimmt die App das beim nächsten Abruf.
+// Im E-Mail-Programm gelöschte oder in andere Ordner verschobene E-Mails
+// übernimmt die App ebenfalls (Version 26.12.28, siehe postfachabgleich.js).
 //
 // Aufruf: alle 10 Minuten durch die Datenbank (pg_cron, Erweiterung 10)
 // und über „Jetzt abrufen“ in der App. Jeder Aufruf muss das Geheimnis
@@ -29,6 +31,7 @@ import { ImapFlow } from "npm:imapflow@2.12.2";
 import PostalMime from "npm:postal-mime@4.2.1";
 import { createClient } from "npm:@supabase/supabase-js@2.119.2";
 import { STANDARD, adressen, htmlZuText, mailPruefen } from "./mailfilter.js";
+import { entscheiden, ersatzKennung, fehlendeSuchen, ohneKlammern } from "./postfachabgleich.js";
 
 const MAX_GROESSE = 5 * 1024 * 1024;   // größere E-Mails (Anhänge): nur Kopfdaten
 const ZEITBUDGET_MS = 100_000;         // danach weiter beim nächsten Abruf (für alle Postfächer zusammen)
@@ -50,7 +53,7 @@ const antwort = (status: number, daten: unknown) =>
 
 type Postfach = { key: string; vor: string; name: string; host: string; user: string; pass: string; port: number };
 type PfStand = { name?: string; ordner?: string; uidValidity?: string; letzteUid?: number; neu?: number; geprueft?: number;
-  rest?: number; geloescht?: number; archiviert?: number; markiert?: number; uebernommen?: number; fehler?: string | null; hinweis?: string | null; zeit?: string };
+  rest?: number; geloescht?: number; archiviert?: number; markiert?: number; uebernommen?: number; entfernt?: number; verschoben?: number; fehler?: string | null; hinweis?: string | null; zeit?: string };
 
 // Postfächer aus den Secrets: IMAP_… (1), IMAP2_… bis IMAP5_…
 function postfaecherLesen(): { liste: Postfach[]; unvollstaendig: string[] } {
@@ -68,9 +71,7 @@ function postfaecherLesen(): { liste: Postfach[]; unvollstaendig: string[] } {
 }
 
 type Loeschauftrag = { id: string; message_id: string; ordner: string; uid: number | null; postfach: string; status?: string; postfach_aktion?: string };
-const ohneKlammern = (m: string) => String(m || "").trim().replace(/^<|>$/g, "").toLowerCase();
-// Ersatz-Kennung „uidValidity-uid@ordner“ (E-Mails ohne Message-ID) – siehe unten beim Speichern
-const ersatzKennung = (m: string) => /^\d+-\d+@/.test(m || "");
+// ohneKlammern, ersatzKennung („uidValidity-uid@ordner“ für E-Mails ohne Message-ID): postfachabgleich.js
 
 // ---------- Markierung „bearbeitet von“ (Erweiterung 16) ----------
 // Apple Mail speichert die Farbe einer Markierung als \Flagged plus Schlüsselwörter $MailFlagBit0–2
@@ -81,7 +82,7 @@ const FARBE: Record<string, number> = { beatrix: 3, juergen: 1 };
 const ALTE_FARBE: Record<string, number> = { beatrix: 5, juergen: 4 };
 const farbNummer = (flags: Set<string>) => FARB_BITS.reduce((n, b, i) => n + (flags.has(b) ? 1 << i : 0), 0);
 const FARB_BITS = ["$MailFlagBit0", "$MailFlagBit1", "$MailFlagBit2"];
-type MarkZeile = { id: string; message_id: string; ordner: string; uid: number | null; postfach: string; bearbeitet_von: string; markierung: string };
+type MarkZeile = { id: string; message_id: string; ordner: string; uid: number | null; postfach: string; bearbeitet_von: string; markierung: string; status?: string; archiviert_am?: string | null };
 function bearbeiterAusFlags(flags: Set<string>, mitFarben: boolean, bisher: string): Bearbeiter {
   if (!flags.has("\\Flagged")) return "";
   if (!mitFarben) return (bisher || "") as Bearbeiter;   // Server ohne Farben: Markierung bleibt, wie sie war
@@ -95,12 +96,13 @@ const flagsFuer = (wer: string, mitFarben: boolean) => !wer ? [] : ["\\Flagged",
 // deno-lint-ignore no-explicit-any
 async function markierungenAbgleichen(client: any, zeilen: MarkZeile[], sb: any, frist: (s: string) => (p: PromiseLike<any>) => Promise<any>) {
   let insPostfach = 0, inDieApp = 0; const fehler: string[] = [];
+  const fehlend: MarkZeile[] = [];   // im bisherigen Ordner nicht mehr da: gelöscht oder verschoben
   const nachOrdner = new Map<string, MarkZeile[]>();
   for (const z of zeilen) if (z.uid) nachOrdner.set(z.ordner || "INBOX", [...(nachOrdner.get(z.ordner || "INBOX") || []), z]);
   for (const [ordner, liste] of nachOrdner) {
     let lock;
     try { lock = await frist(`Ordner „${ordner}“ für Markierungen öffnen`)(client.getMailboxLock(ordner)); }
-    catch { continue; }   // Ordner gibt es nicht mehr: nichts abzugleichen
+    catch { fehlend.push(...liste); continue; }   // Ordner gibt es nicht mehr: E-Mails woanders suchen
     try {
       const box = client.mailbox as { uidValidity: bigint | number; permanentFlags?: Set<string> };
       const mitFarben = !box.permanentFlags || box.permanentFlags.has("\\*");
@@ -118,8 +120,8 @@ async function markierungenAbgleichen(client: any, zeilen: MarkZeile[], sb: any,
       }
       for (const z of liste) {
         const m = imPostfach.get(Number(z.uid));
-        if (!m) continue;   // in Apple Mail verschoben oder gelöscht: nichts ändern
-        if (ersatzKennung(z.message_id) ? !z.message_id.startsWith(uidValidity + "-") : ohneKlammern(m.messageId) !== ohneKlammern(z.message_id)) continue;
+        if (!m) { fehlend.push(z); continue; }   // in Apple Mail verschoben oder gelöscht
+        if (ersatzKennung(z.message_id) ? !z.message_id.startsWith(uidValidity + "-") : ohneKlammern(m.messageId) !== ohneKlammern(z.message_id)) { fehlend.push(z); continue; }
         const app = z.bearbeitet_von || "", zuletzt = z.markierung || "";
         try {
           if (app !== zuletzt) {
@@ -151,7 +153,7 @@ async function markierungenAbgleichen(client: any, zeilen: MarkZeile[], sb: any,
       lock.release();
     }
   }
-  return { insPostfach, inDieApp, fehler };
+  return { insPostfach, inDieApp, fehler, fehlend };
 }
 
 // Papierkorb des Postfachs finden (Sonderordner \Trash, sonst üblicher Name), notfalls anlegen
@@ -273,10 +275,12 @@ Deno.serve(async (req) => {
   // „Bearbeitet von“ (Erweiterung 16): alle E-Mails mit UID, die nicht gelöscht werden
   let markZeilen: MarkZeile[] = [];
   {
-    const r = await mitFrist(sb.from("emails").select("id, message_id, ordner, uid, postfach, bearbeitet_von, markierung")
+    const lesen = (spalten: string) => mitFrist(sb.from("emails").select(spalten)
       .neq("status", "loeschen").not("uid", "is", null).order("datum", { ascending: false }).limit(2000), 15_000, "Markierungen lesen")
       .catch(() => ({ data: null, error: true }));
-    if (!r.error && r.data) markZeilen = (r.data as MarkZeile[]).filter((z) => !loeschAuftraege.some((a) => a.id === z.id && a.postfach_aktion === "archivieren"));
+    let r = await lesen("id, message_id, ordner, uid, postfach, bearbeitet_von, markierung, status, archiviert_am");
+    if (r.error) r = await lesen("id, message_id, ordner, uid, postfach, bearbeitet_von, markierung, status");
+    if (!r.error && r.data) markZeilen = (r.data as unknown as MarkZeile[]).filter((z) => !loeschAuftraege.some((a) => a.id === z.id && a.postfach_aktion === "archivieren"));
   }
   const markOffen = markZeilen.some((z) => (z.bearbeitet_von || "") !== (z.markierung || ""));
   const abrufAus = einst.mail_aktiv === "0";
@@ -385,15 +389,37 @@ Deno.serve(async (req) => {
           const r = await markierungenAbgleichen(client, markierungen, sb, fr);
           erg.markiert = r.insPostfach; erg.uebernommen = r.inDieApp;
           if (r.fehler.length) erg.hinweis = [erg.hinweis, `Markierung bei ${r.fehler.length} E-Mail(s) nicht möglich: ${r.fehler[0]}`].filter(Boolean).join(" · ");
+          // Im E-Mail-Programm gelöschte oder verschobene E-Mails übernehmen
+          const fehlend = r.fehlend.filter((z) => z.message_id && !ersatzKennung(z.message_id)).slice(0, 200);
+          if (fehlend.length && frist - Date.now() > MIN_REST_MS) {
+            await setzeSchritt(`${fehlend.length} im Postfach gelöschte oder verschobene E-Mail${fehlend.length === 1 ? "" : "s"} suchen`, true);
+            const such = await fehlendeSuchen(client, fehlend, fr, frist - 10_000);
+            const ent = entscheiden(fehlend, such);
+            if (ent.entfernen.length) {
+              const { error } = await sb.from("emails").delete().in("id", ent.entfernen);
+              if (error) throw new Error("Entfernen aus der Datenbank fehlgeschlagen: " + error.message);
+            }
+            for (const a of ent.aendern) {
+              let { error } = await sb.from("emails").update(a.neu).eq("id", a.id);
+              if (error && /archiviert_am/.test(error.message)) {
+                // Erweiterung 14 fehlt: ohne Archiv-Datum speichern
+                const { archiviert_am: _weg, ...ohne } = a.neu as Record<string, unknown>;
+                ({ error } = await sb.from("emails").update(ohne).eq("id", a.id));
+              }
+              if (error) throw new Error("Speichern fehlgeschlagen: " + error.message);
+            }
+            erg.entfernt = ent.entfernen.length; erg.verschoben = ent.aendern.length;
+            if (ent.gesperrt) erg.hinweis = [erg.hinweis, `${ent.gesperrt} E-Mails sind im Postfach nicht mehr auffindbar – zur Sicherheit nicht aus der App entfernt. Bitte prüfen, ob ein Ordner umbenannt wurde.`].filter(Boolean).join(" · ");
+          }
         } catch (e) {
-          console.error("Markierungen fehlgeschlagen:", e);
-          erg.hinweis = [erg.hinweis, "Markierungen im Postfach nicht abgeglichen: " + String((e as Error)?.message || e)].filter(Boolean).join(" · ");
+          console.error("Markierungen/Abgleich fehlgeschlagen:", e);
+          erg.hinweis = [erg.hinweis, "Abgleich mit dem Postfach nicht möglich: " + String((e as Error)?.message || e)].filter(Boolean).join(" · ");
         }
       }
       if (abrufAus) {
         fertig = true; clearTimeout(notbremse);
         await mitFrist(client.logout(), 10_000, "Abmelden").catch(() => {});
-        return { ...alt, name: pf.name, neu: 0, geprueft: 0, geloescht: erg.geloescht, archiviert: erg.archiviert, markiert: erg.markiert, uebernommen: erg.uebernommen, fehler: null, hinweis: erg.hinweis || "Abruf ist ausgeschaltet", zeit: new Date().toISOString() };
+        return { ...alt, name: pf.name, neu: 0, geprueft: 0, geloescht: erg.geloescht, archiviert: erg.archiviert, markiert: erg.markiert, uebernommen: erg.uebernommen, entfernt: erg.entfernt, verschoben: erg.verschoben, fehler: null, hinweis: erg.hinweis || "Abruf ist ausgeschaltet", zeit: new Date().toISOString() };
       }
       // Lesend öffnen: E-Mails bleiben ungelesen, beim Abruf wird nichts verschoben oder gelöscht
       await setzeSchritt(`Ordner „${ordner}“ öffnen`);
@@ -511,20 +537,20 @@ Deno.serve(async (req) => {
 
   // Postfächer nacheinander; jedes bekommt seinen Anteil der Zeit,
   // nicht verbrauchte Zeit geht an die folgenden Postfächer
-  let neu = 0, geprueft = 0, rest = 0, geloescht = 0, archiviert = 0;
+  let neu = 0, geprueft = 0, rest = 0, geloescht = 0, archiviert = 0, entfernt = 0, verschoben = 0;
   const fehler: string[] = [];
   for (let i = 0; i < liste.length; i++) {
     const pf = liste[i];
     const frist = start + ZEITBUDGET_MS * (i + 1) / liste.length;
     const erg = await postfachAbrufen(pf, frist);
     pfStand[pf.key] = erg;
-    neu += erg.neu || 0; geprueft += erg.geprueft || 0; rest += erg.rest || 0; geloescht += erg.geloescht || 0; archiviert += erg.archiviert || 0;
+    neu += erg.neu || 0; geprueft += erg.geprueft || 0; rest += erg.rest || 0; geloescht += erg.geloescht || 0; archiviert += erg.archiviert || 0; entfernt += erg.entfernt || 0; verschoben += erg.verschoben || 0;
     if (erg.fehler) fehler.push(mehrere ? `${pf.name}: ${erg.fehler}` : erg.fehler);
   }
   if (unvollstaendig.length) fehler.push(`Zugangsdaten unvollständig: ${unvollstaendig.join("; ")}`);
   const fehlerText = fehler.length ? fehler.join(" · ") : null;
   const hinweise = liste.map((p) => pfStand[p.key]?.hinweis).filter((h) => h && h !== "Abruf ist ausgeschaltet");
-  await standSpeichern({ neu, geprueft, rest, geloescht, archiviert, fehler: fehlerText, hinweis: abrufAus ? "Abruf ist ausgeschaltet" : (hinweise.join(" · ") || null), laeuft: false, schritt: null });
+  await standSpeichern({ neu, geprueft, rest, geloescht, archiviert, entfernt, verschoben, fehler: fehlerText, hinweis: abrufAus ? "Abruf ist ausgeschaltet" : (hinweise.join(" · ") || null), laeuft: false, schritt: null });
   console.log("fertig", { neu, geprueft, rest, geloescht, archiviert, fehler: fehlerText });
-  return antwort(liste.every((p) => pfStand[p.key]?.fehler) ? 500 : 200, { neu, geprueft, rest, geloescht, archiviert, fehler: fehlerText });
+  return antwort(liste.every((p) => pfStand[p.key]?.fehler) ? 500 : 200, { neu, geprueft, rest, geloescht, archiviert, entfernt, verschoben, fehler: fehlerText });
 });

@@ -1875,6 +1875,8 @@ async function kalenderVieleTermine(liste, name){
 // nach den Kriterien gefiltert und dem Kunden zugeordnet. Hier: Anzeige, Zuordnung,
 // Machbarkeit der Wunschtermine und Termin anlegen.
 const MAIL_TAGE = 60;   // erledigte E-Mails so lange in der App anzeigen
+// Liegt die E-Mail im Postfach nicht mehr im abgerufenen Ordner (im E-Mail-Programm verschoben)?
+const imAnderenOrdner = e => !!e.ordner && e.ordner !== ((einstellungen.has("mail_ordner") && einstellungen.get("mail_ordner")) || "INBOX");
 function rowToEmail(r){ return {id:r.id, messageId:r.message_id||"", ordner:r.ordner||"", datum:r.datum||"", von:r.von_email||"", vonName:r.von_name||"", an:r.an||"",
   betreff:r.betreff||"", auszug:r.auszug||"", kundeId:r.kunde_id||"", zuordnung:r.zuordnung||"", kategorie:r.kategorie||"allgemein",
   stichworte:r.stichworte||"", wuensche:Array.isArray(r.terminwuensche) ? r.terminwuensche : [], status:r.status||"offen",
@@ -2004,7 +2006,7 @@ function emailKarte(e, voll, wahl){
   const vorschau = e.auszug.replace(/\s+/g, " ").slice(0, 180);
   return `<article class="mail ${e.kategorie === "terminanfrage" ? "anfrage" : ""} ${zu ? "zu" : ""}" data-mail="${esc(e.id)}">
     <div class="mail-h"><span>${wahl ? `<input type="checkbox" class="mail-wahl" data-mail-wahl="${esc(e.id)}" ${mailWahl.has(e.id) ? "checked" : ""} aria-label="E-Mail markieren">` : ""}<b>${esc(e.vonName || e.von)}</b>${e.vonName ? ` &lt;${esc(e.von)}&gt;` : ""}</span><span>${e.postfach && mehrerePostfaecher() ? `<span class="chip c-pf" title="Eingegangen im Postfach">📥 ${esc(e.postfach)}</span> ` : ""}<span class="num">${esc(fmtZeit(e.datum))}</span></span></div>
-    <div class="mail-betreff">${e.kategorie === "terminanfrage" ? `<span class="chip c-sp">📅 Terminanfrage</span> ` : ""}${esc(e.betreff || "(ohne Betreff)")}${zu ? ` <span class="chip c-entfaellt">${e.status === "ignoriert" ? "ignoriert" : "erledigt"}${e.erledigtAm ? " " + fmtDate(e.erledigtAm.slice(0,10)) : ""}</span>` : ""}${e.postfachAktion === "archivieren" ? ` <span class="chip c-geplant" title="Wird beim nächsten Abruf im Postfach ins Archiv verschoben">🗄 wird archiviert</span>` : e.archiviertAm ? ` <span class="chip c-erledigt" title="Im Postfach im Ordner ${esc(e.ordner || "Archiv")}">🗄 archiviert ${fmtDate(e.archiviertAm.slice(0,10))}</span>` : ""}</div>
+    <div class="mail-betreff">${e.kategorie === "terminanfrage" ? `<span class="chip c-sp">📅 Terminanfrage</span> ` : ""}${esc(e.betreff || "(ohne Betreff)")}${zu ? ` <span class="chip c-entfaellt">${e.status === "ignoriert" ? "ignoriert" : "erledigt"}${e.erledigtAm ? " " + fmtDate(e.erledigtAm.slice(0,10)) : ""}</span>` : ""}${e.postfachAktion === "archivieren" ? ` <span class="chip c-geplant" title="Wird beim nächsten Abruf im Postfach ins Archiv verschoben">🗄 wird archiviert</span>` : e.archiviertAm ? ` <span class="chip c-erledigt" title="Im Postfach im Ordner ${esc(e.ordner || "Archiv")}">🗄 archiviert ${fmtDate(e.archiviertAm.slice(0,10))}</span>` : imAnderenOrdner(e) ? ` <span class="chip c-geplant" title="Im E-Mail-Programm in diesen Ordner verschoben">📁 ${esc(e.ordner)}</span>` : ""}</div>
     ${e.loeschFehler && e.status !== "loeschen" ? `<div class="note bad">Postfach: ${esc(e.loeschFehler)}</div>` : ""}
     <div class="mail-kunde" ${k && !zu ? `data-umordnen-box="${esc(e.id)}"` : ""}>${kundeHtml}</div>
     ${e.auszug ? (voll ? `<div class="mail-voll">${esc(e.auszug)}</div>` : `<details class="mail-text"><summary>${esc(vorschau)}${e.auszug.length > 180 ? " …" : ""}</summary><div class="mail-voll">${esc(e.auszug)}</div></details>`) : ""}
@@ -2076,7 +2078,7 @@ function renderEmails(){
   const haengt = st?.laeuft && Date.now() - new Date(st.zeit).getTime() > 3 * 60e3;
   const standText = !st ? `Noch kein Abruf erfolgt. Nach der Einrichtung wird das Postfach alle 10 Minuten geprüft.`
     : st.laeuft && !haengt ? `Abruf läuft … (${esc(st.schritt || "Start")}, seit ${esc(fmtZeit(st.zeit))})`
-    : `Letzter Abruf: ${esc(fmtZeit(st.zeit))}${st.fehler ? "" : ` · ${st.neu || 0} neue E-Mail${st.neu === 1 ? "" : "s"}${st.rest ? ` · ${st.rest} weitere folgen beim nächsten Abruf` : ""}`}${st.archiviert ? ` · ${st.archiviert} archiviert` : ""}${st.geloescht ? ` · ${st.geloescht} in den Papierkorb verschoben` : ""}${st.hinweis ? " · " + esc(st.hinweis) : ""}`;
+    : `Letzter Abruf: ${esc(fmtZeit(st.zeit))}${st.fehler ? "" : ` · ${st.neu || 0} neue E-Mail${st.neu === 1 ? "" : "s"}${st.rest ? ` · ${st.rest} weitere folgen beim nächsten Abruf` : ""}`}${st.archiviert ? ` · ${st.archiviert} archiviert` : ""}${st.geloescht ? ` · ${st.geloescht} in den Papierkorb verschoben` : ""}${st.entfernt ? ` · ${st.entfernt} im E-Mail-Programm gelöscht und hier entfernt` : ""}${st.verschoben ? ` · ${st.verschoben} im E-Mail-Programm verschoben` : ""}${st.hinweis ? " · " + esc(st.hinweis) : ""}`;
   return `<div class="abruf">
       <span class="hint">✉️ ${standText}</span>
       <span class="actions">${canWrite() ? `<button class="btn small" type="button" id="em_jetzt">↻ Jetzt abrufen</button><button class="btn small" type="button" id="em_kriterien">⚙️ Kriterien</button>` : ""}</span>
