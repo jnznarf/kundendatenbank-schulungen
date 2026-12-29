@@ -168,9 +168,21 @@ const fmtEdit = v => (v === "" || v == null) ? "" : String(v).replace(".", ",");
 
 // Kundenarten eigener Kunden (Erweiterung 14; Gb-Kunde steht weiter in „gb_kunde“)
 const EIGEN_ART = {schulung:"Schulungskunde", beratung:"Beratungskunde", ihk:"IHK-Kunde"};
-// Mobilnummer 2. Ansprechpartner (SQL-Erweiterung 18): nur senden, wenn die Datenbank die Spalte kennt oder ein Wert eingetragen ist
-let mobil2Da = false;
-function rowToKunde(r){ if(r && "mobil2" in r) mobil2Da = true; return {id:r.id, name:r.name, ansprechpartner:r.ansprechpartner||"", telefon:r.telefon||"", mobil:r.mobil||"", email:r.email||"",
+// SQL-Erweiterung 18 (Mobil 2. Ansprechpartner, Lieferantennummer, Entfernung): Spalten nur senden,
+// wenn die Datenbank sie kennt oder ein Wert eingetragen ist
+let kunde18Da = false;
+// Sortierung der Termine im Kundenfenster (wird gemerkt)
+const KT_SORT_KEY = "kdb_kunde_terminsort";
+function ktSort(v){ try { if(v) localStorage.setItem(KT_SORT_KEY, v); return localStorage.getItem(KT_SORT_KEY) === "asc" ? "asc" : "desc"; } catch(e){ return v === "asc" ? "asc" : "desc"; } }
+function ktListe(ts){
+  const dir = ktSort() === "asc" ? 1 : -1;
+  return [...ts].sort((a,b) => dir * (((a.datum||"") + (a.uhrzeit||"")).localeCompare((b.datum||"") + (b.uhrzeit||"")))).map(t => { const td = todosFor(t); return `<div class="trow" data-kt="${esc(t.id)}">
+          <div class="when">${fmtDate(t.datum)}</div>
+          <div class="what"><b>${esc(t.schulungsart||"Termin")}</b><br><span>${esc([t.ort, berichtKurz(t)].filter(Boolean).join(" · "))}</span></div>
+          <div class="todos">${td.length ? td.map(x=>`<span class="chip ${isOver(t)?"c-over":"c-offen"}">${ITEMS[x]}</span>`).join("") : terminStatusChip(t)}</div></div>`; }).join("");
+}
+function rowToKunde(r){ if(r && "mobil2" in r) kunde18Da = true; return {
+  lieferantennr:r.lieferantennr||"", entfernungKm:r.entfernung_km ?? "",id:r.id, name:r.name, ansprechpartner:r.ansprechpartner||"", telefon:r.telefon||"", mobil:r.mobil||"", email:r.email||"",
   ansprechpartner2:r.ansprechpartner2||"", telefon2:r.telefon2||"", mobil2:r.mobil2||"", email2:r.email2||"",
   kundennr:r.kundennr||"", strasse:r.strasse||"", ort:r.ort||"", notizen:r.notizen||"",
   auftraggeber:r.auftraggeber||"eigen", stroberArt:r.strober_art||"", gbKunde:!!r.gb_kunde,
@@ -184,7 +196,7 @@ function kundeToRow(k){
   const erlaubt = new Set(honFelder(ag, art).map(x => x[0]));
   const r = {name:k.name, ansprechpartner:k.ansprechpartner||"", telefon:k.telefon||"", mobil:k.mobil||"", email:k.email||"",
     ansprechpartner2:k.ansprechpartner2||"", telefon2:k.telefon2||"", email2:k.email2||"",
-    ...((mobil2Da || k.mobil2) ? {mobil2:k.mobil2||""} : {}),
+    ...((kunde18Da || k.mobil2 || k.lieferantennr || nnum(k.entfernungKm) !== null) ? {mobil2:k.mobil2||"", lieferantennr:k.lieferantennr||"", entfernung_km:nnum(k.entfernungKm)} : {}),
     kundennr:k.kundennr||"", strasse:k.strasse||"", ort:k.ort||"", notizen:k.notizen||"", auftraggeber:ag, strober_art:art, gb_kunde: ag === "eigen" && !!k.gbKunde,
     kundenarten: ag === "eigen" ? (k.kundenarten || []).filter(a => EIGEN_ART[a]) : [],
     hon_individuell_betrag:nnum(k.honInd?.betrag), hon_individuell_art:k.honInd?.art||"", hon_individuell_text:k.honInd?.text||""};
@@ -484,7 +496,7 @@ function renderTermine(tList){
 
 function renderKunden(tList){
   const q = ui.kq.trim().toLowerCase();
-  const list = [...kunden.values()].filter(k => (!ui.kag || (k.auftraggeber||"eigen") === ui.kag) && (!q || [k.name,k.ansprechpartner,k.ort,k.email,k.kundennr,k.telefon,k.mobil,k.ansprechpartner2,k.telefon2,k.mobil2,k.email2].join(" ").toLowerCase().includes(q))).sort((a,b)=>a.name.localeCompare(b.name,"de"));
+  const list = [...kunden.values()].filter(k => (!ui.kag || (k.auftraggeber||"eigen") === ui.kag) && (!q || [k.name,k.ansprechpartner,k.ort,k.email,k.kundennr,k.telefon,k.mobil,k.ansprechpartner2,k.telefon2,k.mobil2,k.email2,k.lieferantennr].join(" ").toLowerCase().includes(q))).sort((a,b)=>a.name.localeCompare(b.name,"de"));
   const cnt = ag => [...kunden.values()].filter(k => !ag || (k.auftraggeber||"eigen") === ag).length;
   const filters = `<div class="filters">
     <span class="seg segf" role="group" aria-label="Auftraggeber">${[["","Alle"],["strober","Strober und Partner"],["eigen","Eigene Kunden"]].map(([v,l]) => `<button type="button" data-kag="${v}" aria-pressed="${ui.kag===v}">${l} <span class="num">${cnt(v)}</span></button>`).join("")}</span>
@@ -498,7 +510,7 @@ function renderKunden(tList){
     const next = ts.filter(t => t.datum > today && t.status !== "abgesagt").sort((a,b)=>a.datum.localeCompare(b.datum))[0];
     return `<div class="kcard" role="button" tabindex="0" data-kunde="${esc(k.id)}">
       <div class="kc-h"><h3>${esc(k.name)}</h3>${kChipK(k)}</div>
-      <div class="meta">${k.ansprechpartner?`<span>${esc(k.ansprechpartner)}</span>`:""}${k.telefon?`<span class="tel">${esc(k.telefon)}</span>`:""}${k.mobil?`<span class="tel">${esc(k.mobil)} <small>(mobil)</small></span>`:""}${k.email?`<span>${esc(k.email)}</span>`:""}${(k.ansprechpartner2||k.telefon2||k.mobil2||k.email2)?`<span class="ap2">2. Ansprechpartner: ${esc([k.ansprechpartner2, k.telefon2, k.mobil2 && k.mobil2 + " (mobil)", k.email2].filter(Boolean).join(" · "))}</span>`:""}${k.ort?`<span>${esc(k.ort)}</span>`:""}</div>
+      <div class="meta">${k.ansprechpartner?`<span>${esc(k.ansprechpartner)}</span>`:""}${k.telefon?`<span class="tel">${esc(k.telefon)}</span>`:""}${k.mobil?`<span class="tel">${esc(k.mobil)} <small>(mobil)</small></span>`:""}${k.email?`<span>${esc(k.email)}</span>`:""}${(k.ansprechpartner2||k.telefon2||k.mobil2||k.email2)?`<span class="ap2">2. Ansprechpartner: ${esc([k.ansprechpartner2, k.telefon2, k.mobil2 && k.mobil2 + " (mobil)", k.email2].filter(Boolean).join(" · "))}</span>`:""}${k.ort?`<span>${esc(k.ort)}</span>`:""}${nnum(k.entfernungKm)!==null?`<span>${esc(fmtEdit(k.entfernungKm))} km ab Koblenz</span>`:""}</div>
       ${honSummary(k) ? `<div class="hon">${esc(honSummary(k))}</div>` : ""}
       <div class="foot"><span class="chip c-geplant">${ts.length} Termin${ts.length===1?"":"e"}</span>${open?`<span class="chip c-offen">${open} ToDo${open===1?"":"s"} offen</span>`:`<span class="chip c-erledigt">nichts offen</span>`}${next?`<span class="chip c-geplant">nächster: ${fmtDate(next.datum)}</span>`:""}${emailsVon(k.id).length?`<span class="chip c-sp">✉️ ${emailsVon(k.id).length} offen</span>`:""}</div>
     </div>`;}).join("")}</div>`;
@@ -621,7 +633,7 @@ function openTermin(id, presetKunde, entwurf, nachSpeichern){
         <div class="field"><label for="t_bis">bis <span class="opt">(mehrtägig, optional)</span></label><input id="t_bis" type="date" value="" ${canWrite()?"":"disabled"} aria-describedby="t_bis_h"><small class="f-hint" id="t_bis_h" hidden></small></div>
         ${field("t_uhrzeit","Uhrzeit",t.uhrzeit,"time")}
         ${field("t_ort","Ort",t.ort)}
-        <div class="field" id="t_km_box"><label for="t_km">Gefahrene Kilometer</label><input id="t_km" type="text" value="${esc(fmtEdit(t.km))}" inputmode="decimal" placeholder="z. B. 420" ${dis}></div>
+        <div class="field" id="t_km_box"><label for="t_km">Gefahrene Kilometer</label><input id="t_km" type="text" value="${esc(fmtEdit(t.km))}" inputmode="decimal" placeholder="z. B. 420" ${dis}><span class="f-hint" id="t_km_h" hidden></span></div>
         <div class="field" style="grid-column:span 2" id="t_strecke_box"><label for="t_strecke">Strecke</label><input id="t_strecke" type="text" value="${esc(t.strecke||"")}" placeholder="z. B. Koblenz – Waldkraiburg und zurück" ${dis}></div>
         <div class="field wide"><label for="t_art">Schulungsart</label><input id="t_art" list="arten" value="${esc(t.schulungsart||"")}" placeholder="Auswählen oder frei eingeben" ${dis}><datalist id="arten">${SCHULUNGSARTEN.map(a=>`<option value="${esc(a)}">`).join("")}</datalist></div>
         <div class="field"><label for="t_status">Terminstatus</label><select id="t_status" ${dis}>${[["geplant","geplant"],["durchgefuehrt","durchgeführt"],["abgesagt","abgesagt"]].map(([v,l])=>`<option value="${v}" ${t.status===v?"selected":""}>${l}</option>`).join("")}</select></div>
@@ -715,6 +727,8 @@ function openTermin(id, presetKunde, entwurf, nachSpeichern){
   const showHon = () => {
     const k = kunden.get($("#t_kunde").value); const h = honSummary(k);
     const km = nnum($("#t_km").value), satz = nnum(k?.hon?.km);
+    const entfK = nnum(k?.entfernungKm);
+    const entfH = $("#t_km_h"); if(entfH){ entfH.hidden = entfK === null; entfH.innerHTML = entfK === null ? "" : `Entfernung Koblenz – Kunde: ${esc(fmtEdit(entfK))} km einfach, ${esc(fmtEdit(entfK * 2))} km hin und zurück ${canWrite() ? `<button class="link" type="button" id="t_km_ueb">übernehmen</button>` : ""}`; }
     const fahrt = k && km !== null && satz !== null ? ` · <b>Fahrtkosten ${esc(fmtEdit(km))} km × ${esc(fmtKm(satz))} = ${esc(fmtEur(km * satz))}</b>` : "";
     $("#t_hon").innerHTML = k ? `${kChipK(k)} <span>${h ? esc(h) : "Keine Honorarsätze hinterlegt."}${fahrt}</span>` : "";
     $("#t_hon").hidden = !k;
@@ -751,6 +765,7 @@ function openTermin(id, presetKunde, entwurf, nachSpeichern){
   $("#on_satz").addEventListener("input", () => onlineZeigen(false));
   $("#t_trainer").onchange = () => { $("#t_trainer_box").hidden = $("#t_trainer").value !== "__anders"; if(!$("#t_trainer_box").hidden) $("#t_trainer_name").focus(); };
   $("#t_km").addEventListener("input", showHon);
+  $("#t_km_h").addEventListener("click", e => { if(e.target.id !== "t_km_ueb") return; const v = nnum(kunden.get($("#t_kunde").value)?.entfernungKm); if(v === null) return; $("#t_km").value = fmtEdit(v * 2); showHon(); });
   // Zeitraum: für jeden weiteren Tag wird beim Speichern ein eigener Termin angelegt
   const bisZeigen = () => { const von = $("#t_datum").value, bis = $("#t_bis").value, h = $("#t_bis_h");
     const n = von && bis && bis > von ? Math.round((new Date(bis + "T12:00:00") - new Date(von + "T12:00:00")) / 864e5) + 1 : 0;
@@ -968,7 +983,7 @@ function openKunde(id, opts){
   const k = isNew ? {auftraggeber: opts?.ag || ui.kag || "eigen", stroberArt: opts?.art || "", hon:{}, honInd:{}} : kunden.get(id);
   if(!k) return;
   openDialog = {type:"kunde", id, stamp: k.stamp};
-  const ts = isNew ? [] : [...termine.values()].filter(t => t.kundeId === id).sort((a,b)=>(b.datum||"").localeCompare(a.datum||""));
+  const ts = isNew ? [] : [...termine.values()].filter(t => t.kundeId === id);
   const dis = canWrite() ? "" : "disabled";
   let ag = k.auftraggeber === "strober" ? "strober" : "eigen";
   let art = STROBER_ART[k.stroberArt] ? k.stroberArt : "";
@@ -1000,8 +1015,11 @@ function openKunde(id, opts){
       </div>
       <div class="grid">
         ${field("k_name","Firma / Name",k.name,"text","required",true)}
+        ${field("k_kdnr","Kundennummer",k.kundennr)}
+        ${field("k_lfnr","Lieferantennummer",k.lieferantennr)}
         ${field("k_str","Straße",k.strasse)}
         ${field("k_ort","PLZ / Ort",k.ort)}
+        ${field("k_entf","Entfernung Koblenz – Kunde (einfach, km)",fmtEdit(k.entfernungKm),"text",'inputmode="decimal" placeholder="z. B. 85"')}
         <div class="field wide b2-kopf"><span class="b2-titel">1. Ansprechpartner</span></div>
         ${field("k_ap","Ansprechpartner",k.ansprechpartner)}
         ${field("k_tel","Telefon",k.telefon,"tel")}
@@ -1012,8 +1030,6 @@ function openKunde(id, opts){
         ${field("k_tel2","Telefon",k.telefon2,"tel")}
         ${field("k_mobil2","Telefon mobil",k.mobil2,"tel")}
         ${field("k_mail2","E-Mail",k.email2,"email")}
-        <div class="field wide b2-kopf"><span class="b2-titel">Sonstiges</span></div>
-        ${field("k_kdnr","Kunden-Nr.",k.kundennr)}
       </div>
       <fieldset><legend id="hon_legend">Honorarsätze · ${AUFTRAGGEBER[ag]}</legend>
         <div class="grid" id="hon_grid">${honorFields(ag, art, honDraft)}</div>
@@ -1025,11 +1041,8 @@ function openKunde(id, opts){
         </div>
       </fieldset>
       <div class="field wide"><label for="k_notiz">Notizen</label><textarea id="k_notiz" ${dis}>${esc(k.notizen||"")}</textarea></div>
-      ${isNew ? "" : `<div><div class="sec-h" style="margin-top:4px"><h3>Termine (${ts.length})</h3>${canWrite()?`<button class="btn small" type="button" id="k_newt">+ Termin für diesen Kunden</button>`:""}</div>
-        ${ts.length ? `<div class="klist">${ts.map(t => { const td = todosFor(t); return `<div class="trow" data-kt="${esc(t.id)}">
-          <div class="when">${fmtDate(t.datum)}</div>
-          <div class="what"><b>${esc(t.schulungsart||"Termin")}</b><br><span>${esc([t.ort, berichtKurz(t)].filter(Boolean).join(" · "))}</span></div>
-          <div class="todos">${td.length ? td.map(x=>`<span class="chip ${isOver(t)?"c-over":"c-offen"}">${ITEMS[x]}</span>`).join("") : terminStatusChip(t)}</div></div>`;}).join("")}</div>`
+      ${isNew ? "" : `<div><div class="sec-h" style="margin-top:4px"><h3>Termine (${ts.length})</h3><span class="kt-tools">${ts.length > 1 ? `<label class="kt-sort"><select id="k_tsort" aria-label="Sortierung der Termine"><option value="desc" ${ktSort()==="desc"?"selected":""}>Absteigend (neueste zuerst)</option><option value="asc" ${ktSort()==="asc"?"selected":""}>Aufsteigend (älteste zuerst)</option></select></label>` : ""}${canWrite()?`<button class="btn small" type="button" id="k_newt">+ Termin für diesen Kunden</button>`:""}</span></div>
+        ${ts.length ? `<div class="klist" id="k_tlist">${ktListe(ts)}</div>`
           : `<div class="empty">Für diesen Kunden sind noch keine Termine eingetragen.</div>`}</div>`}
       ${isNew || !emailsDa ? "" : (() => { const ms = [...emails.values()].filter(e => e.kundeId === id && e.status === "offen").sort((a,b) => b.datum.localeCompare(a.datum));
         return `<div><div class="sec-h" style="margin-top:4px"><h3>Offene E-Mails (${ms.length})</h3></div>
@@ -1081,7 +1094,9 @@ function openKunde(id, opts){
   });
   redrawHon();
 
-  document.querySelectorAll("[data-kt]").forEach(el => el.onclick = () => openTermin(el.dataset.kt));
+  const ktBinden = () => document.querySelectorAll("[data-kt]").forEach(el => el.onclick = () => openTermin(el.dataset.kt));
+  ktBinden();
+  $("#k_tsort")?.addEventListener("change", e => { ktSort(e.target.value); $("#k_tlist").innerHTML = ktListe(ts); ktBinden(); });
   document.querySelectorAll("[data-km]").forEach(el => el.onclick = () => openEmail(el.dataset.km, () => openKunde(id)));
   const nt = $("#k_newt"); if(nt) nt.onclick = () => openTermin(null, id);
   document.querySelectorAll("[data-kh]").forEach(el => el.onclick = () => openHotel(el.dataset.kh, null, () => openKunde(id)));
@@ -1106,17 +1121,19 @@ function openKunde(id, opts){
       if(v && nnum(v) === null){ toast(`Bitte bei „${label}“ eine Zahl eingeben, z. B. ${key==="bericht_prozent"?"25":"950,00"}`); $("#h_"+key).focus(); return; }
       hon[key] = v;
     }
+    const entf = $("#k_entf").value.trim();
+    if(entf && (nnum(entf) === null || nnum(entf) < 0)){ toast("Bitte die Entfernung in km als Zahl eingeben, z. B. 85"); $("#k_entf").focus(); return; }
     const hiBetrag = $("#hi_betrag").value.trim();
     if(hiBetrag && nnum(hiBetrag) === null){ toast("Bitte beim individuellen Honorar eine Zahl eingeben"); $("#hi_betrag").focus(); return; }
     const model = {name, ansprechpartner: $("#k_ap").value.trim(), telefon: $("#k_tel").value.trim(), mobil: $("#k_mobil").value.trim(), email: $("#k_mail").value.trim(),
-      ansprechpartner2: $("#k_ap2").value.trim(), telefon2: $("#k_tel2").value.trim(), mobil2: $("#k_mobil2").value.trim(), email2: $("#k_mail2").value.trim(),
+      ansprechpartner2: $("#k_ap2").value.trim(), telefon2: $("#k_tel2").value.trim(), mobil2: $("#k_mobil2").value.trim(), lieferantennr: $("#k_lfnr").value.trim(), entfernungKm: $("#k_entf").value.trim(), email2: $("#k_mail2").value.trim(),
       kundennr: $("#k_kdnr").value.trim(), strasse: $("#k_str").value.trim(), ort: $("#k_ort").value.trim(), notizen: $("#k_notiz").value.trim(),
       auftraggeber: ag, stroberArt: art, gbKunde: ag === "eigen" && $("#k_gb").checked,
       kundenarten: ag === "eigen" ? [...document.querySelectorAll("#k_gb_box [data-eigenart]:checked")].map(c => c.dataset.eigenart) : [], hon, honInd: {betrag: hiBetrag, art: $("#hi_art").value, text: $("#hi_text").value.trim()}};
     sv.disabled = true;
     const res = await saveRow("kunden", id, kundeToRow(model), openDialog?.stamp, force);
     sv.disabled = false;
-    if(res.error){ toast(errText(res.error)); return; }
+    if(res.error){ toast(/mobil2|lieferantennr|entfernung_km/.test(res.error.message||"") ? "Für Lieferantennummer, Entfernung und Mobilnummer des 2. Ansprechpartners fehlt noch die Datenbank-Erweiterung (SQL-Schritt 18)." : errText(res.error)); return; }
     if(res.conflict){ showConflict(() => sv.onclick(null, true), () => { closeModal(); openKunde(id); }); return; }
     applyKunde(res.row); saveSnapshot(); render(); closeModal();
     toast(isNew ? "Kunde angelegt" : "Kunde gespeichert");
@@ -1613,7 +1630,7 @@ function neuerKundeRow(firma, wahl){
   // Standard-Honorarsätze wie beim Anlegen im Kundenfenster
   for(const src of [HON_STANDARD[k.auftraggeber], art ? HON_STANDARD[art] : null]) Object.assign(k.hon, src || {});
   const r = kundeToRow(k);
-  for(const key of ["ansprechpartner2","telefon2","mobil2","email2","gb_kunde","kundenarten"]) delete r[key];   // funktioniert auch vor Erweiterung 08
+  for(const key of ["ansprechpartner2","telefon2","mobil2","email2","gb_kunde","kundenarten","lieferantennr","entfernung_km"]) delete r[key];   // funktioniert auch vor Erweiterung 08
   return r;
 }
 function planAuswerten(){
