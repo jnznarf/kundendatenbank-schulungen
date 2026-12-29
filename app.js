@@ -7,7 +7,7 @@
 
 // Versionsnummer der App: Jahr.Version.Update (z. B. 26.12.01) – bei jeder Veröffentlichung
 // zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "26.12.28";
+const APP_VERSION = "26.12.29";
 // Aus dem GCF-Portal geöffnet (Adresse mit ?von=portal)? Dann führt „Abmelden“ zurück zur Portalansicht.
 // Der Merker gilt nur für diese Registerkarte; Aufrufe ohne Portal melden sich wie bisher ab.
 const PORTAL = "https://jnznarf.github.io/portal/", VON_PORTAL_KEY = "kdb_von_portal";
@@ -2688,17 +2688,53 @@ $("#loginForm").addEventListener("submit", async e => {
 $("#forgotBtn").onclick = async () => {
   const email = $("#li_mail").value.trim();
   if(!email){ $("#loginMsg").textContent = "Bitte zuerst Ihre E-Mail-Adresse eintragen."; $("#li_mail").focus(); return; }
-  const {error} = await sb.auth.resetPasswordForEmail(email, {redirectTo: location.origin + location.pathname});
-  $("#loginMsg").style.color = "";
-  $("#loginMsg").textContent = error ? "Senden fehlgeschlagen: " + error.message : "Falls die Adresse bekannt ist, wurde ein Link zum Zurücksetzen gesendet.";
+  // Der Link führt immer zur Web-App (in der iPad-App gibt es keine aufrufbare Adresse)
+  const ziel = ISTNATIV ? "https://jnznarf.github.io/kundendatenbank-schulungen/" : location.origin + location.pathname;
+  const {error} = await sb.auth.resetPasswordForEmail(email, {redirectTo: ziel});
+  $("#loginMsg").style.color = error ? "var(--bad)" : "";
+  $("#loginMsg").textContent = error
+    ? (/rate|seconds|zu viele/i.test(error.message) ? "Bitte etwas warten und es dann erneut versuchen." : "Senden fehlgeschlagen: " + error.message)
+    : `Falls ${email} als Zugang eingerichtet ist, kommt in wenigen Minuten eine E-Mail mit einem Link (auch im Spam-Ordner nachsehen). Kommt keine: Ist genau diese Adresse in der Kundendatenbank angelegt?`;
 };
+// Nach dem Link aus der E-Mail: neues Passwort setzen. Mit Zwei-Faktor-Anmeldung verlangt Supabase
+// dafür zuerst den Bestätigungscode (Stufe aal2).
+let recoveryFaktor = null;
+async function neuesPasswortZeigen(){
+  show("newpw");
+  $("#np_msg").textContent = ""; recoveryFaktor = null;
+  try {
+    const [f, a] = await Promise.all([sb.auth.mfa.listFactors(), sb.auth.mfa.getAuthenticatorAssuranceLevel()]);
+    const v = (f.data?.totp || []).filter(x => x.status === "verified");
+    if(v.length && a.data?.currentLevel !== "aal2") recoveryFaktor = v[0];
+  } catch(e){}
+  $("#np_code_f").hidden = !recoveryFaktor; $("#np_code").required = !!recoveryFaktor;
+}
 $("#newpwForm").addEventListener("submit", async e => {
   e.preventDefault();
-  const {error} = await sb.auth.updateUser({password: $("#np_pw").value});
-  if(error){ toast("Passwort konnte nicht gespeichert werden: " + error.message); return; }
-  toast("Neues Passwort gespeichert");
-  history.replaceState(null, "", location.pathname + "#todos");
-  startApp();
+  const msg = $("#np_msg"), btn = $("#np_btn"); msg.style.color = "var(--bad)"; msg.textContent = "";
+  btn.disabled = true;
+  try {
+    if(recoveryFaktor){
+      const {error} = await sb.auth.mfa.challengeAndVerify({factorId: recoveryFaktor.id, code: $("#np_code").value.trim()});
+      if(error){ msg.textContent = /invalid|expired/i.test(error.message) ? "Der Bestätigungscode stimmt nicht. Bitte den aktuellen Code eingeben." : "Code-Prüfung fehlgeschlagen: " + error.message; return; }
+      recoveryFaktor = null; $("#np_code_f").hidden = true;
+      try { sessionStorage.setItem(MFA_OK_KEY, session?.user?.id || "1"); } catch(err){}
+    }
+    const {error} = await sb.auth.updateUser({password: $("#np_pw").value});
+    if(error){
+      msg.textContent = /aal2|insufficient/i.test(error.message + (error.code || "")) ? "Bitte zuerst den Bestätigungscode aus Ihrer Code-App eingeben."
+        : /same|different/i.test(error.message) ? "Das neue Passwort muss sich vom bisherigen unterscheiden."
+        : /weak|least|short/i.test(error.message) ? "Das Passwort ist zu kurz oder zu einfach (mindestens 8 Zeichen)."
+        : /session|jwt|expired/i.test(error.message) ? "Der Link ist abgelaufen. Bitte auf der Anmeldeseite erneut „Passwort vergessen?“ wählen."
+        : "Passwort konnte nicht gespeichert werden: " + error.message;
+      if(/aal2|insufficient/i.test(error.message + (error.code || ""))) await neuesPasswortZeigen();
+      return;
+    }
+    toast("Neues Passwort gespeichert");
+    recoveryModus = false;
+    history.replaceState(null, "", location.pathname + "#todos");
+    startApp();
+  } finally { btn.disabled = false; }
 });
 $("#logoutBtn").onclick = async () => {
   try { localStorage.removeItem(SNAP_KEY); sessionStorage.removeItem(MFA_OK_KEY); } catch(e){}
@@ -2723,6 +2759,8 @@ function getConfig(){
   return null;
 }
 
+// Link „Passwort zurücksetzen“ aus der E-Mail: nicht die App starten, sondern das neue Passwort abfragen
+let recoveryModus = /type=recovery/.test(location.hash) || /type=recovery/.test(location.search);
 function boot(){
   const cfg = getConfig();
   if(!cfg){ show("setup"); return; }
@@ -2731,11 +2769,21 @@ function boot(){
   let started = false;
   sb.auth.onAuthStateChange((event, s) => {
     session = s;
-    if(event === "PASSWORD_RECOVERY"){ show("newpw"); return; }
-    if(!s){ started = false; show("login"); return; }
+    if(event === "PASSWORD_RECOVERY"){ recoveryModus = true; setTimeout(neuesPasswortZeigen, 0); return; }
+    if(!s){ started = false; if(!recoveryModus) show("login"); return; }
     if(event === "TOKEN_REFRESHED" && channel){ return; }
-    if(!started && $("#newpw").hidden){ started = true; setTimeout(startApp, 0); }
+    if(!started && !recoveryModus){ started = true; setTimeout(startApp, 0); }
   });
+  // Abgelaufener oder schon benutzter Link: Supabase hängt error_code=otp_expired an
+  const linkFehler = new URLSearchParams(location.hash.slice(1)).get("error_code") || new URLSearchParams(location.search).get("error_code");
+  if(linkFehler){
+    history.replaceState(null, "", location.pathname);
+    setTimeout(() => { if(!session){ show("login"); $("#loginMsg").style.color = "var(--bad)";
+      $("#loginMsg").textContent = linkFehler === "otp_expired" ? "Der Link aus der E-Mail ist abgelaufen oder wurde schon benutzt. Bitte erneut „Passwort vergessen?“ wählen und den neuen Link gleich öffnen."
+        : "Der Link aus der E-Mail funktioniert nicht (" + linkFehler + "). Bitte erneut „Passwort vergessen?“ wählen."; } }, 300);
+  }
+  if(recoveryModus) setTimeout(() => { if(!session){ recoveryModus = false; show("login");
+    $("#loginMsg").textContent = "Der Link zum Zurücksetzen ist abgelaufen oder wurde schon benutzt. Bitte erneut „Passwort vergessen?“ wählen."; $("#loginMsg").style.color = "var(--bad)"; } }, 4000);
   // Ohne Netz und mit gespeicherter Anmeldung: Lesekopie zeigen
   setTimeout(() => { if(!session && !navigator.onLine && loadSnapshot()){ show("app"); loaded = true; offlineMode = true; setLive("off");
     setStatus("Offline: Sie sehen die zuletzt gespeicherte Lesekopie."); setView(location.hash.slice(1) || "todos", false); } }, 1500);

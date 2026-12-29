@@ -386,7 +386,9 @@ a.btn{text-decoration:none;color:inherit}
     <div class="brand"><img class="brand-logo" src="icons/logo.png" alt="" width="62" height="48"><h1>Neues Passwort</h1></div>
     <p>Bitte vergeben Sie ein neues Passwort (mindestens 8 Zeichen).</p>
     <div class="field"><label for="np_pw">Neues Passwort</label><input id="np_pw" type="password" autocomplete="new-password" minlength="8" required></div>
-    <button class="btn primary" type="submit">Passwort speichern</button>
+    <div class="field" id="np_code_f" hidden><label for="np_code">Bestätigungscode aus Ihrer Code-App (6 Ziffern)</label><input id="np_code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}"></div>
+    <p class="msg" id="np_msg" role="status"></p>
+    <button class="btn primary" type="submit" id="np_btn">Passwort speichern</button>
   </form>
 </section>
 
