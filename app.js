@@ -7,7 +7,7 @@
 
 // Versionsnummer der App: Jahr.Version.Update (z. B. 26.12.01) – bei jeder Veröffentlichung
 // zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "26.12.27";
+const APP_VERSION = "26.12.28";
 // Aus dem GCF-Portal geöffnet (Adresse mit ?von=portal)? Dann führt „Abmelden“ zurück zur Portalansicht.
 // Der Merker gilt nur für diese Registerkarte; Aufrufe ohne Portal melden sich wie bisher ab.
 const PORTAL = "https://jnznarf.github.io/portal/", VON_PORTAL_KEY = "kdb_von_portal";
@@ -168,8 +168,10 @@ const fmtEdit = v => (v === "" || v == null) ? "" : String(v).replace(".", ",");
 
 // Kundenarten eigener Kunden (Erweiterung 14; Gb-Kunde steht weiter in „gb_kunde“)
 const EIGEN_ART = {schulung:"Schulungskunde", beratung:"Beratungskunde", ihk:"IHK-Kunde"};
-function rowToKunde(r){ return {id:r.id, name:r.name, ansprechpartner:r.ansprechpartner||"", telefon:r.telefon||"", mobil:r.mobil||"", email:r.email||"",
-  ansprechpartner2:r.ansprechpartner2||"", telefon2:r.telefon2||"", email2:r.email2||"",
+// Mobilnummer 2. Ansprechpartner (SQL-Erweiterung 18): nur senden, wenn die Datenbank die Spalte kennt oder ein Wert eingetragen ist
+let mobil2Da = false;
+function rowToKunde(r){ if(r && "mobil2" in r) mobil2Da = true; return {id:r.id, name:r.name, ansprechpartner:r.ansprechpartner||"", telefon:r.telefon||"", mobil:r.mobil||"", email:r.email||"",
+  ansprechpartner2:r.ansprechpartner2||"", telefon2:r.telefon2||"", mobil2:r.mobil2||"", email2:r.email2||"",
   kundennr:r.kundennr||"", strasse:r.strasse||"", ort:r.ort||"", notizen:r.notizen||"",
   auftraggeber:r.auftraggeber||"eigen", stroberArt:r.strober_art||"", gbKunde:!!r.gb_kunde,
   kundenarten:Array.isArray(r.kundenarten) ? r.kundenarten.filter(a => EIGEN_ART[a]) : [],
@@ -182,6 +184,7 @@ function kundeToRow(k){
   const erlaubt = new Set(honFelder(ag, art).map(x => x[0]));
   const r = {name:k.name, ansprechpartner:k.ansprechpartner||"", telefon:k.telefon||"", mobil:k.mobil||"", email:k.email||"",
     ansprechpartner2:k.ansprechpartner2||"", telefon2:k.telefon2||"", email2:k.email2||"",
+    ...((mobil2Da || k.mobil2) ? {mobil2:k.mobil2||""} : {}),
     kundennr:k.kundennr||"", strasse:k.strasse||"", ort:k.ort||"", notizen:k.notizen||"", auftraggeber:ag, strober_art:art, gb_kunde: ag === "eigen" && !!k.gbKunde,
     kundenarten: ag === "eigen" ? (k.kundenarten || []).filter(a => EIGEN_ART[a]) : [],
     hon_individuell_betrag:nnum(k.honInd?.betrag), hon_individuell_art:k.honInd?.art||"", hon_individuell_text:k.honInd?.text||""};
@@ -481,7 +484,7 @@ function renderTermine(tList){
 
 function renderKunden(tList){
   const q = ui.kq.trim().toLowerCase();
-  const list = [...kunden.values()].filter(k => (!ui.kag || (k.auftraggeber||"eigen") === ui.kag) && (!q || [k.name,k.ansprechpartner,k.ort,k.email,k.kundennr,k.telefon,k.mobil,k.ansprechpartner2,k.telefon2,k.email2].join(" ").toLowerCase().includes(q))).sort((a,b)=>a.name.localeCompare(b.name,"de"));
+  const list = [...kunden.values()].filter(k => (!ui.kag || (k.auftraggeber||"eigen") === ui.kag) && (!q || [k.name,k.ansprechpartner,k.ort,k.email,k.kundennr,k.telefon,k.mobil,k.ansprechpartner2,k.telefon2,k.mobil2,k.email2].join(" ").toLowerCase().includes(q))).sort((a,b)=>a.name.localeCompare(b.name,"de"));
   const cnt = ag => [...kunden.values()].filter(k => !ag || (k.auftraggeber||"eigen") === ag).length;
   const filters = `<div class="filters">
     <span class="seg segf" role="group" aria-label="Auftraggeber">${[["","Alle"],["strober","Strober und Partner"],["eigen","Eigene Kunden"]].map(([v,l]) => `<button type="button" data-kag="${v}" aria-pressed="${ui.kag===v}">${l} <span class="num">${cnt(v)}</span></button>`).join("")}</span>
@@ -495,7 +498,7 @@ function renderKunden(tList){
     const next = ts.filter(t => t.datum > today && t.status !== "abgesagt").sort((a,b)=>a.datum.localeCompare(b.datum))[0];
     return `<div class="kcard" role="button" tabindex="0" data-kunde="${esc(k.id)}">
       <div class="kc-h"><h3>${esc(k.name)}</h3>${kChipK(k)}</div>
-      <div class="meta">${k.ansprechpartner?`<span>${esc(k.ansprechpartner)}</span>`:""}${k.telefon?`<span class="tel">${esc(k.telefon)}</span>`:""}${k.mobil?`<span class="tel">${esc(k.mobil)} <small>(mobil)</small></span>`:""}${k.email?`<span>${esc(k.email)}</span>`:""}${(k.ansprechpartner2||k.telefon2||k.email2)?`<span class="ap2">2. Ansprechpartner: ${esc([k.ansprechpartner2, k.telefon2, k.email2].filter(Boolean).join(" · "))}</span>`:""}${k.ort?`<span>${esc(k.ort)}</span>`:""}</div>
+      <div class="meta">${k.ansprechpartner?`<span>${esc(k.ansprechpartner)}</span>`:""}${k.telefon?`<span class="tel">${esc(k.telefon)}</span>`:""}${k.mobil?`<span class="tel">${esc(k.mobil)} <small>(mobil)</small></span>`:""}${k.email?`<span>${esc(k.email)}</span>`:""}${(k.ansprechpartner2||k.telefon2||k.mobil2||k.email2)?`<span class="ap2">2. Ansprechpartner: ${esc([k.ansprechpartner2, k.telefon2, k.mobil2 && k.mobil2 + " (mobil)", k.email2].filter(Boolean).join(" · "))}</span>`:""}${k.ort?`<span>${esc(k.ort)}</span>`:""}</div>
       ${honSummary(k) ? `<div class="hon">${esc(honSummary(k))}</div>` : ""}
       <div class="foot"><span class="chip c-geplant">${ts.length} Termin${ts.length===1?"":"e"}</span>${open?`<span class="chip c-offen">${open} ToDo${open===1?"":"s"} offen</span>`:`<span class="chip c-erledigt">nichts offen</span>`}${next?`<span class="chip c-geplant">nächster: ${fmtDate(next.datum)}</span>`:""}${emailsVon(k.id).length?`<span class="chip c-sp">✉️ ${emailsVon(k.id).length} offen</span>`:""}</div>
     </div>`;}).join("")}</div>`;
@@ -997,16 +1000,20 @@ function openKunde(id, opts){
       </div>
       <div class="grid">
         ${field("k_name","Firma / Name",k.name,"text","required",true)}
+        ${field("k_str","Straße",k.strasse)}
+        ${field("k_ort","PLZ / Ort",k.ort)}
+        <div class="field wide b2-kopf"><span class="b2-titel">1. Ansprechpartner</span></div>
         ${field("k_ap","Ansprechpartner",k.ansprechpartner)}
         ${field("k_tel","Telefon",k.telefon,"tel")}
         ${field("k_mobil","Telefon mobil",k.mobil,"tel")}
         ${field("k_mail","E-Mail",k.email,"email")}
-        ${field("k_ap2","2. Ansprechpartner",k.ansprechpartner2)}
-        ${field("k_tel2","Telefon 2. Ansprechpartner",k.telefon2,"tel")}
-        ${field("k_mail2","E-Mail 2. Ansprechpartner",k.email2,"email")}
+        <div class="field wide b2-kopf"><span class="b2-titel">2. Ansprechpartner <span class="opt">(optional)</span></span></div>
+        ${field("k_ap2","Ansprechpartner",k.ansprechpartner2)}
+        ${field("k_tel2","Telefon",k.telefon2,"tel")}
+        ${field("k_mobil2","Telefon mobil",k.mobil2,"tel")}
+        ${field("k_mail2","E-Mail",k.email2,"email")}
+        <div class="field wide b2-kopf"><span class="b2-titel">Sonstiges</span></div>
         ${field("k_kdnr","Kunden-Nr.",k.kundennr)}
-        ${field("k_str","Straße",k.strasse)}
-        ${field("k_ort","PLZ / Ort",k.ort)}
       </div>
       <fieldset><legend id="hon_legend">Honorarsätze · ${AUFTRAGGEBER[ag]}</legend>
         <div class="grid" id="hon_grid">${honorFields(ag, art, honDraft)}</div>
@@ -1102,7 +1109,7 @@ function openKunde(id, opts){
     const hiBetrag = $("#hi_betrag").value.trim();
     if(hiBetrag && nnum(hiBetrag) === null){ toast("Bitte beim individuellen Honorar eine Zahl eingeben"); $("#hi_betrag").focus(); return; }
     const model = {name, ansprechpartner: $("#k_ap").value.trim(), telefon: $("#k_tel").value.trim(), mobil: $("#k_mobil").value.trim(), email: $("#k_mail").value.trim(),
-      ansprechpartner2: $("#k_ap2").value.trim(), telefon2: $("#k_tel2").value.trim(), email2: $("#k_mail2").value.trim(),
+      ansprechpartner2: $("#k_ap2").value.trim(), telefon2: $("#k_tel2").value.trim(), mobil2: $("#k_mobil2").value.trim(), email2: $("#k_mail2").value.trim(),
       kundennr: $("#k_kdnr").value.trim(), strasse: $("#k_str").value.trim(), ort: $("#k_ort").value.trim(), notizen: $("#k_notiz").value.trim(),
       auftraggeber: ag, stroberArt: art, gbKunde: ag === "eigen" && $("#k_gb").checked,
       kundenarten: ag === "eigen" ? [...document.querySelectorAll("#k_gb_box [data-eigenart]:checked")].map(c => c.dataset.eigenart) : [], hon, honInd: {betrag: hiBetrag, art: $("#hi_art").value, text: $("#hi_text").value.trim()}};
@@ -1606,7 +1613,7 @@ function neuerKundeRow(firma, wahl){
   // Standard-Honorarsätze wie beim Anlegen im Kundenfenster
   for(const src of [HON_STANDARD[k.auftraggeber], art ? HON_STANDARD[art] : null]) Object.assign(k.hon, src || {});
   const r = kundeToRow(k);
-  for(const key of ["ansprechpartner2","telefon2","email2","gb_kunde","kundenarten"]) delete r[key];   // funktioniert auch vor Erweiterung 08
+  for(const key of ["ansprechpartner2","telefon2","mobil2","email2","gb_kunde","kundenarten"]) delete r[key];   // funktioniert auch vor Erweiterung 08
   return r;
 }
 function planAuswerten(){
