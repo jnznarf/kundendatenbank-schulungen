@@ -7,7 +7,7 @@
 
 // Versionsnummer der App: Jahr.Version.Update (z. B. 26.12.01) – bei jeder Veröffentlichung
 // zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "27.01.1";
+const APP_VERSION = "27.01.2";
 // Aus dem GCF-Portal geöffnet (Adresse mit ?von=portal)? Dann führt „Abmelden“ zurück zur Portalansicht.
 // Der Merker gilt nur für diese Registerkarte; Aufrufe ohne Portal melden sich wie bisher ab.
 const PORTAL = "https://jnznarf.github.io/portal/", VON_PORTAL_KEY = "kdb_von_portal";
@@ -1168,12 +1168,6 @@ function openKunde(id, opts){
           <div class="what"><b>${esc(e.betreff || "(ohne Betreff)")}</b><br><span>${esc(e.auszug.replace(/\s+/g, " ").slice(0, 90))}</span></div>
           <div class="todos">${e.kategorie === "terminanfrage" ? `<span class="chip ${AMPEL[mailAmpel(e)]?.[0] || "c-sp"}">📅 Terminanfrage</span>` : `<span class="chip c-offen">offen</span>`}</div></div>`).join("")}</div>`
           : `<div class="empty">Keine offenen E-Mails von diesem Kunden.</div>`}</div>`; })()}
-      ${isNew || ag !== "eigen" ? "" : (() => { const hs = [...hotels.values()].filter(h => termine.get(h.terminId)?.kundeId === id).sort((a,b) => (termine.get(b.terminId)?.datum||"").localeCompare(termine.get(a.terminId)?.datum||""));
-        return `<div><div class="sec-h" style="margin-top:4px"><h3>Hotelbuchungen (${hs.length})</h3>${canWrite() && ts.length ? `<button class="btn small" type="button" id="k_newh">+ Hotelbuchung</button>` : ""}</div>
-        ${hs.length ? `<div class="klist">${hs.map(h => { const tt = termine.get(h.terminId); return `<div class="trow" data-kh="${esc(h.id)}">
-          <div class="when">${h.anreise ? fmtDate(h.anreise) : "–"}<small>${h.abreise ? "bis " + fmtDate(h.abreise) : ""}</small></div>
-          <div class="what"><b>${esc(h.hotel || "Hotel")}</b><br><span>${esc(["Termin " + fmtDate(tt?.datum), tt?.schulungsart].filter(Boolean).join(" · "))}</span></div>
-          <div class="todos">${hotelChip(h.status)}</div></div>`; }).join("")}</div>` : `<div class="empty">Noch keine Hotelbuchungen für diesen Kunden.</div>`}</div>`; })()}
     </div>
     <div class="modal-f">
       ${!isNew && canWrite() ? `<button class="btn danger" type="button" id="k_del">Kunde löschen</button>` : ""}
@@ -1217,8 +1211,6 @@ function openKunde(id, opts){
   $("#k_tsort")?.addEventListener("change", e => { ktSort(e.target.value); $("#k_tlist").innerHTML = ktListe(ts); ktBinden(); });
   document.querySelectorAll("[data-km]").forEach(el => el.onclick = () => openEmail(el.dataset.km, () => openKunde(id)));
   const nt = $("#k_newt"); if(nt) nt.onclick = () => openTermin(null, id);
-  document.querySelectorAll("[data-kh]").forEach(el => el.onclick = () => openHotel(el.dataset.kh, null, () => openKunde(id)));
-  const nh = $("#k_newh"); if(nh) nh.onclick = () => openHotel(null, null, () => openKunde(id), id);
   const del = $("#k_del");
   if(del) del.onclick = async () => {
     if(ts.length){ toast(`Kunde hat noch ${ts.length} Termin(e). Bitte diese zuerst löschen.`); return; }
