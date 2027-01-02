@@ -7,7 +7,7 @@
 
 // Versionsnummer der App: Jahr.Version.Update (z. B. 26.12.01) – bei jeder Veröffentlichung
 // zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "27.01.5";
+const APP_VERSION = "27.01.6";
 // Aus dem GCF-Portal geöffnet (Adresse mit ?von=portal)? Dann führt „Abmelden“ zurück zur Portalansicht.
 // Der Merker gilt nur für diese Registerkarte; Aufrufe ohne Portal melden sich wie bisher ab.
 const PORTAL = "https://jnznarf.github.io/portal/", VON_PORTAL_KEY = "kdb_von_portal";
@@ -116,9 +116,11 @@ const agChip = (ag, art, gb, arten) => `<span class="chip ${ag==="strober"?"c-sp
 const kChipK = k => agChip(k?.auftraggeber || "eigen", k?.stroberArt, k?.gbKunde, k?.kundenarten);
 const kChip = id => kChipK(kunden.get(id));
 const fmtKm = v => (v === "" || v == null || isNaN(+v)) ? "" : (+v).toLocaleString("de-DE",{minimumFractionDigits:2, maximumFractionDigits:3}) + " €/km";
+// Haken „Jahrespauschale“: gesetzt, oder (noch nie gespeichert) ein früher eingetragener Betrag vorhanden
+const jpHaken = k => k?.pausch?.jp_anzeigen === true || (k?.pausch?.jp_anzeigen === undefined && nnum(k?.hon?.jahrespauschale) !== null);
 // Jahrespauschale(n) für die Kundenübersicht – nur eigene Kunden mit Haken „in der Übersicht anzeigen“
 function jpAnzeige(k){
-  if(!k || k.auftraggeber === "strober" || !k.pausch?.jp_anzeigen) return null;
+  if(!k || k.auftraggeber === "strober" || !jpHaken(k)) return null;
   const p = k.pausch, t = [];
   if(nnum(k.hon?.jahrespauschale) !== null) t.push(`Jahrespauschale ${fmtEur(k.hon.jahrespauschale)}`);
   for(const [key,, kurz] of PAUSCH_FELDER) if(p[key]?.betrag !== "" && p[key]?.betrag != null) t.push(`${kurz} ${fmtEur(p[key].betrag)}${key === "gb_monat" ? " je Monat" : ""}${p[key].angebot ? ` (Angebot ${p[key].angebot})` : ""}`);
@@ -226,7 +228,8 @@ function kundeToRow(k){
     kundenarten: ag === "eigen" ? (k.kundenarten || []).filter(a => EIGEN_ART[a]) : [],
     hon_individuell_betrag:nnum(k.honInd?.betrag), hon_individuell_art:k.honInd?.art||"", hon_individuell_text:k.honInd?.text||""};
   for(const key of HON_ALL) r["hon_"+key] = erlaubt.has(key) ? nnum(k.hon?.[key]) : null;
-  if(kunde21Da || !pauschLeer(k.pausch)) r.pauschalen = ag === "eigen" && !pauschLeer(k.pausch) ? k.pausch : {};
+  if(kunde21Da) r.pauschalen = ag === "eigen" ? (k.pausch || {}) : {};
+  else if(ag === "eigen" && !pauschLeer(k.pausch)) r.pauschalen = k.pausch;
   return r;
 }
 // Zweiter Bericht (SQL-Erweiterung 17): Spalten nur senden, wenn die Datenbank sie kennt oder ein Wert eingetragen ist
@@ -1116,10 +1119,10 @@ function openTermin(id, presetKunde, entwurf, nachSpeichern){
 
 function honorFields(ag, art, hon, jpAnz){
   return honFelder(ag, art).map(([key,label]) => {
-    const f = field("h_"+key, label, fmtEdit(hon?.[key]), "text", 'inputmode="decimal" placeholder="' + (key==="km" ? "0,65" : key==="bericht_prozent" ? "25" : "0,00") + '"');
-    if(!(ag === "eigen" && key === "jahrespauschale")) return f;
-    // Jahrespauschale: Haken = in der Kundenübersicht anzeigen (orange)
-    return f.replace(/<\/div>\s*$/, `<label class="chk jp-chk" for="h_jp_anz"><input type="checkbox" id="h_jp_anz" ${jpAnz ? "checked" : ""} ${canWrite() ? "" : "disabled"}> in der Kundenübersicht anzeigen</label></div>`).replace('class="field', 'class="field jp-feld');
+    // Jahrespauschale (eigene Kunden): nur ein Haken – erscheint dann orange in der Kundenübersicht
+    if(ag === "eigen" && key === "jahrespauschale"){ const alt = nnum(hon?.[key]);
+      return `<div class="field jp-feld"><span class="lab">Jahrespauschale</span><label class="chk jp-chk" for="h_jp_anz"><input type="checkbox" id="h_jp_anz" ${jpAnz ? "checked" : ""} ${canWrite() ? "" : "disabled"}> vereinbart – in der Kundenübersicht anzeigen</label>${alt !== null ? `<span class="jp-alt">Bisher eingetragen: ${esc(fmtEur(alt))}</span>` : ""}</div>`; }
+    return field("h_"+key, label, fmtEdit(hon?.[key]), "text", 'inputmode="decimal" placeholder="' + (key==="km" ? "0,65" : key==="bericht_prozent" ? "25" : "0,00") + '"');
   }).join("");
 }
 
@@ -1134,7 +1137,7 @@ function openKunde(id, opts){
   let ag = k.auftraggeber === "strober" ? "strober" : "eigen";
   let art = STROBER_ART[k.stroberArt] ? k.stroberArt : "";
   const honDraft = {...(k.hon || {})};
-  let jpAnz = !!k.pausch?.jp_anzeigen;
+  let jpAnz = jpHaken(k);
   const vorbelegen = () => { for(const src of [HON_STANDARD[ag], ag === "strober" ? HON_STANDARD[art] : null]) for(const [key, v] of Object.entries(src || {})) if(honDraft[key] === "" || honDraft[key] == null) honDraft[key] = v; };
   // Beim Umschalten: Standardwerte der bisherigen Auswahl entfernen, selbst eingetragene Werte behalten
   const standardEntfernen = (altAg, altArt) => { for(const src of [HON_STANDARD[altAg], altAg === "strober" ? HON_STANDARD[altArt] : null]) for(const [key, v] of Object.entries(src || {})) if(nnum(honDraft[key]) === v) honDraft[key] = ""; };
@@ -1299,7 +1302,7 @@ function openKunde(id, opts){
       const papNr = $("#hpp_nr").value.trim(); if(papAn && papNr) pap.angebot = papNr;
       if(papAn && !PAPIERE.some(([key]) => pap[key])){ toast("Bitte bei den Beförderungspapieren mindestens ADR, IATA-DGR oder IMDG-Code wählen – oder den Haken „vereinbart“ entfernen"); $("#hpp_adr").focus(); return; }
       if(Object.keys(pap).length) pausch.papiere = pap;
-      if($("#h_jp_anz")?.checked) pausch.jp_anzeigen = true;
+      if($("#h_jp_anz")) pausch.jp_anzeigen = $("#h_jp_anz").checked;
     }
     const model = {name, ansprechpartner: $("#k_ap").value.trim(), telefon: $("#k_tel").value.trim(), mobil: $("#k_mobil").value.trim(), email: $("#k_mail").value.trim(),
       ansprechpartner2: $("#k_ap2").value.trim(), telefon2: $("#k_tel2").value.trim(), mobil2: $("#k_mobil2").value.trim(), lieferantennr: $("#k_lfnr").value.trim(), entfernungKm: $("#k_entf").value.trim(), email2: $("#k_mail2").value.trim(),

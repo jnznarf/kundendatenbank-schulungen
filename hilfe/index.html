@@ -536,7 +536,7 @@ a.ref{color:var(--sp);border-bottom:.2mm solid #9db2d8}
   <tr><td>E-Mail bleibt im Postfach, in der App steht ein Fehler</td><td>Die E-Mail wurde im Postfach schon verschoben oder gelöscht.</td><td>Unbedenklich – im Mailprogramm prüfen und ggf. von Hand verschieben.</td></tr>
   <tr><td>Am Mac kommt beim PDF keine Ordnerauswahl</td><td>Safari speichert ohne Nachfrage in „Downloads“.</td><td>Safari → Einstellungen → Allgemein → „Für jeden Download fragen“. Oder das PDF aus „Downloads“ in den Kundenordner ziehen.</td></tr>
   <tr><td>Fenster „Sicherheit“: „Noch keine Sicherung erfolgt“ oder Fehler</td><td>Sicherungs-Funktion fehlt oder ist gestört.</td><td>Screenshot an Claude. Die Funktion heißt in Supabase <code>quick-service</code> (Edge Functions).</td></tr>
-  <tr><td>In Apple Mail gelöschte oder verschobene E-Mail bleibt in der App unverändert</td><td>Abruf-Funktion noch nicht auf Version 27.01.5 aktualisiert, die E-Mail hat keine Message-ID, oder mehr als 25 E-Mails waren auf einmal verschwunden (Schutz – Hinweis im E-Mail-Reiter).</td><td>Funktion <code>smart-endpoint</code> mit <code>index.ts</code>, <code>mailfilter.js</code> und <code>postfachabgleich.js</code> aktualisieren. Beim Schutz-Hinweis prüfen, ob ein Ordner umbenannt wurde; sonst Screenshot an Claude.</td></tr>
+  <tr><td>In Apple Mail gelöschte oder verschobene E-Mail bleibt in der App unverändert</td><td>Abruf-Funktion noch nicht auf Version 27.01.6 aktualisiert, die E-Mail hat keine Message-ID, oder mehr als 25 E-Mails waren auf einmal verschwunden (Schutz – Hinweis im E-Mail-Reiter).</td><td>Funktion <code>smart-endpoint</code> mit <code>index.ts</code>, <code>mailfilter.js</code> und <code>postfachabgleich.js</code> aktualisieren. Beim Schutz-Hinweis prüfen, ob ein Ordner umbenannt wurde; sonst Screenshot an Claude.</td></tr>
   <tr><td>„⚑ wird in Apple Mail markiert“ bleibt stehen</td><td>Abruf-Funktion noch nicht aktualisiert, oder die E-Mail wurde in Apple Mail in einen anderen Ordner verschoben.</td><td>Schritt 10 der Einrichtung (Funktion <code>smart-endpoint</code> aktualisieren). Verschobene E-Mails werden nicht markiert.</td></tr>
   <tr><td>„Bearbeitet von ist noch nicht eingerichtet“</td><td>SQL-Erweiterung 16 fehlt.</td><td><code>supabase-erweiterung-16.sql</code> ausführen.</td></tr>
   <tr><td>„Für den 2. Bericht fehlt noch die Datenbank-Erweiterung“</td><td>SQL-Erweiterung 17 fehlt.</td><td><code>supabase-erweiterung-17.sql</code> ausführen.</td></tr>
@@ -653,7 +653,7 @@ a.ref{color:var(--sp);border-bottom:.2mm solid #9db2d8}
 <div class="e"><a href="#zweifaktor"><span class="w">2FA → Zwei-Faktor</span></a><span><a href="#zweifaktor" class="pg" data-ziel="zweifaktor"></a> <a href="#faq1" class="pg" data-ziel="faq1"></a></span></div>
 <div class="e"><a href="#zweifaktor"><span class="w">Zwei-Faktor-Anmeldung</span></a><span><a href="#zweifaktor" class="pg" data-ziel="zweifaktor"></a> <a href="#faq1" class="pg" data-ziel="faq1"></a></span></div>
 </div>
-<p class="foot-note">Stand: Januar 2027, App-Version 27.01.5 · Supabase und GitHub ändern ihre Oberflächen gelegentlich. Heißt ein Menüpunkt anders als hier beschrieben, schicken Sie Claude einen Screenshot.</p>
+<p class="foot-note">Stand: Januar 2027, App-Version 27.01.6 · Supabase und GitHub ändern ihre Oberflächen gelegentlich. Heißt ein Menüpunkt anders als hier beschrieben, schicken Sie Claude einen Screenshot.</p>
 
 <script src="hilfe.js"></script>
 </body>
