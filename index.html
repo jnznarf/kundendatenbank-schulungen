@@ -374,6 +374,61 @@ a.btn{text-decoration:none;color:inherit}
 .dok-t-titel{font-weight:650;font-size:16px;padding:14px 16px 0}
 .dok-termin .dok-text{border-top:1px solid var(--line);border-radius:0 0 10px 10px}
 .dok-bild{padding:12px;text-align:center}.dok-bild img{max-width:100%;height:auto}
+
+/* Hotel: Kosten, Klärungsbedarf und Kalkulation */
+.hdok-h .hdok-lesen{margin-left:auto}
+.hb-inkl .chk{min-height:42px;display:flex;align-items:center}
+.hb-kosten{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:14px;padding:8px 12px;background:var(--surface-2);border-radius:8px}
+.neg{color:var(--bad)}.pos{color:var(--ok)}
+.modal.modal-breit{max-width:1180px}
+.ha-filter{flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:14px}
+.ha-f{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted)}
+.ha-f select,.ha-f input{width:auto;min-height:38px}
+.ha-eur{display:inline-flex;align-items:center;gap:6px;color:var(--fg)}
+.ha-eur input{width:90px;text-align:right}
+.ha-stats{grid-template-columns:repeat(auto-fit,minmax(138px,1fr))}
+.ha-stats .stat{cursor:default}
+.ha-stats .stat .k{font-size:13px;color:var(--muted)}
+.ha-stats .stat b{font-family:var(--f-mono);font-size:22px;font-weight:550;line-height:1.2}
+.ha-stats .stat small{font-size:12px;color:var(--muted)}
+.ha-stats .st-bad b{color:var(--bad)}.ha-stats .st-ok b{color:var(--ok)}.ha-stats .st-warn b{color:var(--warn)}
+.ha-h{margin:18px 0 8px;font-size:16px}
+.ha-diagramm{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:10px 10px 6px}
+.hd{width:100%;height:auto;display:block;overflow:visible}
+.hd-grid{stroke:var(--line);stroke-width:1}
+.hd-achse{fill:var(--muted);font-size:11px;font-family:var(--f-body)}
+.hd-b rect:first-child{fill:var(--sp)}
+.hd-b.ueber rect:first-child{fill:var(--bad)}
+.hd-b .hd-hit{fill:transparent}
+.hd-b:hover rect:first-child,.hd-b:focus rect:first-child{opacity:.8}
+.hd-b:focus{outline:none}
+.hd-pausch{stroke:var(--ok);stroke-width:2;stroke-dasharray:6 4}
+.hd-trend{stroke:var(--fg);stroke-width:2}
+.hd-fort{stroke:var(--fg);stroke-width:2;stroke-dasharray:2 4;stroke-linecap:round}
+.hd-fp{fill:var(--surface);stroke:var(--fg);stroke-width:2}
+.hd-lab{fill:var(--fg);font-size:12px;font-weight:600;font-family:var(--f-body);paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round}
+.hd-lab-p{fill:var(--ok)}
+.hd-legende{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--muted);padding:6px 4px 2px}
+.hd-legende i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.hd-legende .l-b{background:var(--sp)}.hd-legende .l-u{background:var(--bad)}
+.hd-legende .l-p{height:0;border-top:2px dashed var(--ok);border-radius:0;vertical-align:3px}
+.hd-legende .l-t{height:0;border-top:2px solid var(--fg);border-radius:0;vertical-align:3px}
+.hd-legende .l-f{height:0;border-top:2px dotted var(--fg);border-radius:0;vertical-align:3px}
+.ha-fort{margin-top:10px}
+.ha-per .ha-fortz td{color:var(--muted);font-style:italic}
+.ha-liste td{vertical-align:top}
+.ha-liste tr.storno td{opacity:.55}
+.ha-kl{min-width:190px}.ha-kl .chip{margin:0 4px 4px 0;white-space:normal;text-align:left}
+.ha-ohne{margin-bottom:10px}
+.ha-modal .tablebox{overflow-x:auto}
+@media print{
+  body.druck-ha > *:not(#modalRoot){display:none!important}
+  body.druck-ha #modalRoot .overlay{position:static;background:none;padding:0;display:block;overflow:visible}
+  body.druck-ha #modalRoot .modal{max-width:none;box-shadow:none;border:0}
+  body.druck-ha .modal-f,body.druck-ha .modal-h .x,body.druck-ha .ha-filter .chk{display:none!important}
+  body.druck-ha .ha-liste th,body.druck-ha .ha-liste td{font-size:10px;padding:4px}
+  body.druck-ha .tablebox{overflow:visible}
+}
 </style>
 </head>
 <body>

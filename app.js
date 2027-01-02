@@ -7,7 +7,7 @@
 
 // Versionsnummer der App: Jahr.Version.Update (z. B. 26.12.01) – bei jeder Veröffentlichung
 // zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "27.01.2";
+const APP_VERSION = "27.01.3";
 // Aus dem GCF-Portal geöffnet (Adresse mit ?von=portal)? Dann führt „Abmelden“ zurück zur Portalansicht.
 // Der Merker gilt nur für diese Registerkarte; Aufrufe ohne Portal melden sich wie bisher ab.
 const PORTAL = "https://jnznarf.github.io/portal/", VON_PORTAL_KEY = "kdb_von_portal";
@@ -236,7 +236,7 @@ function terminToRow(t){ return {
 
 /* ---------- Hotelliste, Hotelpräferenz und Buchungsweg (SQL-Erweiterung 19) ---------- */
 const BUCHUNGSWEGE = ["Direktbuchung beim Hotel", "Booking.com", "HRS", "Expedia", "hotel.de", "Anderes Buchungsportal"];
-let hotelliste = new Map(), hotellisteDa = false, hotel19Da = false;
+let hotelliste = new Map(), hotellisteDa = false, hotel19Da = false, hotel20Da = false;
 // Spalten nur senden, wenn die Datenbank sie kennt oder etwas gewählt ist
 const hotelSpalten = (hid, weg, wegSpalte) => (hotel19Da || hid || weg) ? {hotel_id: hid || null, [wegSpalte]: weg || ""} : {};
 function rowToHotelStamm(r){ return {id:r.id, name:r.name||"", ort:r.ort||"", adresse:r.adresse||"", telefon:r.telefon||"", email:r.email||"",
@@ -247,6 +247,8 @@ const hotelStammName = h => h ? [h.name, h.ort].filter(Boolean).join(", ") : "";
 const hotelListeSortiert = () => [...hotelliste.values()].sort((a,b) => (a.name||"").localeCompare(b.name||"", "de") || (a.ort||"").localeCompare(b.ort||"", "de"));
 const sicherLink = u => /^https?:\/\//i.test(u || "") ? u : (/^[\w.-]+\.[a-z]{2,}(\/|$)/i.test(u || "") ? "https://" + u : "");
 const SQL19_TEXT = "Für Hotelliste, Hotelpräferenz und Reservierungen fehlt noch die Datenbank-Erweiterung (SQL-Schritt 19).";
+const SQL20_TEXT = "Für Frühstück, Parken und die Kalkulation fehlt noch die Datenbank-Erweiterung (SQL-Schritt 20).";
+const istSql20Fehler = e => /fruehstueck|parken|quelle/i.test(e?.message || "");
 const istSql19Fehler = e => /hotel_id|hotel_buchungsweg|buchungsweg|hotelliste|bucket not found|row-level security/i.test(e?.message || "");
 function hotelOptionen(hid){
   return `<option value="">– kein Hotel gewählt –</option>${hotelListeSortiert().map(h => `<option value="${esc(h.id)}" ${h.id===hid?"selected":""}>${esc(hotelStammName(h))}</option>`).join("")}
@@ -327,10 +329,11 @@ function hotelWahlBinden(p, {onWahl} = {}){
       const q = $("#"+p+"_hquelle"); if(q){ q.textContent = hinweis || ""; q.hidden = !hinweis; } }
   };
 }
-function rowToHotel(r){ if(r && "hotel_id" in r) hotel19Da = true; return {id:r.id, terminId:r.termin_id, hotelId:r.hotel_id||"", buchungsweg:r.buchungsweg||"", hotel:r.hotel||"", adresse:r.adresse||"", telefon:r.telefon||"",
+function rowToHotel(r){ if(r && "hotel_id" in r) hotel19Da = true; if(r && "fruehstueck" in r) hotel20Da = true; return {fruehstueck:r.fruehstueck ?? "", fruehstueckInkl:!!r.fruehstueck_inkl, parken:r.parken ?? "", quelle:r.quelle || "",id:r.id, terminId:r.termin_id, hotelId:r.hotel_id||"", buchungsweg:r.buchungsweg||"", hotel:r.hotel||"", adresse:r.adresse||"", telefon:r.telefon||"",
   anreise:r.anreise||"", abreise:r.abreise||"", buchungsnr:r.buchungsnr||"", preis:r.preis ?? "", status:r.status||"offen", notizen:r.notizen||"", stamp:r.geaendert_am}; }
 function hotelToRow(h){ return {termin_id:h.terminId, hotel:h.hotel||"", adresse:h.adresse||"", telefon:h.telefon||"", anreise:nz(h.anreise), abreise:nz(h.abreise),
-  buchungsnr:h.buchungsnr||"", preis:nnum(h.preis), status:h.status||"offen", notizen:h.notizen||"", ...hotelSpalten(h.hotelId, h.buchungsweg, "buchungsweg")}; }
+  buchungsnr:h.buchungsnr||"", preis:nnum(h.preis), status:h.status||"offen", notizen:h.notizen||"", ...hotelSpalten(h.hotelId, h.buchungsweg, "buchungsweg"),
+  ...((hotel20Da || !leer(h.fruehstueck) || h.fruehstueckInkl || !leer(h.parken)) ? {fruehstueck:nnum(h.fruehstueck), fruehstueck_inkl:!!h.fruehstueckInkl, parken:nnum(h.parken), quelle:h.quelle||""} : {})}; }
 const hotelsFor = terminId => [...hotels.values()].filter(h => h.terminId === terminId);
 const tageBis = iso => iso ? Math.round((new Date(String(iso).slice(0,10)) - new Date(todayISO())) / 864e5) : null;
 // Hotel muss noch gebucht werden (Übernachtung nötig, keine gültige Buchung, Termin in der Zukunft)
@@ -382,7 +385,7 @@ function todosFor(t){
 const isOver = t => daysSince(t.datum) > UEBERFAELLIG_TAGE;
 
 /* ---------- Hilfen ---------- */
-function toast(msg){ document.querySelectorAll(".toast").forEach(x => x.remove()); const el = document.createElement("div"); el.className = "toast"; el.textContent = msg; document.body.appendChild(el); setTimeout(() => el.remove(), 2800); }
+function toast(msg, dauer = 2800){ document.querySelectorAll(".toast").forEach(x => x.remove()); const el = document.createElement("div"); el.className = "toast"; el.textContent = msg; document.body.appendChild(el); setTimeout(() => el.remove(), dauer); }
 function setStatus(html, bad){ $("#status").innerHTML = html ? `<div class="note ${bad?"bad":""}">${html}</div>` : ""; }
 function setLive(state){
   liveState = state;
@@ -638,7 +641,7 @@ function bindView(){
   if(view === "jahresberichte") bindJahresberichte();
   if(view === "emails") bindEmailView();
   v.querySelectorAll("[data-goto]").forEach(b => b.onclick = () => setView(b.dataset.goto));
-  if(view === "hotels"){ const nb = $("#hotelNeu"); if(nb) nb.onclick = () => openHotel(null, null);
+  if(view === "hotels"){ const nb = $("#hotelNeu"); if(nb) nb.onclick = () => openHotel(null, null); const ha = $("#hotelAusw"); if(ha) ha.onclick = openHotelAuswertung;
     const ns = $("#hotelStammNeu"); if(ns) ns.onclick = () => openHotelStamm(null); v.querySelectorAll("[data-hstamm]").forEach(el => { el.onclick = () => openHotelStamm(el.dataset.hstamm); el.onkeydown = e => { if(e.key === "Enter") openHotelStamm(el.dataset.hstamm); }; }); v.querySelectorAll("[data-hfilter]").forEach(b => b.onclick = () => { ui.hfilter = b.dataset.hfilter; render(); }); }
 }
 
@@ -801,20 +804,17 @@ function openTermin(id, presetKunde, entwurf, nachSpeichern){
       <fieldset id="hotel_box" ${t.hotelNoetig || (id && hotelsFor(id).length) ? "" : "hidden"}><legend>Hotelbuchung</legend>
         <div class="grid">${(() => { const kd = kunden.get(t.kundeId); const vonKunde = !t.hotelId && !t.hotelWeg && !!(kd?.hotelId || kd?.hotelWeg);
           return hotelWahlHtml("t", t.hotelId || kd?.hotelId || "", t.hotelWeg || kd?.hotelWeg || "", dis, {label: "Hotel", hinweis: vonKunde ? "· aus Kundenstammdaten" : ""}); })()}</div>
-        <div id="hotel_list" class="klist">${id && hotelsFor(id).length ? hotelsFor(id).map(h => `<div class="trow" data-th="${esc(h.id)}">
-          <div class="when">${h.anreise ? fmtDate(h.anreise) : "–"}<small>${h.abreise ? "bis " + fmtDate(h.abreise) : ""}</small></div>
-          <div class="what"><b>${esc(h.hotel || "Hotel")}</b><br><span>${esc([h.adresse, h.buchungsnr && "Nr. " + h.buchungsnr].filter(Boolean).join(" · "))}</span></div>
-          <div class="todos">${hotelChip(h.status)}</div></div>`).join("") : `<div class="tn-empty" style="padding:8px 12px">Noch keine Hotelbuchung eingetragen.</div>`}</div>
+        <div id="hotel_list" class="klist">${terminHotelListeHtml(id)}</div>
         <div class="tn-actions">
           ${canWrite() ? `<button class="btn small" type="button" id="h_neu">+ Hotelbuchung</button>` : ""}
           <button class="btn small" type="button" id="h_mail" title="Erinnerung per E-Mail versenden">✉️ Erinnerung Hotel per E-Mail</button>
         </div>
         <div class="hdok">
-          <div class="hdok-h"><span class="b2-titel">Hotelreservierungen</span><span class="opt">PDF, E-Mail (.eml, .msg), Word (.docx), Kalender (.ics)</span></div>
+          <div class="hdok-h"><span class="b2-titel">Hotelreservierungen</span><span class="opt">PDF, E-Mail (.eml, .msg), Word (.docx), Kalender (.ics)</span>${canWrite() && id ? `<button class="btn small hdok-lesen" type="button" id="hdok_lesen" title="Buchungsnummer, Preis, Frühstück, Parken usw. aus den abgelegten Dateien in die Hotelbuchung übernehmen">↻ Angaben übernehmen</button>` : ""}</div>
           <div id="hdok_list" class="klist hdok-list">${id ? `<div class="tn-empty">Wird geladen …</div>` : `<div class="tn-empty">Dateien können abgelegt werden, sobald der Termin gespeichert ist.</div>`}</div>
           ${canWrite() && id ? `<div class="hdok-drop" id="hdok_drop"><input type="file" id="hdok_file" class="vh" multiple accept="${DOK_ACCEPT}"><label for="hdok_file" class="btn small">📎 Reservierung ablegen</label><span class="hdok-tipp">oder Datei hierher ziehen</span></div>` : ""}
         </div>
-        <p class="er-hint">Ist eine Übernachtung nötig und noch nichts gebucht, erscheint ab 6 Wochen vor dem Termin ein Hinweis unter „Offene ToDos“ und im Reiter „Hotels“.</p>
+        <p class="er-hint">Eine abgelegte Reservierung legt die Hotelbuchung automatisch an (Status „gebucht“) und übernimmt Buchungsnummer, Zeitraum, Preis, Frühstück und Parken. Ist eine Übernachtung nötig und noch nichts gebucht, erscheint ab 6 Wochen vor dem Termin ein Hinweis unter „Offene ToDos“ und im Reiter „Hotels“.</p>
       </fieldset>
       <fieldset><legend>Rechnungslegung ${seg("rechnung", stOf(t,"rechnung"))}</legend>
         <div class="grid">${field("r_datum","Rechnungsdatum",t.rechnung?.datum,"date")}${field("r_nr","Rechnungs-Nr.",t.rechnung?.nummer)}${field("r_betrag","Betrag netto (€)",fmtEdit(t.rechnung?.betrag),"text",'inputmode="decimal" placeholder="0,00"')}${field("r_bez","Bezahlt am",t.rechnung?.bezahltAm,"date")}</div>
@@ -1012,7 +1012,8 @@ function openTermin(id, presetKunde, entwurf, nachSpeichern){
   // Hotelbuchung anlegen/öffnen: Termin vorher speichern, danach zurück zum Termin
   const zumHotel = hid => { if(!canWrite()){ if(hid) openHotel(hid, id, () => openTermin(id)); return; } $("#t_save").onclick(null, false, row => openHotel(hid, row.id, () => openTermin(row.id))); };
   if($("#h_neu")) $("#h_neu").onclick = () => zumHotel(null);
-  document.querySelectorAll("#hotel_list [data-th]").forEach(el => el.onclick = () => zumHotel(el.dataset.th));
+  terminHotelBinden = () => document.querySelectorAll("#hotel_list [data-th]").forEach(el => el.onclick = () => zumHotel(el.dataset.th));
+  terminHotelBinden();
   const segState = {bericht: stOf(t,"bericht"), bescheinigung: stOf(t,"bescheinigung"), rechnung: stOf(t,"rechnung"), univelop: stOf(t,"univelop")};
   const setSeg = (k,v) => { segState[k] = v; document.querySelectorAll(`[data-seg="${k}"] button`).forEach(b => b.setAttribute("aria-pressed", b.dataset.v === v)); };
   document.querySelectorAll("[data-seg]").forEach(s => s.querySelectorAll("button").forEach(b => b.onclick = () => setSeg(s.dataset.seg, b.dataset.v)));
@@ -1728,8 +1729,20 @@ function dokBinden(tid){
       n++;
     }
     drop?.classList.remove("laedt");
-    if(n) toast(n === 1 ? "Reservierung abgelegt" : `${n} Dateien abgelegt`);
+    if(n) toast(n === 1 ? "Reservierung abgelegt – Angaben werden ausgelesen …" : `${n} Dateien abgelegt – Angaben werden ausgelesen …`);
     zeichnen();
+    // Hotelbuchung anlegen bzw. ergänzen (nur mit Dateien, die sich lesen lassen)
+    if(n) await reservierungUebernehmen(tid, ok.slice(0, n).map(f => ({name: f.name, blob: f})));
+  };
+  // Bereits abgelegte Reservierungen erneut auswerten
+  const neuLesen = $("#hdok_lesen");
+  if(neuLesen) neuLesen.onclick = async () => {
+    neuLesen.disabled = true; neuLesen.textContent = "Wird ausgelesen …";
+    try {
+      const l = await dokeLaden(tid); const dateien = [];
+      for(const o of l){ const {data} = await sb.storage.from(DOK_BUCKET).download(dokPfad(tid, o.name)); if(data) dateien.push({name: dokAnzeige(o.name), blob: data}); }
+      if(!dateien.length) toast("Noch keine Reservierung abgelegt"); else await reservierungUebernehmen(tid, dateien);
+    } finally { if(neuLesen.isConnected){ neuLesen.disabled = false; neuLesen.textContent = "↻ Angaben übernehmen"; } }
   };
   const inp = $("#hdok_file");
   if(inp) inp.onchange = () => { const f = [...inp.files]; inp.value = ""; hochladen(f); };
@@ -1779,7 +1792,11 @@ function openHotel(hid, terminId, zurueck, kundeFilter){
         ${field("hb_nr","Buchungsnummer",h.buchungsnr)}
         ${field("hb_an","Anreise",h.anreise,"date")}
         ${field("hb_ab","Abreise",h.abreise,"date")}
-        ${field("hb_preis","Preis (€)",fmtEdit(h.preis),"text",'inputmode="decimal" placeholder="0,00"')}
+        ${field("hb_preis","Zimmerpreis gesamt (€)",fmtEdit(h.preis),"text",'inputmode="decimal" placeholder="0,00"')}
+        ${field("hb_fr","Frühstück gesamt (€)",fmtEdit(h.fruehstueck),"text",`inputmode="decimal" placeholder="0,00" ${h.fruehstueckInkl ? "disabled" : ""}`)}
+        <div class="field hb-inkl"><label>&nbsp;</label><label class="chk" for="hb_frinkl"><input type="checkbox" id="hb_frinkl" ${h.fruehstueckInkl ? "checked" : ""} ${dis}> Frühstück im Zimmerpreis enthalten</label></div>
+        ${field("hb_park","Parken gesamt (€)",fmtEdit(h.parken),"text",'inputmode="decimal" placeholder="0,00 = kostenlos"')}
+        <div class="field wide"><div class="hb-kosten" id="hb_kosten"></div></div>
         <div class="field"><label for="hb_status">Status</label><select id="hb_status" ${dis}>${Object.entries(HOTEL_STATUS).map(([v,l]) => `<option value="${v}" ${h.status===v?"selected":""}>${l}</option>`).join("")}</select></div>
         <div class="field wide"><label for="hb_notiz">Notizen</label><textarea id="hb_notiz" ${dis}>${esc(h.notizen||"")}</textarea></div>
       </div>
@@ -1796,6 +1813,15 @@ function openHotel(hid, terminId, zurueck, kundeFilter){
     const hid = tt?.hotelId || kk?.hotelId || "", weg = tt?.hotelWeg || kk?.hotelWeg || ""; if(!hid && !weg) return;
     hbHotel.vorgabe(hid, weg, tt?.hotelId ? "· aus dem Termin" : "· aus Kundenstammdaten");
     const hs = hotelliste.get(hid); if(hs && !$("#hb_hotel").value.trim()){ $("#hb_hotel").value = hs.name; $("#hb_adresse").value = [hs.adresse, hs.ort].filter(Boolean).join(", "); $("#hb_tel").value = hs.telefon || ""; } });
+  // Kosten je Nacht und Deckung durch die Pauschale laufend anzeigen
+  const kostenZeigen = () => { const el = $("#hb_kosten"); if(!el) return;
+    const k = hotelKosten({anreise: $("#hb_an").value, abreise: $("#hb_ab").value, preis: nnum($("#hb_preis").value) ?? "", fruehstueck: nnum($("#hb_fr").value) ?? "", fruehstueckInkl: $("#hb_frinkl").checked, parken: nnum($("#hb_park").value) ?? ""});
+    el.innerHTML = k.proNacht === null ? `<span class="opt">Kosten je Nacht: Zimmerpreis, Anreise und Abreise eintragen.</span>`
+      : `<b>${k.n} ${k.n === 1 ? "Nacht" : "Nächte"} · ${fmtEur(k.proNacht)} je Nacht</b> <span class="opt">(Zimmer ${fmtEur(k.zimmerNacht)}${k.frNacht !== null ? ", Frühstück " + fmtEur(k.frNacht) : $("#hb_frinkl").checked ? ", Frühstück inkl." : ""}${k.pkNacht !== null ? ", Parken " + fmtEur(k.pkNacht) : ""})</span>
+        <span class="chip ${k.deckung < 0 ? "c-over" : "c-erledigt"}">${k.deckung < 0 ? "Unterdeckung" : "Überdeckung"} ${fmtEur(Math.abs(k.deckung))} bei ${fmtEur(hotelPauschale())} Pauschale</span>`; };
+  ["hb_an","hb_ab","hb_preis","hb_fr","hb_park","hb_frinkl"].forEach(i => $("#"+i)?.addEventListener("input", kostenZeigen));
+  $("#hb_frinkl")?.addEventListener("change", () => { $("#hb_fr").disabled = $("#hb_frinkl").checked || !canWrite(); if($("#hb_frinkl").checked) $("#hb_fr").value = ""; kostenZeigen(); });
+  kostenZeigen();
   $("#hb_cancel").onclick = zu;
   $("#modalRoot").querySelector(".x").onclick = zu;
   const del = $("#hb_del");
@@ -1811,15 +1837,20 @@ function openHotel(hid, terminId, zurueck, kundeFilter){
     if(!tid){ toast("Bitte einen Termin wählen"); $("#hb_termin").focus(); return; }
     const preis = $("#hb_preis").value.trim();
     if(preis && nnum(preis) === null){ toast("Bitte den Preis als Zahl eingeben, z. B. 129,00"); $("#hb_preis").focus(); return; }
+    for(const [i, l] of [["hb_fr","Frühstück"],["hb_park","Parken"]]) if($("#"+i).value.trim() && nnum($("#"+i).value) === null){ toast(`Bitte ${l} als Zahl eingeben, z. B. 15,00`); $("#"+i).focus(); return; }
+    // Buchungsnummer eingetragen = gebucht
+    if($("#hb_nr").value.trim() && ["offen","angefragt"].includes($("#hb_status").value)){ $("#hb_status").value = "gebucht"; toast("Buchungsnummer eingetragen – Status auf „gebucht“ gesetzt"); }
     if($("#hb_an").value && $("#hb_ab").value && $("#hb_ab").value < $("#hb_an").value){ toast("Die Abreise liegt vor der Anreise"); $("#hb_ab").focus(); return; }
     const model = {terminId: tid, hotel: $("#hb_hotel").value.trim(), adresse: $("#hb_adresse").value.trim(), telefon: $("#hb_tel").value.trim(),
       anreise: $("#hb_an").value, abreise: $("#hb_ab").value, buchungsnr: $("#hb_nr").value.trim(), preis, status: $("#hb_status").value, notizen: $("#hb_notiz").value.trim(),
-      hotelId: hbHotel.wert?.().hotelId || "", buchungsweg: hbHotel.wert?.().weg || ""};
+      hotelId: hbHotel.wert?.().hotelId || "", buchungsweg: hbHotel.wert?.().weg || "",
+      fruehstueck: $("#hb_frinkl").checked ? "" : $("#hb_fr").value.trim(), fruehstueckInkl: $("#hb_frinkl").checked, parken: $("#hb_park").value.trim(), quelle: h.quelle || ""};
     if(!model.hotel && hotelliste.get(model.hotelId)) model.hotel = hotelliste.get(model.hotelId).name;
     sv.disabled = true;
-    const res = await saveRow("hotelbuchungen", hid, hotelToRow(model), openDialog?.stamp, force);
+    const res = await hotelRowSpeichern(hid, hotelToRow(model), openDialog?.stamp, force);
     sv.disabled = false;
-    if(res.error){ toast(istSql19Fehler(res.error) ? SQL19_TEXT : errText(res.error)); return; }
+    if(res.ohne20) setTimeout(() => toast(SQL20_TEXT + " Frühstück und Parken wurden nicht gespeichert.", 6000), 3000);
+    if(res.error){ toast(istSql20Fehler(res.error) ? SQL20_TEXT : istSql19Fehler(res.error) ? SQL19_TEXT : errText(res.error)); return; }
     if(res.conflict){ showConflict(() => sv.onclick(null, true), () => { closeModal(); openHotel(hid, terminId, zurueck, kundeFilter); }); return; }
     hotels.set(res.row.id, rowToHotel(res.row));
     // Eine Buchung bedeutet: Übernachtung ist nötig
@@ -1828,6 +1859,344 @@ function openHotel(hid, terminId, zurueck, kundeFilter){
     saveSnapshot(); render(); toast(isNew ? "Hotelbuchung angelegt" : "Hotelbuchung gespeichert"); zu();
   };
 }
+
+/* ---------- Reservierungen auslesen → Hotelbuchung anlegen/ergänzen ----------
+ * Liest Text aus PDF, E-Mail (.eml/.msg samt Anhängen), Word und Kalenderdatei und sucht Buchungsnummer,
+ * An-/Abreise, Zimmerpreis, Frühstück und Parken. Fehlende Angaben einer vorhandenen Buchung werden ergänzt,
+ * sonst wird eine neue Buchung (Status „gebucht“) angelegt – damit verschwindet der Termin aus „Hotel noch zu buchen“.
+ */
+const R_MONATE = {jan:1,januar:1,january:1,feb:2,februar:2,february:2,"mär":3,maerz:3,"märz":3,mrz:3,mar:3,march:3,apr:4,april:4,mai:5,may:5,jun:6,juni:6,june:6,jul:7,juli:7,july:7,aug:8,august:8,sep:9,sept:9,september:9,okt:10,oktober:10,oct:10,october:10,nov:11,november:11,dez:12,dezember:12,dec:12,december:12};
+const MON_RE = "(Januar|January|Jan|Februar|February|Feb|März|Maerz|Mär|Mrz|March|Mar|April|Apr|Mai|May|Juni|June|Jun|Juli|July|Jul|August|Aug|September|Sept|Sep|Oktober|October|Okt|Oct|November|Nov|Dezember|December|Dez|Dec)";
+function isoAus(j, m, t){ j = +j; if(j < 100) j += 2000; m = +m; t = +t; if(!(j >= 2000 && j < 2100 && m >= 1 && m <= 12 && t >= 1 && t <= 31)) return "";
+  const d = new Date(Date.UTC(j, m - 1, t)); return d.getUTCDate() === t ? d.toISOString().slice(0,10) : ""; }
+// Alle Datumsangaben im Text mit Position
+function datenImText(s){
+  const erg = [], re = [
+    [/(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4}|\d{2})(?!\d)/g, m => isoAus(m[3], m[2], m[1])],
+    [/(\d{4})-(\d{2})-(\d{2})/g, m => isoAus(m[1], m[2], m[3])],
+    [/(\d{1,2})\/(\d{1,2})\/(\d{4})/g, m => isoAus(m[3], m[2], m[1])],
+    [new RegExp("(\\d{1,2})\\.?\\s+" + MON_RE + "\\.?,?\\s+(\\d{4})", "gi"), m => isoAus(m[3], R_MONATE[m[2].toLowerCase()], m[1])],
+    [new RegExp(MON_RE + "\\.?\\s+(\\d{1,2}),?\\s+(\\d{4})", "gi"), m => isoAus(m[3], R_MONATE[m[1].toLowerCase()], m[2])],
+  ];
+  for(const [r, f] of re) for(const m of s.matchAll(r)){ const iso = f(m); if(iso) erg.push({iso, i: m.index, ende: m.index + m[0].length}); }
+  return erg.sort((a,b) => a.i - b.i);
+}
+// Beträge: 1.234,56 · 1,234.56 · 129,00 · 129.- · 129 €
+function betragLesen(s){
+  s = String(s).replace(/\s/g, "").replace(/[,.]-$/, "");
+  if(/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(s) || /^\d+,\d{1,2}$/.test(s)) s = s.replace(/\./g, "").replace(",", ".");
+  else if(/^\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(s)) s = s.replace(/,/g, "");
+  const n = parseFloat(s); return isFinite(n) ? Math.round(n * 100) / 100 : null;
+}
+const BETRAG = "(?:(?:€|EUR)\\s?)?(\\d{1,3}(?:[.,]\\d{3})*(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?)(?:,-|\\.-)?\\s?(€|EUR|Euro)?";
+// Betrag nach einer Bezeichnung (im selben Satzteil)
+function betragNach(s, label, weite = 70){
+  const re = new RegExp(label, "gi"); let m;
+  while((m = re.exec(s))){
+    const rest = s.slice(m.index + m[0].length, m.index + m[0].length + weite).split(/\n\s*\n/)[0];
+    const r2 = rest.replace(/\d{1,2}\.\d{1,2}\.\d{2,4}/g, d => " ".repeat(d.length));
+    // gültige Beträge (mit € oder Nachkommastellen); steht ein „=“ davor, gilt das Ergebnis (z. B. „2 x 112,00 € = 224,00 €“)
+    const treffer = [...r2.matchAll(new RegExp(BETRAG, "gi"))].filter(b => b[2] || /(€|EUR)\s?$/i.test(r2.slice(Math.max(0, b.index - 4), b.index)) || /[.,]\d{2}\b/.test(b[1]));
+    const b = treffer.find(x => /=\s*(?:€|EUR)?\s*$/.test(r2.slice(0, x.index))) || treffer[0];
+    if(b){ const v = betragLesen(b[1]); if(v !== null && v < 100000) return {wert: v, nach: r2.slice(b.index + b[0].length, b.index + b[0].length + 30)}; }
+  }
+  return null;
+}
+const proEinheit = t => /^\s*(?:€|EUR)?\s*(?:\/|pro|je|per|p\.)\s*(?:Nacht|Tag|Übernachtung|night|day|Person|P\.)/i.test(t || "");
+function reservierungLesen(text, ics){
+  const s = String(text || "").replace(/\u00a0/g, " ").replace(/[ \t]+/g, " ");
+  const r = {};
+  // Buchungsnummer
+  const nrRe = /(?:Buchungs|Reservierungs|Bestätigungs|Auftrags|Confirmation|Booking|Reservation|Confirmation)[\s-]*(?:nummer|nr\.?|number|no\.?|code|id|#)\s*[:#]?\s*([A-Z0-9][A-Z0-9\-\/.]{2,29})/gi;
+  for(const m of s.matchAll(nrRe)){ const v = m[1].replace(/[.\-\/]+$/, ""); if(/\d/.test(v) && !/^\d{1,2}\.\d{1,2}\.\d{2,4}$/.test(v)){ r.buchungsnr = v; break; } }
+  // An- und Abreise
+  const daten = datenImText(s);
+  const datumNach = label => { const m = new RegExp(label, "i").exec(s); if(!m) return ""; const d = daten.find(x => x.i >= m.index && x.i - (m.index + m[0].length) < 80); return d?.iso || ""; };
+  r.anreise = datumNach("(?:Anreise|Ankunft|Check-?\\s?in|Arrival|Anreisetag)");
+  r.abreise = datumNach("(?:Abreise|Abfahrt|Check-?\\s?out|Departure|Abreisetag)");
+  if(!r.anreise || !r.abreise){ // Zeitraum „09.03.2027 – 10.03.2027“ bzw. „vom … bis …“
+    for(let i = 0; i + 1 < daten.length; i++){ const zw = s.slice(daten[i].ende, daten[i+1].i);
+      if(/^\s*(?:-|–|—|bis|to|until)\s*$/i.test(zw) && daten[i+1].iso > daten[i].iso){ r.anreise ||= daten[i].iso; r.abreise ||= daten[i+1].iso; break; } }
+  }
+  if(ics?.length){ const e = ics[0]; if(e.start?.d && !r.anreise) r.anreise = isoLokal(e.start.d); if(e.ende?.d && !r.abreise) r.abreise = isoLokal(e.ende.d); }
+  const nm = /(\d{1,2})\s*(?:Nacht|Nächte|Naechte|Übernachtung(?:en)?|nights?)\b/i.exec(s); if(nm) r.naechte = +nm[1];
+  if(r.anreise && !r.abreise && r.naechte){ const d = new Date(r.anreise + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + r.naechte); r.abreise = d.toISOString().slice(0,10); }
+  if(r.abreise && r.anreise && r.abreise <= r.anreise) delete r.abreise;
+  const naechte = r.anreise && r.abreise ? Math.round((new Date(r.abreise) - new Date(r.anreise)) / 864e5) : (r.naechte || 1);
+  // Frühstück
+  if(/(?:inkl\.?|inklusive|mit|including|incl\.?)\s+Frühstück|Frühstück\s*(?:ist\s+)?(?:inkl|inklusive|enthalten|inbegriffen|included)|Übernachtung\s*(?:mit|\/|&|und)\s*Frühstück|breakfast\s+(?:is\s+)?included|including\s+breakfast|Bed\s*(?:&|and)\s*Breakfast/i.test(s)) r.fruehstueckInkl = true;
+  else { const f = betragNach(s, "(?:Frühstück|Fruehstueck|breakfast)"); if(f) r.fruehstueck = proEinheit(f.nach) ? Math.round(f.wert * naechte * 100) / 100 : f.wert; }
+  // Parken
+  const pRe = "(?:Parken|Parkplatz|Parkgebühr|Parkhaus|Tiefgarage|Garage|Stellplatz|parking)";
+  if(new RegExp(pRe + "[^\\n.]{0,40}(?:kostenlos|kostenfrei|gratis|inklusive|inkl\\.|free|included)|(?:kostenlos|kostenfrei|gratis|free)\\w*\\s+" + pRe, "i").test(s)) r.parken = 0;
+  else { const p = betragNach(s, pRe); if(p) r.parken = proEinheit(p.nach) ? Math.round(p.wert * naechte * 100) / 100 : p.wert; }
+  // Zimmerpreis (Gesamtbetrag)
+  for(const lab of ["(?:Gesamtpreis|Gesamtbetrag|Gesamtsumme|Gesamtkosten|Endbetrag|Reisepreis|Zu zahlender Betrag|Zu zahlen|Total price|Total amount|Grand total|Total)", "(?:Zimmerpreis|Übernachtungspreis|Preis für|Preis|Betrag|Summe|Price|Amount)"]){
+    const b = betragNach(s, lab, 60); if(b && b.wert > 0){ r.preis = b.wert; break; } }
+  if(r.preis == null){ const alle = [...s.matchAll(new RegExp(BETRAG, "gi"))].filter(m => m[2] || /(€|EUR)\s?$/i.test(s.slice(Math.max(0, m.index - 4), m.index))).map(m => betragLesen(m[1])).filter(v => v > 0 && v < 100000);
+    if(alle.length) r.preis = Math.max(...alle); }
+  // Frühstück/Parken nicht doppelt zählen, wenn sie im Gesamtbetrag stecken: Gesamtbetrag = Zimmerpreis
+  if(r.preis != null && r.fruehstueck != null && /(?:Gesamt|Total)[^\n]{0,40}(?:inkl|inklusive|including)[^\n]{0,30}Frühstück/i.test(s)){ r.fruehstueckInkl = true; delete r.fruehstueck; }
+  // Hotelname
+  const hm = /\b((?:Hotel|Gasthof|Gasthaus|Pension|Landhaus|Motel|Resort|Inn|Hostel|Boardinghouse)\b[^\n,:;|]{2,40})/.exec(s); if(hm) r.hotel = hm[1].trim().replace(/\s+(?:GmbH|Ihre|Your|vom|am|in)\b.*$/i, "");
+  if(/Stornierungsbestätigung|Buchung\s+(?:wurde\s+)?storniert|wurde\s+storniert|Reservierung\s+(?:wurde\s+)?storniert|cancellation confirmation|(?:has|have) been cancel+ed|booking cancel+ed/i.test(s)) r.storniert = true;
+  return r;
+}
+const isoLokal = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+// Text aus einer Datei (Anhänge von E-Mails werden mit gelesen)
+async function dateiText(name, blob, tiefe = 0){
+  const end = dokEndung(name), erg = {text: "", ics: [], von: ""};
+  try {
+    if(end === "pdf"){
+      const lib = await pdfjsLaden();
+      const doc = await lib.getDocument({data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false}).promise;
+      for(let i = 1; i <= Math.min(doc.numPages, 10); i++){ const tc = await (await doc.getPage(i)).getTextContent();
+        erg.text += tc.items.map(it => it.str + (it.hasEOL ? "\n" : " ")).join("") + "\n\n"; }
+    } else if(end === "eml" || end === "msg"){
+      const m = end === "eml" ? await emlLesen(blob) : await msgLesen(blob);
+      erg.von = m.von?.name || m.von?.email || "";
+      const html = m.html ? new DOMParser().parseFromString(m.html, "text/html").body?.innerText || new DOMParser().parseFromString(m.html, "text/html").body?.textContent || "" : "";
+      erg.text = [m.betreff, m.text || html].join("\n\n");
+      if(tiefe < 2) for(const a of m.anhaenge) if(a.daten && ["pdf","ics","docx","eml","msg"].includes(dokEndung(a.name))){
+        const x = await dateiText(a.name, new Blob([a.daten]), tiefe + 1); erg.text += "\n\n" + x.text; erg.ics.push(...x.ics); }
+    } else if(end === "docx"){
+      const mammoth = await bibLaden("mammoth", "mammoth.browser.min.js", "mammoth");
+      erg.text = (await mammoth.extractRawText({arrayBuffer: await blob.arrayBuffer()})).value || "";
+    } else if(["ics","ical","ifb","vcs"].includes(end)){
+      const t = await blob.text(); erg.ics = icsLesen(t);
+      erg.text = erg.ics.map(e => [e.titel, e.ort, e.text].filter(Boolean).join("\n")).join("\n\n");
+    }
+  } catch(e){ console.warn("Reservierung nicht lesbar:", name, e); }
+  return erg;
+}
+// Hotelbuchung speichern; fehlt SQL-Schritt 20, ohne Frühstück/Parken speichern (Hinweis folgt)
+async function hotelRowSpeichern(id, row, stamp, force){
+  let res = await saveRow("hotelbuchungen", id, row, stamp, force);
+  if(res.error && istSql20Fehler(res.error)){ const r2 = {...row}; ["fruehstueck","fruehstueck_inkl","parken","quelle"].forEach(k => delete r2[k]); res = await saveRow("hotelbuchungen", id, r2, stamp, force); res.ohne20 = !res.error; }
+  return res;
+}
+const HB_FELDER = {buchungsnr: "Buchungs-Nr.", anreise: "Anreise", abreise: "Abreise", preis: "Zimmerpreis", fruehstueck: "Frühstück", fruehstueckInkl: "Frühstück inklusive", parken: "Parken", hotel: "Hotel"};
+const leer = v => v === "" || v === null || v === undefined;
+// Dateien eines Termins auswerten und die Hotelbuchung anlegen bzw. ergänzen
+async function reservierungUebernehmen(tid, dateien){
+  const t = termine.get(tid); if(!t || !dateien.length || !canWrite()) return;
+  const r = {}, quellen = [];
+  for(const d of dateien){
+    const x = await dateiText(d.name, d.blob);
+    const e = reservierungLesen(x.text, x.ics); if(!e.hotel && x.von && /hotel|gasthof|pension|inn\b/i.test(x.von)) e.hotel = x.von;
+    if(Object.keys(e).length) quellen.push(d.name);
+    for(const [k, v] of Object.entries(e)) if(leer(r[k]) && !leer(v)) r[k] = v;
+  }
+  const aktiv = hotelsFor(tid).filter(h => h.status !== "storniert").sort((a,b) => (b.status === "gebucht") - (a.status === "gebucht"));
+  const h0 = aktiv[0];
+  if(r.storniert){
+    if(!h0){ toast("Die Datei ist eine Stornierung – es gibt keine aktive Hotelbuchung zu diesem Termin."); return; }
+    const res = await hotelRowSpeichern(h0.id, hotelToRow({...h0, status: "storniert", notizen: [h0.notizen, `Storniert laut „${dateien[0].name}“ (${fmtDate(todayISO())}).`].filter(Boolean).join("\n")}), h0.stamp, true);
+    if(res.error){ toast(errText(res.error)); return; }
+    hotels.set(res.row.id, rowToHotel(res.row)); saveSnapshot(); render(); terminHotelListeNeu(tid);
+    toast("Hotelbuchung auf „storniert“ gesetzt (laut Stornierungsbestätigung)"); return;
+  }
+  const kd = kunden.get(t.kundeId);
+  const hid = t.hotelId || kd?.hotelId || "", hs = hotelliste.get(hid);
+  const m = h0 ? {...h0} : {terminId: tid, hotelId: hid, buchungsweg: t.hotelWeg || kd?.hotelWeg || hs?.buchungsweg || "", hotel: hs?.name || "",
+    adresse: hs ? [hs.adresse, hs.ort].filter(Boolean).join(", ") : "", telefon: hs?.telefon || "", anreise: "", abreise: "", buchungsnr: "", preis: "", status: "gebucht", notizen: "", fruehstueck: "", fruehstueckInkl: false, parken: "", quelle: ""};
+  const uebernommen = [];
+  for(const k of Object.keys(HB_FELDER)){ if(leer(r[k])) continue;
+    if(k === "fruehstueckInkl"){ if(!m.fruehstueckInkl){ m.fruehstueckInkl = true; uebernommen.push(HB_FELDER[k]); } continue; }
+    if(leer(m[k])){ m[k] = r[k]; uebernommen.push(`${HB_FELDER[k]} ${["anreise","abreise"].includes(k) ? fmtDate(r[k]) : ["preis","fruehstueck","parken"].includes(k) ? fmtEur(r[k]) : r[k]}`); } }
+  if(!m.anreise){ const d = new Date(t.datum + "T12:00:00"); d.setDate(d.getDate() - 1); m.anreise = isoLokal(d); }
+  if(!m.abreise) m.abreise = t.datum;
+  const warGebucht = m.status === "gebucht";
+  if(m.status === "offen" || m.status === "angefragt") m.status = "gebucht";
+  m.quelle = [...new Set([...(m.quelle ? m.quelle.split("\n") : []), ...dateien.map(d => d.name)])].join("\n");
+  m.notizen = [m.notizen, `${fmtDate(todayISO())}: aus Reservierung „${dateien.map(d => d.name).join("“, „")}“ übernommen${uebernommen.length ? ": " + uebernommen.join(", ") : " (keine Angaben erkannt)"}.`].filter(Boolean).join("\n");
+  if(!hotel20Da){ const x = [m.fruehstueckInkl ? "Frühstück inklusive" : !leer(m.fruehstueck) ? "Frühstück " + fmtEur(m.fruehstueck) : "", !leer(m.parken) ? "Parken " + fmtEur(m.parken) : ""].filter(Boolean); if(x.length && !m.notizen.includes(x.join(", "))) m.notizen += `\n${x.join(", ")}`; }
+  const res = await hotelRowSpeichern(h0?.id || null, hotelToRow(m), h0?.stamp, true);
+  if(res.error){ toast(istSql19Fehler(res.error) ? SQL19_TEXT : "Hotelbuchung konnte nicht angelegt werden: " + errText(res.error)); return; }
+  hotels.set(res.row.id, rowToHotel(res.row));
+  if(!t.hotelNoetig){ const r2 = await sb.from("termine").update({hotel_noetig: true}).eq("id", tid).select(); if(r2.data?.[0]) applyTermin(r2.data[0]); }
+  saveSnapshot(); render(); terminHotelListeNeu(tid);
+  const was = h0 ? (warGebucht ? "Hotelbuchung ergänzt" : "Hotelbuchung auf „gebucht“ gesetzt") : "Hotelbuchung angelegt (gebucht)";
+  toast((uebernommen.length ? `${was} – übernommen: ${uebernommen.join(", ")}` : `${was} – aus der Datei ließen sich keine Angaben lesen, bitte in der Buchung ergänzen`) + (res.ohne20 ? ". Frühstück und Parken stehen in den Notizen (SQL-Schritt 20 fehlt)." : ""), 7000);
+}
+// Liste der Buchungen im offenen Terminfenster auffrischen
+let terminHotelBinden = null;
+function terminHotelListeHtml(id){
+  return id && hotelsFor(id).length ? hotelsFor(id).map(h => `<div class="trow" data-th="${esc(h.id)}">
+    <div class="when">${h.anreise ? fmtDate(h.anreise) : "–"}<small>${h.abreise ? "bis " + fmtDate(h.abreise) : ""}</small></div>
+    <div class="what"><b>${esc(h.hotel || "Hotel")}</b><br><span>${esc([h.adresse, h.buchungsnr && "Nr. " + h.buchungsnr, h.preis !== "" && h.preis != null ? fmtEur(h.preis) : ""].filter(Boolean).join(" · "))}</span></div>
+    <div class="todos">${hotelChip(h.status)}</div></div>`).join("") : `<div class="tn-empty" style="padding:8px 12px">Noch keine Hotelbuchung eingetragen.</div>`;
+}
+function terminHotelListeNeu(tid){ const l = $("#hotel_list"); if(!l || openDialog?.type !== "termin" || openDialog?.id !== tid) return; l.innerHTML = terminHotelListeHtml(tid); if(terminHotelBinden) terminHotelBinden(); }
+
+/* ---------- Kosten und Kalkulation der Hotelbuchungen ---------- */
+const PAUSCHALE_STANDARD = 150;
+const hotelPauschale = () => { const v = nnum(einstellungen.get("hotel_pauschale")); return v > 0 ? v : PAUSCHALE_STANDARD; };
+const naechteVon = h => h.anreise && h.abreise && h.abreise > h.anreise ? Math.round((new Date(h.abreise) - new Date(h.anreise)) / 864e5) : null;
+function hotelKosten(h, pauschale = hotelPauschale()){
+  const n = naechteVon(h), zimmer = leer(h.preis) ? null : +h.preis;
+  const fr = h.fruehstueckInkl ? 0 : (leer(h.fruehstueck) ? null : +h.fruehstueck), pk = leer(h.parken) ? null : +h.parken;
+  const gesamt = zimmer === null ? null : zimmer + (fr || 0) + (pk || 0);
+  const pro = v => v === null || !n ? null : v / n;
+  return {n, zimmer, fr, pk, gesamt, zimmerNacht: pro(zimmer), frNacht: pro(fr), pkNacht: pro(pk), proNacht: pro(gesamt),
+    pauschale: n ? pauschale * n : null, deckung: n && gesamt !== null ? pauschale * n - gesamt : null};
+}
+// Klärungsbedarf einer Buchung
+function hotelKlaerung(h, k, doks, pauschale){
+  const t = termine.get(h.terminId), g = [];
+  if(!t) g.push(["bad", "Termin fehlt oder wurde gelöscht"]);
+  if(t && t.status === "abgesagt" && h.status !== "storniert") g.push(["bad", "Termin abgesagt – Hotel noch nicht storniert"]);
+  if(h.status === "storniert") return g;
+  if(h.status !== "gebucht") g.push([t && tageBis(t.datum) <= HOTEL_VORLAUF_TAGE ? "bad" : "warn", `Status „${HOTEL_STATUS[h.status] || h.status}“ – Buchung bestätigen`]);
+  if(!h.buchungsnr) g.push(["warn", "Buchungsnummer fehlt"]);
+  if(k.zimmer === null) g.push(["warn", "Zimmerpreis fehlt"]);
+  if(!h.anreise || !h.abreise) g.push(["warn", "An- oder Abreise fehlt"]);
+  else if(k.n === null) g.push(["bad", "Abreise liegt nicht nach der Anreise"]);
+  if(t && h.anreise && h.anreise > t.datum) g.push(["bad", "Anreise nach dem Schulungstag"]);
+  if(t && h.abreise && h.abreise < t.datum) g.push(["bad", "Abreise vor dem Schulungstag"]);
+  if(!h.fruehstueckInkl && leer(h.fruehstueck)) g.push(["info", "Frühstück nicht angegeben (inklusive oder Betrag)"]);
+  if(leer(h.parken)) g.push(["info", "Parken nicht angegeben (0 = kostenlos)"]);
+  if(hotel20Da && h.terminId && doks && !doks.has(h.terminId)) g.push(["info", "Keine Reservierung abgelegt"]);
+  if(k.proNacht !== null && k.proNacht > pauschale) g.push(["warn", `Unterdeckung: ${fmtEur(k.proNacht)} je Nacht über der Pauschale`]);
+  if(hotelsFor(h.terminId).filter(x => x.status !== "storniert").length > 1) g.push(["warn", "Mehrere aktive Buchungen für diesen Termin"]);
+  return g;
+}
+// Perioden: Monat, Quartal, Jahr
+const periodeVon = (iso, art) => { const j = +iso.slice(0,4), m = +iso.slice(5,7); return art === "jahr" ? {key: j, label: String(j)} : art === "quartal" ? {key: j * 4 + Math.floor((m - 1) / 3), label: `Q${Math.floor((m - 1) / 3) + 1}/${String(j).slice(2)}`} : {key: j * 12 + m - 1, label: `${String(m).padStart(2,"0")}/${String(j).slice(2)}`}; };
+const periodeLabel = (key, art) => art === "jahr" ? String(key) : art === "quartal" ? `Q${key % 4 + 1}/${String(Math.floor(key / 4)).slice(2)}` : `${String(key % 12 + 1).padStart(2,"0")}/${String(Math.floor(key / 12)).slice(2)}`;
+function hotelPerioden(zeilen, art){
+  const map = new Map();
+  for(const z of zeilen){ if(z.k.proNacht === null) continue; const p = periodeVon(z.h.anreise, art);
+    const e = map.get(p.key) || {key: p.key, label: p.label, kosten: 0, naechte: 0, deckung: 0, anzahl: 0};
+    e.kosten += z.k.gesamt; e.naechte += z.k.n; e.deckung += z.k.deckung; e.anzahl++; map.set(p.key, e); }
+  return [...map.values()].sort((a,b) => a.key - b.key).map(e => ({...e, proNacht: e.kosten / e.naechte}));
+}
+// Lineare Trendlinie (gewichtet nach Nächten) und Fortschreibung
+function hotelTrend(per, art){
+  if(per.length < 3) return null;   // erst ab drei Perioden ist eine Trendlinie aussagekräftig
+  let sw = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
+  for(const p of per){ const w = p.naechte; sw += w; sx += w * p.key; sy += w * p.proNacht; sxx += w * p.key * p.key; sxy += w * p.key * p.proNacht; }
+  const nenner = sw * sxx - sx * sx; if(Math.abs(nenner) < 1e-9) return null;
+  const b = (sw * sxy - sx * sy) / nenner, a = (sy - b * sx) / sw, f = x => a + b * x;
+  const schritte = art === "jahr" ? 2 : art === "quartal" ? 4 : 6, letzte = per[per.length - 1].key;
+  return {f, steigung: b, fort: Array.from({length: schritte}, (_, i) => ({key: letzte + i + 1, label: periodeLabel(letzte + i + 1, art), wert: Math.max(0, f(letzte + i + 1))}))};
+}
+const aufFuenf = v => Math.ceil(v / 5) * 5;
+// Diagramm: Ø Kosten je Nacht pro Periode, Pauschale, Trend und Fortschreibung (SVG)
+function hotelDiagramm(per, trend, pauschale, art){
+  if(!per.length) return `<div class="empty">Für das Diagramm fehlen Buchungen mit Zimmerpreis, Anreise und Abreise.</div>`;
+  const alle = [...per.map(p => ({key: p.key, label: p.label})), ...(trend ? trend.fort : [])];
+  const min = alle[0].key, max = alle[alle.length - 1].key, spalten = max - min + 1;
+  const W = 720, H = 280, L = 52, R = 14, T = 16, B = 40, bw = (W - L - R) / spalten;
+  const werte = [...per.map(p => p.proNacht), pauschale, ...(trend ? trend.fort.map(f => f.wert) : [])];
+  const yMax = Math.max(50, Math.ceil(Math.max(...werte) * 1.15 / 25) * 25), y = v => T + (H - T - B) * (1 - Math.max(0, v) / yMax), x = key => L + (key - min + 0.5) * bw;
+  const ticks = []; for(let v = 0; v <= yMax; v += yMax > 200 ? 50 : 25) ticks.push(v);
+  const jede = Math.max(1, Math.ceil(spalten / 12));
+  const labels = []; for(let k = min; k <= max; k++) if((k - min) % jede === 0) labels.push(`<text class="hd-achse" x="${x(k)}" y="${H - B + 16}" text-anchor="middle">${esc(periodeLabel(k, art))}</text>`);
+  const balken = per.map(p => { const bx = x(p.key) - Math.min(28, bw * 0.6) / 2, bb = Math.min(28, bw * 0.6), top = y(p.proNacht);
+    return `<g class="hd-b${p.proNacht > pauschale ? " ueber" : ""}" tabindex="0"><rect x="${bx}" y="${top}" width="${bb}" height="${Math.max(0, H - B - top)}" rx="3"/><rect class="hd-hit" x="${x(p.key) - bw / 2}" y="${T}" width="${bw}" height="${H - T - B}"/>
+      <title>${esc(p.label)}: Ø ${fmtEur(p.proNacht)} je Nacht · ${p.naechte} Nächte · ${p.anzahl} Buchung${p.anzahl === 1 ? "" : "en"} · ${p.deckung >= 0 ? "Überdeckung" : "Unterdeckung"} ${fmtEur(Math.abs(p.deckung))}</title></g>`; }).join("");
+  let tr = "";
+  if(trend){ const x0 = per[0].key, x1 = per[per.length - 1].key, xe = trend.fort[trend.fort.length - 1].key;
+    tr = `<line class="hd-trend" x1="${x(x0)}" y1="${y(trend.f(x0))}" x2="${x(x1)}" y2="${y(trend.f(x1))}"/>
+      <line class="hd-fort" x1="${x(x1)}" y1="${y(trend.f(x1))}" x2="${x(xe)}" y2="${y(trend.f(xe))}"/>
+      ${trend.fort.map(f => `<circle class="hd-fp" cx="${x(f.key)}" cy="${y(f.wert)}" r="4.5"><title>Fortschreibung ${esc(f.label)}: ${fmtEur(f.wert)} je Nacht</title></circle>`).join("")}
+      <text class="hd-lab" x="${x(xe)}" y="${y(Math.max(0, trend.f(xe))) - 14}" text-anchor="end">Fortschreibung ${fmtEur(trend.f(xe))}</text>`; }
+  return `<svg class="hd" viewBox="0 0 ${W} ${H}" role="img" aria-label="Durchschnittliche Hotelkosten je Nacht pro ${art === "jahr" ? "Jahr" : art === "quartal" ? "Quartal" : "Monat"} mit Pauschale und Trend">
+    ${ticks.map(v => `<line class="hd-grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text class="hd-achse" x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v} €</text>`).join("")}
+    ${balken}
+    <line class="hd-pausch" x1="${L}" x2="${W - R}" y1="${y(pauschale)}" y2="${y(pauschale)}"/><text class="hd-lab hd-lab-p" x="${L + 4}" y="${y(pauschale) - 6}">Pauschale ${fmtEur(pauschale)}</text>
+    ${tr}${labels.join("")}</svg>
+    <div class="hd-legende"><span><i class="l-b"></i>Ø Kosten je Nacht</span><span><i class="l-u"></i>über der Pauschale</span><span><i class="l-p"></i>Pauschale</span>${trend ? `<span><i class="l-t"></i>Trend</span><span><i class="l-f"></i>Fortschreibung</span>` : ""}</div>`;
+}
+let hAusw = {art: "monat", jahr: "alle", nurKlaerung: false};
+async function openHotelAuswertung(){
+  const pauschale = hotelPauschale();
+  // Welche Termine haben abgelegte Reservierungen? (Ordner im Speicher)
+  let doks = null;
+  try { const {data, error} = await sb.storage.from(DOK_BUCKET).list("", {limit: 1000}); if(!error) doks = new Set((data || []).filter(o => o.id === null).map(o => o.name)); } catch(e){}
+  const zeichnen = () => {
+    const p = hotelPauschale();
+    const alle = [...hotels.values()].map(h => { const k = hotelKosten(h, p); return {h, t: termine.get(h.terminId), k, g: hotelKlaerung(h, k, doks, p)}; });
+    const jahre = [...new Set(alle.map(z => (z.h.anreise || z.t?.datum || "").slice(0,4)).filter(Boolean))].sort();
+    const imJahr = z => hAusw.jahr === "alle" || (z.h.anreise || z.t?.datum || "").startsWith(hAusw.jahr);
+    const zeilen = alle.filter(imJahr).sort((a,b) => (a.h.anreise || a.t?.datum || "").localeCompare(b.h.anreise || b.t?.datum || ""));
+    const aktiv = zeilen.filter(z => z.h.status !== "storniert");
+    // Termine mit Übernachtung, aber ohne Buchung
+    const ohne = [...termine.values()].filter(t => t.hotelNoetig && t.status !== "abgesagt" && !hotelsFor(t.id).some(h => h.status !== "storniert") && (hAusw.jahr === "alle" || t.datum.startsWith(hAusw.jahr)))
+      .sort((a,b) => a.datum.localeCompare(b.datum));
+    const bewertet = aktiv.filter(z => z.k.proNacht !== null);
+    const sum = (l, f) => l.reduce((s, z) => s + f(z), 0);
+    const naechte = sum(bewertet, z => z.k.n), kosten = sum(bewertet, z => z.k.gesamt), deckung = sum(bewertet, z => z.k.deckung);
+    const klaer = zeilen.filter(z => z.g.some(x => x[0] !== "info")).length + ohne.filter(t => t.datum >= todayISO()).length;
+    const per = hotelPerioden(bewertet, hAusw.art), trend = hotelTrend(per, hAusw.art);
+    const zeigen = hAusw.nurKlaerung ? zeilen.filter(z => z.g.length) : zeilen;
+    const eur = v => v === null ? "–" : fmtEur(v);
+    const box = $("#ha_inhalt"); if(!box) return;
+    box.innerHTML = `
+      <div class="stats ha-stats">
+        <div class="stat"><span class="k">Buchungen</span><b>${aktiv.length}</b><small>${bewertet.length} mit vollständigen Kosten</small></div>
+        <div class="stat"><span class="k">Nächte</span><b>${naechte}</b><small>Pauschale ${fmtEur(p)} je Nacht</small></div>
+        <div class="stat"><span class="k">Ø Kosten je Nacht</span><b>${naechte ? fmtEur(kosten / naechte) : "–"}</b><small>Zimmer, Frühstück, Parken</small></div>
+        <div class="stat ${deckung < 0 ? "st-bad" : "st-ok"}"><span class="k">${deckung < 0 ? "Unterdeckung" : "Überdeckung"}</span><b>${fmtEur(Math.abs(deckung))}</b><small>${naechte ? fmtEur(p * naechte) + " Pauschale − " + fmtEur(kosten) + " Kosten" : "keine Daten"}</small></div>
+        <div class="stat ${klaer ? "st-warn" : ""}"><span class="k">Klärungsbedarf</span><b>${klaer}</b><small>Buchungen/Termine mit offenen Punkten</small></div>
+      </div>
+      <h3 class="ha-h">Kalkulation · Entwicklung der Kosten je Nacht</h3>
+      <div class="ha-diagramm">${hotelDiagramm(per, trend, p, hAusw.art)}</div>
+      ${trend ? `<div class="note ha-fort"><b>Fortschreibung der notwendigen Pauschale:</b> ${trend.fort.map(f => `${esc(f.label)}: <b>${fmtEur(f.wert)}</b>`).join(" · ")}
+        <br>Trend ${trend.steigung >= 0 ? "+" : "−"}${fmtEur(Math.abs(trend.steigung))} je ${hAusw.art === "jahr" ? "Jahr" : hAusw.art === "quartal" ? "Quartal" : "Monat"}. ${Math.max(...trend.fort.map(f => f.wert)) > p
+          ? `Um die Kosten zu decken, wäre eine Pauschale von mindestens <b>${fmtEur(aufFuenf(Math.max(...trend.fort.map(f => f.wert))))}</b> je Nacht nötig.`
+          : `Die Pauschale von ${fmtEur(p)} reicht nach dem Trend aus (Reserve ${fmtEur(p - Math.max(...trend.fort.map(f => f.wert)))} je Nacht).`}</div>`
+        : `<p class="er-hint">Für Trendlinie und Fortschreibung werden Buchungen aus mindestens drei ${hAusw.art === "jahr" ? "Jahren" : hAusw.art === "quartal" ? "Quartalen" : "Monaten"} gebraucht.</p>`}
+      ${per.length ? `<div class="tablebox"><table class="t-hotel ha-per"><thead><tr><th>${hAusw.art === "jahr" ? "Jahr" : hAusw.art === "quartal" ? "Quartal" : "Monat"}</th><th class="num">Buchungen</th><th class="num">Nächte</th><th class="num">Kosten</th><th class="num">Ø je Nacht</th><th class="num">Pauschale</th><th class="num">Über-/Unterdeckung</th></tr></thead><tbody>
+        ${per.map(e => `<tr><td>${esc(e.label)}</td><td class="num">${e.anzahl}</td><td class="num">${e.naechte}</td><td class="num">${fmtEur(e.kosten)}</td><td class="num">${fmtEur(e.proNacht)}</td><td class="num">${fmtEur(p * e.naechte)}</td><td class="num ${e.deckung < 0 ? "neg" : "pos"}">${e.deckung < 0 ? "−" : "+"}${fmtEur(Math.abs(e.deckung))}</td></tr>`).join("")}
+        ${trend ? trend.fort.map(f => `<tr class="ha-fortz"><td>${esc(f.label)} <span class="sub">Fortschreibung</span></td><td class="num">–</td><td class="num">–</td><td class="num">–</td><td class="num">${fmtEur(f.wert)}</td><td class="num">${fmtEur(p)}</td><td class="num ${p - f.wert < 0 ? "neg" : "pos"}">${p - f.wert < 0 ? "−" : "+"}${fmtEur(Math.abs(p - f.wert))} je Nacht</td></tr>`).join("") : ""}
+      </tbody></table></div>` : ""}
+      <h3 class="ha-h">Hotelbuchungsliste${hAusw.nurKlaerung ? " · nur mit Klärungsbedarf" : ""}</h3>
+      ${ohne.length ? `<div class="note warn ha-ohne"><b>Übernachtung nötig, aber keine Buchung:</b> ${ohne.map(t => `<button class="link" type="button" data-hatermin="${esc(t.id)}">${fmtDate(t.datum)} ${esc(kName(t.kundeId))}</button>`).join(", ")}</div>` : ""}
+      ${zeigen.length ? `<div class="tablebox"><table class="t-hotel ha-liste"><thead><tr><th>Termin / Kunde</th><th>Hotel</th><th>Zeitraum</th><th class="num">Nächte</th><th class="num">Zimmer je Nacht</th><th class="num">Frühstück je Nacht</th><th class="num">Parken je Nacht</th><th class="num">Kosten je Nacht</th><th class="num">Über-/Unterdeckung</th><th>Klärungsbedarf</th></tr></thead><tbody>
+        ${zeigen.map(z => `<tr data-habuchung="${esc(z.h.id)}" tabindex="0" class="${z.h.status === "storniert" ? "storno" : ""}">
+          <td class="num">${z.t ? fmtDate(z.t.datum) : "–"}<span class="sub">${esc(z.t ? kName(z.t.kundeId) : "")}</span></td>
+          <td>${esc(z.h.hotel || "–")}<span class="sub">${esc([z.h.buchungsnr && "Nr. " + z.h.buchungsnr, HOTEL_STATUS[z.h.status]].filter(Boolean).join(" · "))}</span></td>
+          <td class="num">${z.h.anreise ? fmtDate(z.h.anreise) : "–"}${z.h.abreise ? "<br>– " + fmtDate(z.h.abreise) : ""}</td>
+          <td class="num">${z.k.n ?? "–"}</td><td class="num">${eur(z.k.zimmerNacht)}</td>
+          <td class="num">${z.h.fruehstueckInkl ? "inkl." : eur(z.k.frNacht)}</td><td class="num">${eur(z.k.pkNacht)}</td>
+          <td class="num"><b>${eur(z.k.proNacht)}</b></td>
+          <td class="num ${z.k.deckung === null ? "" : z.k.deckung < 0 ? "neg" : "pos"}">${z.k.deckung === null ? "–" : (z.k.deckung < 0 ? "−" : "+") + fmtEur(Math.abs(z.k.deckung))}</td>
+          <td class="ha-kl">${z.g.length ? z.g.map(([s, txt]) => `<span class="chip ${s === "bad" ? "c-over" : s === "warn" ? "c-offen" : "c-geplant"}">${esc(txt)}</span>`).join("") : `<span class="chip c-erledigt">in Ordnung</span>`}</td></tr>`).join("")}
+      </tbody></table></div>` : `<div class="empty">${hAusw.nurKlaerung ? "Keine Buchung mit Klärungsbedarf." : "Keine Hotelbuchungen im gewählten Zeitraum."}</div>`}
+      <p class="er-hint">Kosten je Nacht = (Zimmerpreis + Frühstück + Parken) ÷ Nächte. Über-/Unterdeckung = Pauschale × Nächte − Kosten. Stornierte Buchungen zählen nicht. Die Trendlinie ist nach Nächten gewichtet; die Fortschreibung setzt sie für die nächsten ${hAusw.art === "jahr" ? "2 Jahre" : hAusw.art === "quartal" ? "4 Quartale" : "6 Monate"} fort.</p>`;
+    $("#ha_jahr").innerHTML = `<option value="alle">Alle Jahre</option>${jahre.map(j => `<option value="${j}" ${hAusw.jahr === j ? "selected" : ""}>${j}</option>`).join("")}`;
+    box.querySelectorAll("[data-habuchung]").forEach(el => { const f = () => { closeModal(); openHotel(el.dataset.habuchung, null, openHotelAuswertung); }; el.onclick = f; el.onkeydown = e => { if(e.key === "Enter") f(); }; });
+    box.querySelectorAll("[data-hatermin]").forEach(el => el.onclick = () => { closeModal(); openTermin(el.dataset.hatermin); });
+    hAuswCsv = () => ["Termin;Kunde;Hotel;Buchungs-Nr.;Status;Anreise;Abreise;Nächte;Zimmer gesamt;Frühstück gesamt;Frühstück inkl.;Parken gesamt;Kosten gesamt;Kosten je Nacht;Pauschale gesamt;Über-/Unterdeckung;Klärungsbedarf"].concat(zeilen.map(z => [
+      z.t ? fmtDate(z.t.datum) : "", z.t ? kName(z.t.kundeId) : "", z.h.hotel, z.h.buchungsnr, HOTEL_STATUS[z.h.status] || z.h.status, z.h.anreise ? fmtDate(z.h.anreise) : "", z.h.abreise ? fmtDate(z.h.abreise) : "", z.k.n ?? "",
+      z.k.zimmer, z.h.fruehstueckInkl ? "" : z.k.fr, z.h.fruehstueckInkl ? "ja" : "", z.k.pk, z.k.gesamt, z.k.proNacht, z.k.pauschale, z.k.deckung, z.g.map(x => x[1]).join(" | ")]
+      .map(v => typeof v === "number" ? v.toFixed(2).replace(".", ",") : `"${String(v ?? "").replace(/"/g, '""')}"`).join(";")));
+  };
+  showModal(`
+    <div class="modal-h"><h2>Hotelbuchungen · Klärungsbedarf und Kalkulation</h2><button class="x" type="button" data-close aria-label="Schließen">×</button></div>
+    <div class="modal-b">
+      <div class="filters ha-filter">
+        <label class="ha-f">Zeitraum <select id="ha_jahr"></select></label>
+        <span class="seg segf" role="group" aria-label="Diagramm nach">${[["monat","Monat"],["quartal","Quartal"],["jahr","Jahr"]].map(([v,l]) => `<button type="button" data-haart="${v}" aria-pressed="${hAusw.art===v}">${l}</button>`).join("")}</span>
+        <label class="ha-f">Übernachtungspauschale <span class="ha-eur"><input id="ha_pausch" inputmode="decimal" value="${esc(fmtEdit(pauschale))}" ${canWrite() ? "" : "disabled"}> € je Nacht</span></label>
+        <label class="chk"><input type="checkbox" id="ha_nur" ${hAusw.nurKlaerung ? "checked" : ""}> nur mit Klärungsbedarf</label>
+      </div>
+      <div id="ha_inhalt"><div class="empty">Wird berechnet …</div></div>
+    </div>
+    <div class="modal-f"><button class="btn" type="button" id="ha_csv">⤓ Liste als CSV</button><div class="r"><button class="btn" type="button" id="ha_druck">🖨 Drucken / PDF</button><button class="btn primary" type="button" data-close>Schließen</button></div></div>`);
+  $("#modalRoot .modal").classList.add("modal-breit", "ha-modal");
+  $("#ha_jahr").onchange = e => { hAusw.jahr = e.target.value; zeichnen(); };
+  $("#ha_nur").onchange = e => { hAusw.nurKlaerung = e.target.checked; zeichnen(); };
+  document.querySelectorAll("[data-haart]").forEach(b => b.onclick = () => { hAusw.art = b.dataset.haart; document.querySelectorAll("[data-haart]").forEach(x => x.setAttribute("aria-pressed", x === b)); zeichnen(); });
+  $("#ha_pausch").onchange = async e => { const v = nnum(e.target.value); if(!(v > 0)){ toast("Bitte die Pauschale als Zahl eingeben, z. B. 150,00"); e.target.value = fmtEdit(hotelPauschale()); return; }
+    try { await einstellungSpeichern("hotel_pauschale", String(v)); saveSnapshot(); e.target.value = fmtEdit(v); zeichnen(); toast(`Übernachtungspauschale ${fmtEur(v)} gespeichert`); } catch(err){ toast(errText(err)); } };
+  $("#ha_csv").onclick = () => csvSpeichern(`Hotelbuchungen_Kalkulation_${todayISO()}.csv`, hAuswCsv());
+  $("#ha_druck").onclick = () => { document.body.classList.add("druck-ha"); window.print(); setTimeout(() => document.body.classList.remove("druck-ha"), 500); };
+  zeichnen();
+}
+let hAuswCsv = () => [];
 
 /* ---------- Hotelliste (Reiter „Hotels“) ---------- */
 function hotellisteHtml(){
@@ -1900,7 +2269,8 @@ function renderHotels(tList){
     .sort((a,b) => (termine.get(a.terminId)?.datum || "").localeCompare(termine.get(b.terminId)?.datum || ""));
   const kopf = `<div class="filters">
     <span class="seg segf" role="group" aria-label="Zeitraum">${[["kommend","Kommende Termine"],["alle","Alle"]].map(([v,l]) => `<button type="button" data-hfilter="${v}" aria-pressed="${ui.hfilter===v}">${l}</button>`).join("")}</span>
-    ${canWrite() ? `<button class="btn primary" type="button" id="hotelNeu" style="margin-left:auto">+ Hotelbuchung</button>` : ""}</div>`;
+    <button class="btn" type="button" id="hotelAusw" style="margin-left:auto" title="Liste mit Klärungsbedarf, Kosten je Nacht, Kalkulation zur Übernachtungspauschale und Trend">📊 Klärungsbedarf &amp; Kalkulation</button>
+    ${canWrite() ? `<button class="btn primary" type="button" id="hotelNeu">+ Hotelbuchung</button>` : ""}</div>`;
   const offenHtml = offen.length ? `<div class="klist">${offen.map(t => { const n = tageBis(t.datum), faellig = n <= HOTEL_VORLAUF_TAGE;
       const ab = new Date(t.datum + "T12:00:00"); ab.setDate(ab.getDate() - HOTEL_VORLAUF_TAGE);
       return `<div class="trow">
@@ -1910,12 +2280,12 @@ function renderHotels(tList){
           <span class="todo"><button type="button" data-hotelmail="${esc(t.id)}" title="Erinnerung per E-Mail">✉ E-Mail</button>${canWrite() ? `<button type="button" data-hotelneu="${esc(t.id)}" title="Hotelbuchung eintragen">+ Buchung</button>` : ""}</span></div>
       </div>`; }).join("")}</div>`
     : `<div class="empty">Keine offenen Hotelbuchungen. Markieren Sie im Termin „Hotelübernachtung erforderlich“, dann erscheint der Termin hier.</div>`;
-  const tabelle = liste.length ? `<div class="tablebox"><table class="t-hotel"><thead><tr><th>Termin</th><th>Kunde</th><th>Hotel</th><th>Zeitraum</th><th>Status</th><th>Buchungs-Nr.</th><th>Preis</th></tr></thead><tbody>
+  const tabelle = liste.length ? `<div class="tablebox"><table class="t-hotel"><thead><tr><th>Termin</th><th>Kunde</th><th>Hotel</th><th>Zeitraum</th><th>Status</th><th>Buchungs-Nr.</th><th>Preis</th><th class="num">je Nacht</th></tr></thead><tbody>
       ${liste.map(h => { const t = termine.get(h.terminId); return `<tr data-hotel="${esc(h.id)}" tabindex="0">
         <td class="num">${t ? fmtDate(t.datum) : "–"}</td><td>${esc(t ? kName(t.kundeId) : "–")}<span class="sub">${esc(t?.schulungsart || "")}</span></td>
         <td>${esc(h.hotel || "–")}<span class="sub">${esc([h.adresse, h.buchungsweg].filter(Boolean).join(" · "))}</span></td>
         <td class="num">${h.anreise ? fmtDate(h.anreise) : "–"}${h.abreise ? " – " + fmtDate(h.abreise) : ""}</td>
-        <td>${hotelChip(h.status)}</td><td>${esc(h.buchungsnr || "–")}</td><td class="num">${h.preis !== "" && h.preis != null ? esc(fmtEur(h.preis)) : "–"}</td></tr>`; }).join("")}
+        <td>${hotelChip(h.status)}</td><td>${esc(h.buchungsnr || "–")}</td><td class="num">${h.preis !== "" && h.preis != null ? esc(fmtEur(h.preis)) : "–"}</td><td class="num">${(() => { const k = hotelKosten(h); return k.proNacht === null ? "–" : `<span class="${k.deckung < 0 ? "neg" : ""}">${esc(fmtEur(k.proNacht))}</span>`; })()}</td></tr>`; }).join("")}
     </tbody></table></div>` : `<div class="empty">${ui.hfilter === "alle" ? "Noch keine Hotelbuchungen eingetragen." : "Keine Hotelbuchungen für kommende Termine."}</div>`;
   return kopf + `<div class="sec-h"><h2>Hotel noch zu buchen</h2><p>Automatische E-Mail ${HOTEL_VORLAUF_TAGE / 7} Wochen vor dem Termin (täglich morgens)</p></div>${offenHtml}
     <div class="sec-h"><h2>Hotelbuchungen</h2><p>${liste.length} Buchung${liste.length===1?"":"en"}</p></div>${tabelle}

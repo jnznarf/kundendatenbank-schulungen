@@ -236,7 +236,7 @@ td,th{padding:1.6mm 2.5mm;border-bottom:1px solid var(--line);vertical-align:top
 <tr><td><b class="ui">Hilfe</b></td><td>Öffnet die Hilfe mit Suchfeld (<a class="ref" href="#k12">Kapitel 12</a>).</td></tr>
 <tr><td><b class="ui">Sicherheit</b></td><td>Zeigt den Stand der automatischen Datensicherung (<a class="ref" href="#k11">Kapitel 11</a>).</td></tr>
 <tr><td><b class="ui">Abmelden</b></td><td>Meldet Sie auf diesem Gerät ab.</td></tr>
-<tr><td><b>Version 27.01.2</b></td><td>Stand der App. Neue Versionen lädt die App von selbst.</td></tr>
+<tr><td><b>Version 27.01.3</b></td><td>Stand der App. Neue Versionen lädt die App von selbst.</td></tr>
 <tr><td><b class="ui">CSV-Export</b></td><td>Speichert alle Termine als Tabelle für Excel oder Numbers.</td></tr>
 <tr><td><b class="ui">+ Kunde</b> / <b class="ui">+ Termin</b></td><td>Legt einen neuen Kunden bzw. Termin an – aus jedem Reiter heraus.</td></tr>
 </table>
@@ -497,7 +497,7 @@ td,th{padding:1.6mm 2.5mm;border-bottom:1px solid var(--line);vertical-align:top
 <!-- 9 -->
 <section id="k9" class="page-break">
 <h2><span class="num">9</span>Hotels</h2>
-<p class="kw"><b>Stichwörter:</b> Hotel, Hotelbuchung, Übernachtung, jetzt buchen, Erinnerung, 6 Wochen, gebucht, angefragt, storniert, Hotelliste, Hotelpräferenz, Buchungsweg, Buchungsportal, Direktbuchung, Reservierung, PDF, iCal</p>
+<p class="kw"><b>Stichwörter:</b> Hotel, Hotelbuchung, Übernachtung, jetzt buchen, Erinnerung, 6 Wochen, gebucht, angefragt, storniert, Hotelliste, Hotelpräferenz, Buchungsweg, Buchungsportal, Direktbuchung, Reservierung, PDF, iCal, Kalkulation, Pauschale, Übernachtungspauschale, Klärungsbedarf, Frühstück, Parken, Trend</p>
 <figure><img src="bilder/tab-hotels-c.png" alt=""><figcaption>Reiter Hotels</figcaption></figure>
 <ol>
   <li>Im Termin <b>Hotelübernachtung erforderlich</b> anhaken.</li>
@@ -524,6 +524,28 @@ td,th{padding:1.6mm 2.5mm;border-bottom:1px solid var(--line);vertical-align:top
 </ul>
 <p>Auf dem iPad und in der App gibt es zusätzlich <b class="ui">Teilen …</b>, um die Datei an eine andere App (Mail, Dateien, Kalender) weiterzugeben. Schließen mit <b class="ui">×</b> oder der Esc-Taste.</p>
 <div class="box tip"><b>Auf dem iPad:</b> Eine Buchungsbestätigung aus Apple Mail am einfachsten als PDF sichern (Teilen → <b>Drucken</b> → nochmals Teilen → <b>In Dateien sichern</b>) und dann über „Reservierung ablegen“ aus der Dateien-App wählen.</div>
+<h3 id="k9c">Buchung automatisch aus der Reservierung</h3>
+<p>Sobald Sie im Termin eine Reservierung ablegen, liest die App sie aus und trägt die <b>Hotelbuchung</b> selbst ein:</p>
+<ul>
+  <li>Gibt es noch keine Buchung, wird eine neue mit Status <b>gebucht</b> angelegt – Hotel und Buchungsweg kommen aus dem Termin bzw. den Kundenstammdaten. Der Termin verschwindet damit aus „Hotel noch zu buchen“.</li>
+  <li>Gibt es schon eine Buchung (z. B. „angefragt“), werden nur <b>fehlende</b> Angaben ergänzt und der Status auf „gebucht“ gesetzt. Von Hand eingetragene Werte bleiben unverändert.</li>
+  <li>Übernommen werden, soweit in der Datei vorhanden: Buchungsnummer, Anreise, Abreise, Zimmerpreis (Gesamtbetrag), Frühstück (inklusive oder Betrag) und Parken (Betrag oder kostenlos). Was übernommen wurde, zeigt die Meldung und steht in den Notizen der Buchung.</li>
+  <li>Eine <b>Stornierungsbestätigung</b> setzt die Buchung auf „storniert“.</li>
+  <li><b class="ui">↻ Angaben übernehmen</b> wertet bereits abgelegte Dateien noch einmal aus.</li>
+</ul>
+<p>Auch von Hand gilt: Tragen Sie eine Buchungsnummer ein, setzt die App den Status auf „gebucht“.</p>
+<div class="box tip"><b>Bitte prüfen:</b> Die App erkennt die üblichen Bestätigungen (Booking.com, HRS, Hoteldirektbuchung, deutsch und englisch). Bei ungewöhnlich aufgebauten Dateien kann ein Wert fehlen – er erscheint dann in der Klärungsliste.</div>
+<h3 id="k9d">Kosten, Klärungsbedarf und Kalkulation</h3>
+<p>In jeder Buchung stehen <b>Zimmerpreis gesamt</b>, <b>Frühstück gesamt</b> (oder „Frühstück im Zimmerpreis enthalten“) und <b>Parken gesamt</b> (0 = kostenlos). Darunter zeigt die App die <b>Kosten je Nacht</b> und die Über- oder Unterdeckung durch die Übernachtungspauschale.</p>
+<p>Im Reiter „Hotels“ öffnet <b class="ui">📊 Klärungsbedarf &amp; Kalkulation</b> die Auswertung:</p>
+<ul>
+  <li><b>Kennzahlen:</b> Buchungen, Nächte, Ø Kosten je Nacht, Über-/Unterdeckung und Anzahl der Klärungsfälle.</li>
+  <li><b>Diagramm</b> nach <b>Monat</b>, <b>Quartal</b> oder <b>Jahr</b>: Balken = Ø Kosten je Nacht (rot, wenn über der Pauschale), gestrichelte Linie = Pauschale, durchgezogene Linie = Trend, gepunktete Linie = <b>Fortschreibung</b>. Darunter steht, welche Pauschale nach dem Trend künftig nötig ist. Den Trend gibt es ab drei Monaten, Quartalen bzw. Jahren mit Buchungen.</li>
+  <li><b>Hotelbuchungsliste</b> mit Zimmer, Frühstück und Parken je Nacht, Kosten je Nacht, Über-/Unterdeckung und dem <b>Klärungsbedarf</b>, z. B. Buchungsnummer oder Preis fehlt, Status nicht „gebucht“, Anreise nach dem Schulungstag, Termin abgesagt aber Hotel nicht storniert, mehrere Buchungen, keine Reservierung abgelegt, Kosten über der Pauschale. Termine mit Übernachtung, aber ohne Buchung stehen darüber.</li>
+  <li><b>Übernachtungspauschale</b> (Vorgabe 150,00 € je Nacht) oben ändern – sie gilt dann auf allen Geräten.</li>
+  <li>„nur mit Klärungsbedarf“, Zeitraum (Jahr), <b class="ui">⤓ Liste als CSV</b> und <b class="ui">🖨 Drucken / PDF</b>. Antippen einer Zeile öffnet die Buchung.</li>
+</ul>
+<p class="er-hint">Berechnung: Kosten je Nacht = (Zimmerpreis + Frühstück + Parken) ÷ Nächte; Über-/Unterdeckung = Pauschale × Nächte − Kosten. Stornierte Buchungen zählen nicht.</p>
 </section>
 
 <!-- 10 -->
@@ -601,6 +623,7 @@ td,th{padding:1.6mm 2.5mm;border-bottom:1px solid var(--line);vertical-align:top
 <div class="faq" id="f17"><h3><span class="q">F17</span>Die E-Mail ist dem falschen Kunden zugeordnet.</h3><p>Neben dem Kundennamen auf „ändern“ tippen und den richtigen Kunden wählen. <a class="ref" href="#k6c">→ <span class="seite">Seite </span><span data-ziel="k6c"></span></a></p><p class="kw"><b>Stichwörter:</b> zuordnen</p></div>
 <div class="faq" id="f18"><h3><span class="q">F18</span>Was passiert beim Archivieren oder Löschen im Postfach?</h3><p>Die E-Mail verschwindet sofort aus der App. Beim nächsten Abruf wird sie im Postfach in den Ordner „Archiv“ bzw. in den Papierkorb verschoben – nicht endgültig gelöscht. Umgekehrt übernimmt die App beim nächsten Abruf, was Sie in Apple Mail löschen oder verschieben. <a class="ref" href="#k6c">→ <span class="seite">Seite </span><span data-ziel="k6c"></span></a></p><p class="kw"><b>Stichwörter:</b> Archiv, Papierkorb</p></div>
 <div class="faq" id="f20"><h3><span class="q">F20</span>Wo lege ich die Hotelreservierung ab?</h3><p>Im Termin unter „Hotelbuchung“ auf „📎 Reservierung ablegen“ tippen und die PDF-, E-Mail-, Word- oder Kalenderdatei wählen. Der Termin muss dafür schon gespeichert sein. <a class="ref" href="#k9b">→ <span class="seite">Seite </span><span data-ziel="k9b"></span></a></p><p class="kw"><b>Stichwörter:</b> Reservierung, Buchungsbestätigung, PDF, Anhang</p></div>
+<div class="faq" id="f21"><h3><span class="q">F21</span>Nach dem Ablegen der Reservierung steht ein falscher Preis in der Buchung.</h3><p>Buchung antippen, Wert korrigieren, speichern. Die App überschreibt von Hand eingetragene Werte nicht. <a class="ref" href="#k9c">→ <span class="seite">Seite </span><span data-ziel="k9c"></span></a></p><p class="kw"><b>Stichwörter:</b> Preis, Buchungsnummer, auslesen</p></div>
 <div class="faq" id="f19"><h3><span class="q">F19</span>Das Fähnchen erscheint nicht in Apple Mail.</h3><p>Bis zu 10 Minuten warten (nächster Abruf). Wurde die E-Mail in Apple Mail in einen anderen Ordner verschoben, kann sie nicht markiert werden. <a class="ref" href="#k6d">→ <span class="seite">Seite </span><span data-ziel="k6d"></span></a></p><p class="kw"><b>Stichwörter:</b> Fähnchen, Markierung</p></div>
 <div class="faq" id="f20"><h3><span class="q">F20</span>Am Mac kommt beim PDF keine Ordnerauswahl.</h3><p>Safari → Einstellungen → Allgemein → Speicherort für Downloads: „Für jeden Download fragen“. Oder das PDF aus „Downloads“ in den Kundenordner ziehen. <a class="ref" href="#k6e">→ <span class="seite">Seite </span><span data-ziel="k6e"></span></a></p><p class="kw"><b>Stichwörter:</b> PDF, Safari, Downloads</p></div>
 <div class="faq" id="f21"><h3><span class="q">F21</span>Was bedeutet die Ampel?</h3><p>Grün: Tag frei. Gelb: eingeschränkt, z. B. Wochenende oder regionaler Feiertag. Rot: belegt oder Feiertag – mit Ausweichterminen. Grau: Termin liegt in der Vergangenheit. <a class="ref" href="#k6b">→ <span class="seite">Seite </span><span data-ziel="k6b"></span></a></p><p class="kw"><b>Stichwörter:</b> Ampel, Wunschtermin</p></div>
@@ -687,6 +710,8 @@ td,th{padding:1.6mm 2.5mm;border-bottom:1px solid var(--line);vertical-align:top
 <div class="bu">Q</div>
 <div class="e"><span class="w">QR-Code</span><span class="pg"><a href="#k1c"><span data-ziel="k1c"></span></a></span></div>
 <div class="bu">R</div>
+<div class="e"><span class="w">Kalkulation Hotel, Übernachtungspauschale</span><span class="pg"><a href="#k9d"><span data-ziel="k9d"></span></a></span></div>
+<div class="e"><span class="w">Klärungsbedarf Hotel</span><span class="pg"><a href="#k9d"><span data-ziel="k9d"></span></a></span></div>
 <div class="e"><span class="w">Reservierung (Hotel) ablegen</span><span class="pg"><a href="#k9b"><span data-ziel="k9b"></span></a>, <a href="#f20">F20</a></span></div>
 <div class="e"><span class="w">Rechnung</span><span class="pg"><a href="#k4f"><span data-ziel="k4f"></span></a>, <a href="#f8">F8</a></span></div>
 <div class="bu">S</div>
@@ -711,7 +736,7 @@ td,th{padding:1.6mm 2.5mm;border-bottom:1px solid var(--line);vertical-align:top
 <div class="e"><span class="w">Zahlung</span><span class="pg"><a href="#k4f"><span data-ziel="k4f"></span></a>, <a href="#f8">F8</a></span></div>
 <div class="e"><span class="w">Zwei-Faktor-Anmeldung</span><span class="pg"><a href="#k1c"><span data-ziel="k1c"></span></a></span></div>
 </div>
-<p class="foot-note">Stand: Januar 2027, App-Version 27.01.2. Heißt eine Schaltfläche in Ihrer App anders als hier beschrieben, ist die App inzwischen aktualisiert worden – die Hilfe in der App ist immer auf dem neuesten Stand.</p>
+<p class="foot-note">Stand: Januar 2027, App-Version 27.01.3. Heißt eine Schaltfläche in Ihrer App anders als hier beschrieben, ist die App inzwischen aktualisiert worden – die Hilfe in der App ist immer auf dem neuesten Stand.</p>
 </section>
 
 <script src="hilfe.js"></script>
