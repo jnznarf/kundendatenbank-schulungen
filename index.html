@@ -346,6 +346,34 @@ a.btn{text-decoration:none;color:inherit}
 .nativ-sperre body > :not(#sperre){visibility:hidden}
 #sperre img{width:96px;height:auto;background:#fff;border-radius:16px;padding:10px}
 #sperre p{margin:0;max-width:28em;color:var(--muted)}
+
+/* Vorschau abgelegter Dateien */
+.dok-fenster{position:fixed;inset:0;z-index:40;background:rgba(10,14,20,.6);display:flex;justify-content:center;align-items:stretch;padding:calc(env(safe-area-inset-top,0px) + 12px) max(8px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 12px) max(8px,env(safe-area-inset-left,0px))}
+.dok-karte{background:var(--surface);border-radius:12px;width:min(980px,100%);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.35)}
+.dok-kopf{display:flex;align-items:center;gap:8px;padding:10px 12px 10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.dok-kopf h2{flex:1 1 180px;min-width:0;margin:0;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dok-aktionen{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.dok-seiten-info{font-size:13px;color:var(--muted);margin-right:4px}
+.dok-kopf .x{border:0;background:none;font-size:26px;line-height:1;cursor:pointer;color:var(--muted);padding:2px 8px;min-height:38px}
+.dok-inhalt{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;background:var(--surface-2);position:relative}
+.dok-laden,.dok-fehler{padding:40px 20px;text-align:center;color:var(--muted)}
+.dok-fehler{color:var(--fg)}
+.dok-pdfseiten{display:flex;flex-direction:column;align-items:center;gap:12px;padding:12px;min-width:min-content}
+.dok-pdfseiten canvas{background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25);max-width:none}
+.dok-seite{display:block;width:100%;height:100%;min-height:60vh;border:0;background:#fff}
+.dok-mail{display:flex;flex-direction:column;min-height:100%;background:var(--surface)}
+.dok-mkopf{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;margin:0;padding:14px 16px;font-size:14px}
+.dok-mkopf dt{color:var(--muted)}
+.dok-mkopf dd{margin:0;word-break:break-word}
+.dok-anh{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:0 16px 12px}
+.dok-anh-t{font-size:13px;color:var(--muted);margin-right:4px}
+.dok-mail .dok-mtext{flex:1;border-top:1px solid var(--line)}
+.dok-text{white-space:pre-wrap;word-break:break-word;margin:0;padding:14px 16px;font:14px/1.5 inherit;font-family:inherit;background:var(--surface)}
+.dok-ics{padding:14px;display:flex;flex-direction:column;gap:12px}
+.dok-termin{background:var(--surface);border:1px solid var(--line);border-radius:10px}
+.dok-t-titel{font-weight:650;font-size:16px;padding:14px 16px 0}
+.dok-termin .dok-text{border-top:1px solid var(--line);border-radius:0 0 10px 10px}
+.dok-bild{padding:12px;text-align:center}.dok-bild img{max-width:100%;height:auto}
 </style>
 </head>
 <body>

@@ -7,7 +7,7 @@
 
 // Versionsnummer der App: Jahr.Version.Update (z. B. 26.12.01) – bei jeder Veröffentlichung
 // zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "26.12.30";
+const APP_VERSION = "26.12.31";
 // Aus dem GCF-Portal geöffnet (Adresse mit ?von=portal)? Dann führt „Abmelden“ zurück zur Portalansicht.
 // Der Merker gilt nur für diese Registerkarte; Aufrufe ohne Portal melden sich wie bisher ab.
 const PORTAL = "https://jnznarf.github.io/portal/", VON_PORTAL_KEY = "kdb_von_portal";
@@ -1455,7 +1455,7 @@ function bindJahresberichte(){
  */
 const DOK_BUCKET = "hotel-dokumente", DOK_MAX = 20 * 1024 * 1024;
 const DOK_TYPEN = {pdf:["📄","application/pdf"], eml:["✉️","message/rfc822"], msg:["✉️","application/vnd.ms-outlook"],
-  docx:["📝","application/vnd.openxmlformats-officedocument.wordprocessingml.document"], doc:["📝","application/msword"],
+  docx:["📝","application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
   ics:["📅","text/calendar"], ical:["📅","text/calendar"], ifb:["📅","text/calendar"], vcs:["📅","text/calendar"]};
 const DOK_ACCEPT = Object.keys(DOK_TYPEN).map(e => "." + e).join(",") + ",application/pdf,message/rfc822,text/calendar";
 const dokEndung = n => (String(n).match(/\.([a-z0-9]+)$/i)?.[1] || "").toLowerCase();
@@ -1486,6 +1486,213 @@ async function dokAusgeben(name, blob){
   const a = document.createElement("a"); a.href = url; a.download = name;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1000);
 }
+
+/* ---------- Vorschau abgelegter Dateien in der App (kein Download) ----------
+ * PDF: eingebettete PDF-Ansicht · E-Mail (.eml, .msg): Kopf, Text und Anhänge · Word (.docx): als Seite
+ * Kalender (.ics): Termine mit Knopf „In Kalender übernehmen“. Bibliotheken werden erst bei Bedarf geladen.
+ */
+const VENDOR_BASIS = ISTNATIV ? "https://jnznarf.github.io/kundendatenbank-schulungen/" : "";
+const bibliothek = {};
+const bibLaden = (name, datei, global) => bibliothek[name] ||= skriptLaden(VENDOR_BASIS + "vendor/" + datei + "?v=" + encodeURIComponent(APP_VERSION))
+  .then(() => { if(!window[global]) throw new Error(datei + " nicht geladen"); return window[global]; })
+  .catch(e => { delete bibliothek[name]; throw e; });
+let dokUrls = [];
+const dokUrl = blob => { const u = URL.createObjectURL(blob); dokUrls.push(u); return u; };
+function dokZu(){
+  const f = $("#dokFenster"); if(!f) return;
+  f.remove(); dokUrls.forEach(u => URL.revokeObjectURL(u)); dokUrls = [];
+  document.removeEventListener("keydown", dokEsc, true);
+}
+function dokEsc(e){ if(e.key === "Escape"){ e.stopPropagation(); e.preventDefault(); const z = $("#dokFenster .dok-zurueck:not([hidden])"); if(z) z.click(); else dokZu(); } }
+function dokFensterOeffnen(){
+  let f = $("#dokFenster");
+  if(!f){
+    f = document.createElement("div"); f.id = "dokFenster"; f.className = "dok-fenster";
+    f.innerHTML = `<div class="dok-karte" role="dialog" aria-modal="true" aria-labelledby="dokTitel">
+      <div class="dok-kopf"><button class="btn small dok-zurueck" type="button" hidden>‹ Zurück</button><h2 id="dokTitel"></h2><span class="dok-aktionen"></span><button class="x" type="button" aria-label="Schließen">×</button></div>
+      <div class="dok-inhalt"></div></div>`;
+    f.addEventListener("mousedown", e => { if(e.target === f) dokZu(); });
+    f.querySelector(".x").onclick = dokZu;
+    document.body.append(f);
+    document.addEventListener("keydown", dokEsc, true);
+  }
+  return f;
+}
+// Datei aus der Ablage laden und anzeigen
+async function dokOeffnen(tid, objName){
+  const name = dokAnzeige(objName);
+  const f = dokFensterOeffnen();
+  f.querySelector("#dokTitel").textContent = name;
+  f.querySelector(".dok-aktionen").innerHTML = ""; f.querySelector(".dok-zurueck").hidden = true;
+  f.querySelector(".dok-inhalt").innerHTML = `<div class="dok-laden">Wird geöffnet …</div>`;
+  const {data, error} = await sb.storage.from(DOK_BUCKET).download(dokPfad(tid, objName));
+  if(!$("#dokFenster")) return;
+  if(error){ f.querySelector(".dok-inhalt").innerHTML = `<div class="dok-fehler">Die Datei konnte nicht geladen werden: ${esc(error.message || String(error))}</div>`; return; }
+  await dokZeigen(name, data);
+}
+// Inhalt anzeigen; stapel = bisherige Ansichten (für Anhänge in E-Mails)
+async function dokZeigen(name, blob, {stapel = []} = {}){
+  const f = dokFensterOeffnen(), box = f.querySelector(".dok-inhalt"), akt = f.querySelector(".dok-aktionen"), zur = f.querySelector(".dok-zurueck");
+  f.querySelector("#dokTitel").textContent = name; akt.innerHTML = ""; box.scrollTop = 0;
+  zur.hidden = !stapel.length;
+  zur.onclick = () => { const vorher = stapel[stapel.length - 1]; if(vorher) dokZeigen(vorher.name, vorher.blob, {stapel: stapel.slice(0, -1)}); };
+  const weiter = {stapel: [...stapel, {name, blob}]};
+  const end = dokEndung(name);
+  try {
+    if(end === "pdf") await pdfZeigen(box, akt, blob); else if(end === "eml" || end === "msg"){
+      const m = end === "eml" ? await emlLesen(blob) : await msgLesen(blob);
+      await mailZeigen(box, akt, m, weiter);
+    } else if(end === "docx"){
+      const mammoth = await bibLaden("mammoth", "mammoth.browser.min.js", "mammoth");
+      const r = await mammoth.convertToHtml({arrayBuffer: await blob.arrayBuffer()});
+      box.innerHTML = `<iframe class="dok-seite" sandbox="allow-popups allow-popups-to-escape-sandbox" title="${esc(name)}"></iframe>`;
+      box.querySelector("iframe").srcdoc = seiteHtml(r.value || "<p>(leeres Dokument)</p>");
+    } else if(["ics","ical","ifb","vcs"].includes(end)){
+      const text = await blob.text();
+      icsZeigen(box, akt, name, text);
+    } else if(/^image\//.test(blob.type) || ["png","jpg","jpeg","gif","webp","heic"].includes(end)){
+      box.innerHTML = `<div class="dok-bild"><img alt="${esc(name)}" src="${esc(dokUrl(blob))}"></div>`;
+    } else if(/^text\//.test(blob.type) || ["txt","csv"].includes(end)){
+      box.innerHTML = `<pre class="dok-text">${esc(await blob.text())}</pre>`;
+    } else if(["html","htm"].includes(end) || blob.type === "text/html"){
+      box.innerHTML = `<iframe class="dok-seite" sandbox="allow-popups allow-popups-to-escape-sandbox" title="${esc(name)}"></iframe>`;
+      box.querySelector("iframe").srcdoc = seiteHtml(await blob.text(), true);
+    } else {
+      box.innerHTML = `<div class="dok-fehler">Für diesen Dateityp (${esc(end ? "." + end : "unbekannt")}) gibt es keine Vorschau in der App.${(nativ || navigator.canShare) ? " Über „In anderer App öffnen“ lässt er sich mit einer passenden App ansehen." : ""}</div>`;
+      if(nativ || (navigator.canShare && "ontouchend" in document)){ akt.innerHTML = `<button class="btn small" type="button" id="dokTeilen">In anderer App öffnen</button>`; $("#dokTeilen").onclick = () => dokAusgeben(name, blob); }
+    }
+  } catch(e){
+    box.innerHTML = `<div class="dok-fehler">Die Datei lässt sich nicht anzeigen: ${esc(e?.message || String(e))}</div>`;
+  }
+  // iPad/iPhone und App: zusätzlich an eine andere App übergeben (Teilen-Menü, kein Download)
+  if(!akt.querySelector("#dokTeilen") && (nativ || (navigator.canShare && "ontouchend" in document && /iPhone|iPad|Macintosh/.test(navigator.userAgent)))){
+    const b = document.createElement("button"); b.className = "btn small"; b.type = "button"; b.id = "dokTeilen"; b.textContent = "Teilen …"; b.title = "In einer anderen App öffnen (z. B. Mail, Kalender, Dateien)";
+    b.onclick = () => dokAusgeben(name, blob); akt.append(b);
+  }
+}
+// ---- PDF: Seiten mit pdf.js selbst zeichnen (funktioniert gleich auf Mac, iPad und in der App) ----
+let pdfjsLib = null;
+async function pdfjsLaden(){
+  if(pdfjsLib) return pdfjsLib;
+  const basis = new URL((VENDOR_BASIS || "./") + "vendor/pdfjs/", location.href).href, v = "?v=" + encodeURIComponent(APP_VERSION);
+  const lib = await import(basis + "pdf.min.mjs" + v);
+  lib.GlobalWorkerOptions.workerSrc = basis + "pdf.worker.min.mjs" + v;
+  return pdfjsLib = lib;
+}
+async function pdfZeigen(box, akt, blob){
+  const lib = await pdfjsLaden();
+  const doc = await lib.getDocument({data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false}).promise;
+  let zoom = 1;
+  box.innerHTML = `<div class="dok-pdfseiten"></div>`;
+  const seiten = box.firstElementChild;
+  akt.innerHTML = `<span class="dok-seiten-info">${doc.numPages} ${doc.numPages === 1 ? "Seite" : "Seiten"}</span><button class="btn small" type="button" data-z="-" aria-label="Verkleinern">−</button><button class="btn small" type="button" data-z="+" aria-label="Vergrößern">+</button>`;
+  let lauf = 0;
+  const zeichnen = async () => {
+    const meinLauf = ++lauf;
+    seiten.innerHTML = "";
+    const breite = Math.max(200, (box.clientWidth || 600) - 24) * zoom, dpr = Math.min(window.devicePixelRatio || 1, 2);
+    for(let i = 1; i <= doc.numPages; i++){
+      if(meinLauf !== lauf || !box.isConnected) return;
+      const seite = await doc.getPage(i);
+      const v1 = seite.getViewport({scale: 1}), vp = seite.getViewport({scale: breite / v1.width * dpr});
+      const c = document.createElement("canvas"); c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+      c.style.width = Math.floor(vp.width / dpr) + "px"; c.setAttribute("aria-label", "Seite " + i);
+      seiten.append(c);
+      await seite.render({canvasContext: c.getContext("2d"), viewport: vp}).promise;
+    }
+  };
+  akt.querySelectorAll("[data-z]").forEach(b => b.onclick = () => { zoom = Math.min(3, Math.max(0.5, zoom * (b.dataset.z === "+" ? 1.25 : 0.8))); zeichnen(); });
+  await zeichnen();
+}
+// HTML-Seite für die Vorschau (ohne Skripte, Links öffnen ein neues Fenster)
+function seiteHtml(body, komplett = false){
+  const stil = `<base target="_blank"><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#1b2230;background:#fff;margin:16px;word-wrap:break-word}img{max-width:100%;height:auto}table{border-collapse:collapse;max-width:100%}td,th{border:1px solid #d5dae2;padding:4px 6px;vertical-align:top}td>p:first-child,th>p:first-child{margin-top:0}td>p:last-child,th>p:last-child{margin-bottom:0}pre{white-space:pre-wrap}</style>`;
+  return komplett ? (/<head[^>]*>/i.test(body) ? body.replace(/<head[^>]*>/i, m => m + stil) : stil + body) : `<!DOCTYPE html><html><head><meta charset="utf-8">${stil}</head><body>${body}</body></html>`;
+}
+// ---- E-Mails lesen ----
+async function emlLesen(blob){
+  const PostalMime = await bibLaden("postalmime", "postal-mime.min.js", "KDBPostalMime");
+  const m = await PostalMime.parse(await blob.arrayBuffer());
+  const adr = a => (a ? [].concat(a) : []).flatMap(x => x.group ? x.group : [x]).filter(Boolean).map(x => ({name: x.name || "", email: x.address || ""}));
+  return {von: adr(m.from)[0] || null, an: adr(m.to), cc: adr(m.cc), betreff: m.subject || "", datum: m.date || "", html: m.html || "", text: m.text || "",
+    anhaenge: (m.attachments || []).map(a => ({name: a.filename || (a.mimeType === "message/rfc822" ? "Nachricht.eml" : "Anhang"), typ: a.mimeType || "", cid: (a.contentId || "").replace(/^<|>$/g, ""), inline: a.disposition === "inline", daten: a.content}))};
+}
+async function msgLesen(blob){
+  const MsgReader = await bibLaden("msgreader", "msgreader.min.js", "KDBMsgReader");
+  const r = new MsgReader(new Uint8Array(await blob.arrayBuffer()));
+  const d = r.getFileData();
+  if(d.error) throw new Error(d.error);
+  const html = d.bodyHtml || (d.html ? new TextDecoder().decode(d.html) : "");
+  const empf = (d.recipients || []).map(x => ({name: x.name || "", email: x.smtpAddress || x.email || "", art: x.recipType || "to"}));
+  return {von: {name: d.senderName || "", email: d.senderSmtpAddress || d.senderEmail || ""}, an: empf.filter(x => x.art !== "cc" && x.art !== "bcc"), cc: empf.filter(x => x.art === "cc"),
+    betreff: d.subject || "", datum: d.messageDeliveryTime || d.clientSubmitTime || d.creationTime || "", html, text: d.body || "",
+    anhaenge: (d.attachments || []).map(a => { let inhalt = null; try { inhalt = r.getAttachment(a); } catch(e){}
+      return {name: a.fileName || a.fileNameShort || a.name || "Anhang", typ: a.attachMimeTag || "", cid: (a.pidContentId || "").replace(/^<|>$/g, ""), inline: !!a.attachmentHidden, daten: inhalt?.content || null}; })};
+}
+const alsDataUrl = blob => new Promise((ok, f) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => f(r.error); r.readAsDataURL(blob); });
+async function mailZeigen(box, akt, m, weiter){
+  const person = p => p ? esc(p.name && p.email ? `${p.name} <${p.email}>` : p.name || p.email) : "–";
+  let datum = "";
+  if(m.datum){ const d = new Date(m.datum); datum = isNaN(d) ? String(m.datum) : d.toLocaleString("de-DE", {dateStyle: "medium", timeStyle: "short"}); }
+  // Eingebettete Bilder (cid:) im HTML anzeigen
+  let html = m.html;
+  const cids = new Set();
+  // (als data:-Adresse, weil die abgeschottete Vorschau keine blob:-Adressen laden darf)
+  if(html) for(const a of m.anhaenge) if(a.cid && a.daten){ const re = new RegExp("cid:" + a.cid.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"); if(re.test(html)){ const url = await alsDataUrl(new Blob([a.daten], {type: a.typ || "application/octet-stream"})); html = html.replace(re, () => url); cids.add(a); } }
+  const sichtbar = m.anhaenge.filter(a => !cids.has(a));
+  box.innerHTML = `<div class="dok-mail">
+    <dl class="dok-mkopf"><dt>Von</dt><dd>${person(m.von)}</dd><dt>An</dt><dd>${m.an.length ? m.an.map(person).join(", ") : "–"}</dd>${m.cc.length ? `<dt>Kopie</dt><dd>${m.cc.map(person).join(", ")}</dd>` : ""}<dt>Datum</dt><dd>${esc(datum || "–")}</dd><dt>Betreff</dt><dd><b>${esc(m.betreff || "(ohne Betreff)")}</b></dd></dl>
+    ${sichtbar.length ? `<div class="dok-anh"><span class="dok-anh-t">Anhänge</span>${sichtbar.map((a, i) => `<button class="btn small" type="button" data-anh="${i}" ${a.daten ? "" : "disabled"}>${DOK_TYPEN[dokEndung(a.name)]?.[0] || "📎"} ${esc(a.name)}</button>`).join("")}</div>` : ""}
+    ${html ? `<iframe class="dok-seite dok-mtext" sandbox="allow-popups allow-popups-to-escape-sandbox" title="Inhalt der E-Mail"></iframe>` : `<pre class="dok-text">${esc(m.text || "(kein Text)")}</pre>`}
+  </div>`;
+  if(html) box.querySelector("iframe").srcdoc = seiteHtml(html, true);
+  box.querySelectorAll("[data-anh]").forEach(b => b.onclick = () => { const a = sichtbar[+b.dataset.anh]; dokZeigen(a.name, new Blob([a.daten], {type: a.typ || ""}), {stapel: weiter.stapel}); });
+  if(m.von?.email) akt.innerHTML = `<a class="btn small" href="mailto:${esc(m.von.email)}?subject=${encodeURIComponent((/^(re|aw):/i.test(m.betreff) ? "" : "AW: ") + m.betreff)}">Antworten in Mail</a>`;
+}
+// ---- Kalenderdateien (.ics) ----
+function icsLesen(text){
+  const zeilen = text.replace(/\r\n/g, "\n").replace(/\n[ \t]/g, "").split("\n");
+  const termine = []; let t = null;
+  const wert = v => v.replace(/\\n/gi, "\n").replace(/\\([,;\\])/g, "$1");
+  const zeit = (v, p) => {
+    const m = v.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/); if(!m) return null;
+    if(!m[4] || /VALUE=DATE(?!-)/i.test(p)) return {ganz: true, d: new Date(+m[1], +m[2] - 1, +m[3])};
+    return {ganz: false, d: m[7] ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6]||0))) : new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6]||0))};
+  };
+  for(const z of zeilen){
+    if(/^BEGIN:VEVENT/i.test(z)){ t = {}; continue; }
+    if(/^END:VEVENT/i.test(z)){ if(t) termine.push(t); t = null; continue; }
+    if(!t) continue;
+    const i = z.indexOf(":"); if(i < 0) continue;
+    const kopf = z.slice(0, i), v = z.slice(i + 1), [key, ...par] = kopf.split(";"), p = par.join(";");
+    const k = key.toUpperCase();
+    if(k === "SUMMARY") t.titel = wert(v); else if(k === "LOCATION") t.ort = wert(v); else if(k === "DESCRIPTION") t.text = wert(v);
+    else if(k === "DTSTART") t.start = zeit(v, p); else if(k === "DTEND") t.ende = zeit(v, p);
+    else if(k === "ORGANIZER") t.von = (p.match(/CN="?([^";:]+)/i)?.[1] || "") || v.replace(/^mailto:/i, "");
+  }
+  return termine;
+}
+function icsZeigen(box, akt, name, text){
+  const ts = icsLesen(text);
+  const fmt = z => !z ? "" : z.ganz ? z.d.toLocaleDateString("de-DE", {weekday: "short", day: "2-digit", month: "2-digit", year: "numeric"}) : z.d.toLocaleString("de-DE", {weekday: "short", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit"});
+  box.innerHTML = ts.length ? `<div class="dok-ics">${ts.map(t => `<div class="dok-termin">
+      <div class="dok-t-titel">📅 ${esc(t.titel || "Termin")}</div>
+      <dl class="dok-mkopf"><dt>Beginn</dt><dd>${esc(fmt(t.start) || "–")}</dd>${t.ende ? `<dt>Ende</dt><dd>${esc(fmt(t.ende))}</dd>` : ""}${t.ort ? `<dt>Ort</dt><dd>${esc(t.ort)}</dd>` : ""}${t.von ? `<dt>Von</dt><dd>${esc(t.von)}</dd>` : ""}</dl>
+      ${t.text ? `<pre class="dok-text">${esc(t.text)}</pre>` : ""}</div>`).join("")}</div>`
+    : `<div class="dok-fehler">In der Kalenderdatei wurde kein Termin gefunden.</div>`;
+  if(ts.length){
+    akt.innerHTML = `<button class="btn small" type="button" id="dokKal">In Kalender übernehmen</button>`;
+    $("#dokKal").onclick = async () => {
+      if(nativ) return nativ.dateiTeilen(name, text, name);
+      const file = new File([text], name, {type: "text/calendar"});
+      if(navigator.canShare && navigator.canShare({files:[file]}) && "ontouchend" in document){ try { await navigator.share({files:[file], title: name}); return; } catch(e){ if(e.name === "AbortError") return; } }
+      // Mac/PC: Kalenderdatei an den Kalender übergeben (der Browser fragt ggf. nach)
+      const a = document.createElement("a"); a.href = dokUrl(file); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      toast("Die Kalenderdatei wird an den Kalender übergeben – bitte dort bestätigen");
+    };
+  }
+}
+
 function dokBinden(tid){
   const liste = $("#hdok_list"); if(!liste) return;
   const zeichnen = async () => {
@@ -1500,10 +1707,7 @@ function dokBinden(tid){
         <div class="todos">${canWrite() ? `<button class="tn-del" type="button" data-dokdel="${esc(o.name)}" title="Datei löschen" aria-label="Datei löschen">×</button>` : ""}</div></div>`; }).join("")
       : `<div class="tn-empty">Noch keine Reservierung abgelegt.</div>`;
     liste.querySelectorAll("[data-dok]").forEach(el => {
-      const oeffnen = async () => { const name = el.dataset.dok;
-        const {data, error} = await sb.storage.from(DOK_BUCKET).download(dokPfad(tid, name));
-        if(error){ toast("Datei konnte nicht geöffnet werden: " + (error.message || error)); return; }
-        await dokAusgeben(dokAnzeige(name), data); };
+      const oeffnen = () => dokOeffnen(tid, el.dataset.dok);
       el.onclick = e => { if(e.target.closest("[data-dokdel]")) return; oeffnen(); };
       el.onkeydown = e => { if(e.key === "Enter"){ e.preventDefault(); oeffnen(); } };
     });
@@ -1522,7 +1726,7 @@ function dokBinden(tid){
       if(f.size > DOK_MAX){ abgelehnt.push(`${f.name} (größer als 20 MB)`); continue; }
       ok.push(f);
     }
-    if(abgelehnt.length) toast("Nicht abgelegt: " + abgelehnt.join(", ") + ". Erlaubt sind PDF, E-Mail (.eml, .msg), Word (.docx, .doc) und Kalender (.ics).");
+    if(abgelehnt.length) toast("Nicht abgelegt: " + abgelehnt.join(", ") + ". Erlaubt sind PDF, E-Mail (.eml, .msg), Word (.docx) und Kalender (.ics).");
     if(!ok.length) return;
     const drop = $("#hdok_drop"); drop?.classList.add("laedt");
     let n = 0;
