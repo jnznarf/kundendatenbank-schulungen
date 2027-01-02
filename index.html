@@ -450,10 +450,12 @@ a.btn{text-decoration:none;color:inherit}
 /* Jahrespauschale in der Kundenübersicht (gleicher Farbton wie die Pauschalen) */
 .jp-band{margin:6px 0 2px;padding:6px 10px;border-radius:8px;background:rgba(232,113,10,.09);border:1px solid rgba(232,113,10,.35);font-size:13px;font-weight:600;color:var(--fg)}
 @media (prefers-color-scheme: dark){.jp-band{background:rgba(240,138,44,.12);border-color:rgba(240,138,44,.4)}}
-.jp-feld{background:rgba(232,113,10,.09);border-radius:8px;padding:6px 8px;margin:-6px -8px;outline:1px solid rgba(232,113,10,.35)}
-.jp-chk{margin-top:6px;font-size:14px}
-.jp-feld .lab{font-size:13px;color:var(--muted);display:block}
-.jp-alt{display:block;font-size:12px;color:var(--muted);margin-top:4px}
+.jp-box{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 10px;border:1px solid rgba(232,113,10,.45);border-radius:8px;background:rgba(232,113,10,.09);font-size:14px;color:var(--fg);cursor:pointer;font-weight:400}
+@media (prefers-color-scheme: dark){.jp-box{background:rgba(240,138,44,.12);border-color:rgba(240,138,44,.4)}}
+.field .jp-box input[type=checkbox]{width:18px;height:18px;min-width:18px;min-height:0;padding:0;margin:0;border-radius:4px;flex:none;accent-color:var(--accent)}
+.hp-leer{font-size:13px;margin:0 0 8px}
+.field.jp-feld{justify-content:flex-end}
+.hp-zeile[hidden],.hp-leer[hidden]{display:none}
 </style>
 </head>
 <body>

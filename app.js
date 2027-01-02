@@ -7,7 +7,7 @@
 
 // Versionsnummer der App: Jahr.Version.Update (z. B. 26.12.01) – bei jeder Veröffentlichung
 // zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "27.01.6";
+const APP_VERSION = "27.01.7";
 // Aus dem GCF-Portal geöffnet (Adresse mit ?von=portal)? Dann führt „Abmelden“ zurück zur Portalansicht.
 // Der Merker gilt nur für diese Registerkarte; Aufrufe ohne Portal melden sich wie bisher ab.
 const PORTAL = "https://jnznarf.github.io/portal/", VON_PORTAL_KEY = "kdb_von_portal";
@@ -116,26 +116,32 @@ const agChip = (ag, art, gb, arten) => `<span class="chip ${ag==="strober"?"c-sp
 const kChipK = k => agChip(k?.auftraggeber || "eigen", k?.stroberArt, k?.gbKunde, k?.kundenarten);
 const kChip = id => kChipK(kunden.get(id));
 const fmtKm = v => (v === "" || v == null || isNaN(+v)) ? "" : (+v).toLocaleString("de-DE",{minimumFractionDigits:2, maximumFractionDigits:3}) + " €/km";
-// Haken „Jahrespauschale“: gesetzt, oder (noch nie gespeichert) ein früher eingetragener Betrag vorhanden
-const jpHaken = k => k?.pausch?.jp_anzeigen === true || (k?.pausch?.jp_anzeigen === undefined && nnum(k?.hon?.jahrespauschale) !== null);
-// Jahrespauschale(n) für die Kundenübersicht – nur eigene Kunden mit Haken „in der Übersicht anzeigen“
-function jpAnzeige(k){
-  if(!k || k.auftraggeber === "strober" || !jpHaken(k)) return null;
-  const p = k.pausch, t = [];
-  if(nnum(k.hon?.jahrespauschale) !== null) t.push(`Jahrespauschale ${fmtEur(k.hon.jahrespauschale)}`);
-  for(const [key,, kurz] of PAUSCH_FELDER) if(p[key]?.betrag !== "" && p[key]?.betrag != null) t.push(`${kurz} ${fmtEur(p[key].betrag)}${key === "gb_monat" ? " je Monat" : ""}${p[key].angebot ? ` (Angebot ${p[key].angebot})` : ""}`);
-  return t.length ? t : ["Jahrespauschale vereinbart"];
+// Haken „Jahres-/Monatspauschale vereinbart“: gesetzt, oder (noch nie gespeichert) ein Betrag vorhanden.
+// Zu jedem Haken gehören die Pauschalen gemäß Angebot mit derselben Gruppe (PAUSCH_FELDER[3]).
+const hatBetrag = v => v !== "" && v != null && nnum(v) !== null;
+const pHaken = (k, grp) => { const p = k?.pausch || {}, f = grp === "jp" ? "jp_anzeigen" : "mp_anzeigen";
+  if(p[f] !== undefined) return p[f] === true;
+  return PAUSCH_FELDER.some(([key,,, g]) => g === grp && hatBetrag(p[key]?.betrag)) || (grp === "jp" && hatBetrag(k?.hon?.jahrespauschale)); };
+const jpHaken = k => pHaken(k, "jp");
+// Pauschalen für die Kundenübersicht – nur eigene Kunden mit gesetztem Haken
+function pauschBand(k, grp){
+  if(!k || k.auftraggeber === "strober" || !pHaken(k, grp)) return null;
+  const p = k.pausch || {}, t = [];
+  if(grp === "jp" && hatBetrag(k.hon?.jahrespauschale)) t.push(`Jahrespauschale ${fmtEur(k.hon.jahrespauschale)}`);
+  for(const [key,, kurz, g] of PAUSCH_FELDER) if(g === grp && hatBetrag(p[key]?.betrag)) t.push(`${kurz} ${fmtEur(p[key].betrag)}${p[key].angebot ? ` (Angebot ${p[key].angebot})` : ""}`);
+  return t.length ? t : [grp === "jp" ? "Jahrespauschale vereinbart" : "Monatspauschale vereinbart"];
 }
+const jpAnzeige = k => pauschBand(k, "jp");
 function honSummary(k, ohnePausch){
   if(!k) return "";
   const parts = honFelder(k.auftraggeber, k.stroberArt)
-    .filter(([key]) => k.hon?.[key] !== "" && k.hon?.[key] != null && !(ohnePausch && key === "jahrespauschale"))
+    .filter(([key]) => k.hon?.[key] !== "" && k.hon?.[key] != null && !(key === "jahrespauschale" && k.auftraggeber !== "strober" && (ohnePausch || !jpHaken(k))))
     .map(([key]) => {
       if(key === "bericht_prozent"){ const g = gesamtTagessatz(k.hon); return g ? `Bericht ${fmtPct(g.prozent)} (${fmtEur(g.bericht)}) · Gesamttagessatz ${fmtEur(g.gesamt)}` : `Bericht ${fmtPct(k.hon[key])}`; }
       const kurz = k.stroberArt === "ihk" && k.auftraggeber === "strober" ? ({tagessatz:"Tagespauschale", halbtag:"Halbtagespauschale"}[key] || HON_KURZ[key]) : HON_KURZ[key];
       return `${kurz} ${key==="km" ? fmtKm(k.hon[key]) : fmtEur(k.hon[key])}`;
     });
-  if(k.auftraggeber !== "strober") parts.push(...pauschSummary(k.pausch).filter(x => !ohnePausch || /^Beförderungspapiere/.test(x)));
+  if(k.auftraggeber !== "strober") parts.push(...pauschSummary(k.pausch, ohnePausch ? null : k));
   const hi = k.honInd || {};
   if(hi.betrag !== "" && hi.betrag != null) parts.push(`Individuell ${fmtEur(hi.betrag)}${hi.art==="stunde"?" je Std.":hi.art==="pauschal"?" pauschal":""}`);
   else if(hi.text) parts.push("Individuell: " + hi.text);
@@ -184,13 +190,13 @@ const EIGEN_ART = {schulung:"Schulungskunde", beratung:"Beratungskunde", ihk:"IH
 // wenn die Datenbank sie kennt oder ein Wert eingetragen ist
 let kunde18Da = false, kunde21Da = false;
 // Pauschalen eigener Kunden (SQL-Erweiterung 21), je mit Angebotsnummer
-const PAUSCH_FELDER = [["gb_jahr","Jahrespauschale Gb-Tätigkeit (€)","Gb-Jahrespauschale"],["gb_monat","Monatspauschale Gb-Tätigkeit (€)","Gb-Monatspauschale"],["lasi_jahr","Jahrespauschale Ladungssicherungsschulungen (€)","LaSi-Jahrespauschale"]];
+const PAUSCH_FELDER = [["gb_jahr","Jahrespauschale Gb-Tätigkeit (€)","Gb-Jahrespauschale","jp"],["lasi_jahr","Jahrespauschale Ladungssicherungsschulungen (€)","LaSi-Jahrespauschale","jp"],["gb_monat","Monatspauschale Gb-Tätigkeit (€)","Gb-Monatspauschale","mp"]];
 const PAPIERE = [["adr","ADR",80],["iata","IATA-DGR",100],["imdg","IMDG-Code",80]];
 const SQL21_TEXT = "Für die Pauschalen (Gb-Tätigkeit, Ladungssicherung, Beförderungspapiere) fehlt noch die Datenbank-Erweiterung (SQL-Schritt 21).";
-const pauschLeer = p => !p || (!p.jp_anzeigen && !PAUSCH_FELDER.some(([k]) => p[k]?.betrag !== "" && p[k]?.betrag != null || p[k]?.angebot) && !PAPIERE.some(([k]) => p.papiere?.[k]?.aktiv) && !p.papiere?.angebot);
-function pauschSummary(p){
+const pauschLeer = p => !p || (!p.jp_anzeigen && !p.mp_anzeigen && !PAUSCH_FELDER.some(([k]) => p[k]?.betrag !== "" && p[k]?.betrag != null || p[k]?.angebot) && !PAPIERE.some(([k]) => p.papiere?.[k]?.aktiv) && !p.papiere?.angebot);
+function pauschSummary(p, kunde){
   if(!p) return [];
-  const t = PAUSCH_FELDER.filter(([k]) => p[k]?.betrag !== "" && p[k]?.betrag != null).map(([k,, kurz]) => `${kurz} ${fmtEur(p[k].betrag)}${p[k].angebot ? ` (Angebot ${p[k].angebot})` : ""}`);
+  const t = PAUSCH_FELDER.filter(([k,,, g]) => (kunde === undefined || (kunde && pHaken(kunde, g))) && p[k]?.betrag !== "" && p[k]?.betrag != null).map(([k,, kurz]) => `${kurz} ${fmtEur(p[k].betrag)}${p[k].angebot ? ` (Angebot ${p[k].angebot})` : ""}`);
   const pap = PAPIERE.filter(([k]) => p.papiere?.[k]?.aktiv).map(([k, l]) => `${l} ${fmtEur(p.papiere[k].betrag)}`);
   if(pap.length) t.push(`Beförderungspapiere ${pap.join(", ")} je Dokument${p.papiere.angebot ? ` (Angebot ${p.papiere.angebot})` : ""}`);
   return t;
@@ -638,8 +644,8 @@ function renderKunden(tList){
     return `<div class="kcard" role="button" tabindex="0" data-kunde="${esc(k.id)}">
       <div class="kc-h"><h3>${esc(k.name)}</h3>${kChipK(k)}</div>
       <div class="meta">${k.ansprechpartner?`<span>${esc(k.ansprechpartner)}</span>`:""}${k.telefon?`<span class="tel">${esc(k.telefon)}</span>`:""}${k.mobil?`<span class="tel">${esc(k.mobil)} <small>(mobil)</small></span>`:""}${k.email?`<span>${esc(k.email)}</span>`:""}${(k.ansprechpartner2||k.telefon2||k.mobil2||k.email2)?`<span class="ap2">2. Ansprechpartner: ${esc([k.ansprechpartner2, k.telefon2, k.mobil2 && k.mobil2 + " (mobil)", k.email2].filter(Boolean).join(" · "))}</span>`:""}${k.ort?`<span>${esc(k.ort)}</span>`:""}${nnum(k.entfernungKm)!==null?`<span>${esc(fmtEdit(k.entfernungKm))} km ab Koblenz</span>`:""}${k.hotelId && hotelliste.get(k.hotelId) ? `<span>🏨 ${esc(hotelliste.get(k.hotelId).name)}${k.hotelWeg ? " · " + esc(k.hotelWeg) : ""}</span>` : ""}</div>
-      ${(() => { const jp = jpAnzeige(k); return jp ? `<div class="jp-band" title="Jahrespauschale laut Stammdaten">📌 ${jp.map(esc).join(" · ")}</div>` : ""; })()}
-      ${honSummary(k, !!jpAnzeige(k)) ? `<div class="hon">${esc(honSummary(k, !!jpAnzeige(k)))}</div>` : ""}
+      ${["jp","mp"].map(g => { const b = pauschBand(k, g); return b ? `<div class="jp-band" title="${g === "jp" ? "Jahrespauschale" : "Monatspauschale"} laut Stammdaten">📌 ${b.map(esc).join(" · ")}</div>` : ""; }).join("")}
+      ${honSummary(k, true) ? `<div class="hon">${esc(honSummary(k, true))}</div>` : ""}
       <div class="foot"><span class="chip c-geplant">${ts.length} Termin${ts.length===1?"":"e"}</span>${open?`<span class="chip c-offen">${open} ToDo${open===1?"":"s"} offen</span>`:`<span class="chip c-erledigt">nichts offen</span>`}${next?`<span class="chip c-geplant">nächster: ${fmtDate(next.datum)}</span>`:""}${emailsVon(k.id).length?`<span class="chip c-sp">✉️ ${emailsVon(k.id).length} offen</span>`:""}</div>
     </div>`;}).join("")}</div>`;
 }
@@ -1117,11 +1123,12 @@ function openTermin(id, presetKunde, entwurf, nachSpeichern){
   };
 }
 
-function honorFields(ag, art, hon, jpAnz){
+function honorFields(ag, art, hon, jpAnz, mpAnz){
   return honFelder(ag, art).map(([key,label]) => {
     // Jahrespauschale (eigene Kunden): nur ein Haken – erscheint dann orange in der Kundenübersicht
-    if(ag === "eigen" && key === "jahrespauschale"){ const alt = nnum(hon?.[key]);
-      return `<div class="field jp-feld"><span class="lab">Jahrespauschale</span><label class="chk jp-chk" for="h_jp_anz"><input type="checkbox" id="h_jp_anz" ${jpAnz ? "checked" : ""} ${canWrite() ? "" : "disabled"}> vereinbart – in der Kundenübersicht anzeigen</label>${alt !== null ? `<span class="jp-alt">Bisher eingetragen: ${esc(fmtEur(alt))}</span>` : ""}</div>`; }
+    if(ag === "eigen" && key === "jahrespauschale"){ const alt = nnum(hon?.[key]), d = canWrite() ? "" : "disabled";
+      const box = (id, titel, an, hint) => `<div class="field jp-feld"><label for="${id}">${titel}${hint}</label><label class="jp-box" for="${id}" title="Haken setzen: Beträge unten eintragen, Anzeige orange in der Kundenübersicht"><input type="checkbox" id="${id}" ${an ? "checked" : ""} ${d}> vereinbart</label></div>`;
+      return box("h_jp_anz", "Jahrespauschale", jpAnz, alt !== null ? ` <span class="opt">(bisher ${esc(fmtEur(alt))})</span>` : "") + box("h_mp_anz", "Monatspauschale", mpAnz, ""); }
     return field("h_"+key, label, fmtEdit(hon?.[key]), "text", 'inputmode="decimal" placeholder="' + (key==="km" ? "0,65" : key==="bericht_prozent" ? "25" : "0,00") + '"');
   }).join("");
 }
@@ -1137,7 +1144,7 @@ function openKunde(id, opts){
   let ag = k.auftraggeber === "strober" ? "strober" : "eigen";
   let art = STROBER_ART[k.stroberArt] ? k.stroberArt : "";
   const honDraft = {...(k.hon || {})};
-  let jpAnz = jpHaken(k);
+  let jpAnz = jpHaken(k), mpAnz = pHaken(k, "mp");
   const vorbelegen = () => { for(const src of [HON_STANDARD[ag], ag === "strober" ? HON_STANDARD[art] : null]) for(const [key, v] of Object.entries(src || {})) if(honDraft[key] === "" || honDraft[key] == null) honDraft[key] = v; };
   // Beim Umschalten: Standardwerte der bisherigen Auswahl entfernen, selbst eingetragene Werte behalten
   const standardEntfernen = (altAg, altArt) => { for(const src of [HON_STANDARD[altAg], altAg === "strober" ? HON_STANDARD[altArt] : null]) for(const [key, v] of Object.entries(src || {})) if(nnum(honDraft[key]) === v) honDraft[key] = ""; };
@@ -1183,7 +1190,7 @@ function openKunde(id, opts){
         ${field("k_mail2","E-Mail",k.email2,"email")}
       </div>
       <fieldset><legend id="hon_legend">Honorarsätze · ${AUFTRAGGEBER[ag]}</legend>
-        <div class="grid" id="hon_grid">${honorFields(ag, art, honDraft, jpAnz)}</div>
+        <div class="grid" id="hon_grid">${honorFields(ag, art, honDraft, jpAnz, mpAnz)}</div>
         <div class="hint" id="hon_gesamt"></div>
         <div class="grid hon-ind">
           ${field("hi_betrag","Individuelles Honorar (€)",fmtEdit(hi.betrag),"text",'inputmode="decimal" placeholder="0,00"')}
@@ -1193,7 +1200,8 @@ function openKunde(id, opts){
         ${(() => { const pp = k.pausch || {}; const num = 'inputmode="decimal" placeholder="0,00"';
           return `<div class="hon-pausch" id="hp_box" ${ag !== "eigen" ? "hidden" : ""}>
           <div class="hp-h">Pauschalen gemäß Angebot${kunde21Da || isNew ? "" : ` <span class="opt">· ${esc(SQL21_TEXT)}</span>`}</div>
-          ${PAUSCH_FELDER.map(([key, label]) => `<div class="grid hp-zeile">${field("hp_"+key, label, fmtEdit(pp[key]?.betrag), "text", num)}${field("hp_"+key+"_nr", "Angebots-Nr.", pp[key]?.angebot || "", "text", 'placeholder="z. B. A-2027-014"')}</div>`).join("")}
+          <div class="opt hp-leer" id="hp_leer" ${jpAnz || mpAnz ? "hidden" : ""}>Für die Beträge oben „Jahrespauschale“ bzw. „Monatspauschale“ anhaken.</div>
+          ${PAUSCH_FELDER.map(([key, label,, grp]) => `<div class="grid hp-zeile" data-grp="${grp}" ${(grp === "jp" ? jpAnz : mpAnz) ? "" : "hidden"}>${field("hp_"+key, label, fmtEdit(pp[key]?.betrag), "text", num)}${field("hp_"+key+"_nr", "Angebots-Nr.", pp[key]?.angebot || "", "text", 'placeholder="z. B. A-2027-014"')}</div>`).join("")}
           <div class="hp-pap">
             ${(() => { const an = PAPIERE.some(([key]) => pp.papiere?.[key]?.aktiv) || !!pp.papiere?.angebot; return `<label class="chk hp-pap-t" for="hpp_an"><input type="checkbox" id="hpp_an" ${an ? "checked" : ""} ${dis}> Pauschale für Beförderungspapiere vereinbart</label>
             <div id="hpp_felder" ${an ? "" : "hidden"}>
@@ -1223,7 +1231,7 @@ function openKunde(id, opts){
     </div>`);
 
   // Auftraggeber wechseln: eingegebene Sätze merken, Felder passend zum Auftraggeber zeigen
-  const readHon = () => { honFelder(ag, art).forEach(([key]) => { const el = $("#h_"+key); if(el) honDraft[key] = el.value; }); if($("#h_jp_anz")) jpAnz = $("#h_jp_anz").checked; };
+  const readHon = () => { honFelder(ag, art).forEach(([key]) => { const el = $("#h_"+key); if(el) honDraft[key] = el.value; }); if($("#h_jp_anz")) jpAnz = $("#h_jp_anz").checked; if($("#h_mp_anz")) mpAnz = $("#h_mp_anz").checked; };
   const showGesamt = () => {
     const box = $("#hon_gesamt"); const tEl = $("#h_tagessatz"), pEl = $("#h_bericht_prozent");
     const g = pEl ? gesamtTagessatz({tagessatz: tEl?.value, bericht_prozent: pEl.value}) : null;
@@ -1231,7 +1239,7 @@ function openKunde(id, opts){
     box.hidden = !g;
   };
   const redrawHon = () => {
-    $("#hon_grid").innerHTML = honorFields(ag, art, honDraft, jpAnz);
+    $("#hon_grid").innerHTML = honorFields(ag, art, honDraft, jpAnz, mpAnz); pauschGruppen();
     $("#hon_grid").querySelectorAll("input").forEach(el => el.addEventListener("input", showGesamt)); showGesamt();
     $("#hon_legend").textContent = "Honorarsätze · " + (ag === "strober" ? "Strober und Partner" + (STROBER_ART[art] ? " · " + STROBER_ART[art] : "") : AUFTRAGGEBER[ag]);
     $("#k_art_box").hidden = ag !== "strober";
@@ -1255,6 +1263,13 @@ function openKunde(id, opts){
   redrawHon();
 
   const kHotel = hotelWahlBinden("k");
+  // Pauschalen gemäß Angebot: Eingabezeilen nur mit Haken „Jahres-/Monatspauschale vereinbart“
+  function pauschGruppen(){
+    const an = {jp: !!$("#h_jp_anz")?.checked, mp: !!$("#h_mp_anz")?.checked};
+    document.querySelectorAll("#hp_box .hp-zeile[data-grp]").forEach(z => { z.hidden = !an[z.dataset.grp]; });
+    if($("#hp_leer")) $("#hp_leer").hidden = an.jp || an.mp;
+  }
+  $("#hon_grid").addEventListener("change", e => { if(e.target.id === "h_jp_anz" || e.target.id === "h_mp_anz") pauschGruppen(); });
   // Beförderungspapiere: Felder nur mit Haken „vereinbart“
   $("#hpp_an")?.addEventListener("change", () => { $("#hpp_felder").hidden = !$("#hpp_an").checked; });
   // Beförderungspapiere: Auswahl schaltet den Betrag frei und setzt den Standardpreis
@@ -1292,7 +1307,8 @@ function openKunde(id, opts){
     // Pauschalen gemäß Angebot
     const pausch = {};
     if(ag === "eigen"){
-      for(const [key, label] of PAUSCH_FELDER){ const v = $("#hp_"+key).value.trim(), nr = $("#hp_"+key+"_nr").value.trim();
+      const grpAn = {jp: !!$("#h_jp_anz")?.checked, mp: !!$("#h_mp_anz")?.checked};
+      for(const [key, label,, grp] of PAUSCH_FELDER){ if(!grpAn[grp]) continue; const v = $("#hp_"+key).value.trim(), nr = $("#hp_"+key+"_nr").value.trim();
         if(v && nnum(v) === null){ toast(`Bitte bei „${label}“ eine Zahl eingeben, z. B. 1.200,00`); $("#hp_"+key).focus(); return; }
         if(v || nr) pausch[key] = {betrag: v ? nnum(v) : null, angebot: nr}; }
       const pap = {}, papAn = $("#hpp_an").checked;
@@ -1302,7 +1318,8 @@ function openKunde(id, opts){
       const papNr = $("#hpp_nr").value.trim(); if(papAn && papNr) pap.angebot = papNr;
       if(papAn && !PAPIERE.some(([key]) => pap[key])){ toast("Bitte bei den Beförderungspapieren mindestens ADR, IATA-DGR oder IMDG-Code wählen – oder den Haken „vereinbart“ entfernen"); $("#hpp_adr").focus(); return; }
       if(Object.keys(pap).length) pausch.papiere = pap;
-      if($("#h_jp_anz")) pausch.jp_anzeigen = $("#h_jp_anz").checked;
+      if($("#h_jp_anz")) pausch.jp_anzeigen = grpAn.jp;
+      if($("#h_mp_anz")) pausch.mp_anzeigen = grpAn.mp;
     }
     const model = {name, ansprechpartner: $("#k_ap").value.trim(), telefon: $("#k_tel").value.trim(), mobil: $("#k_mobil").value.trim(), email: $("#k_mail").value.trim(),
       ansprechpartner2: $("#k_ap2").value.trim(), telefon2: $("#k_tel2").value.trim(), mobil2: $("#k_mobil2").value.trim(), lieferantennr: $("#k_lfnr").value.trim(), entfernungKm: $("#k_entf").value.trim(), email2: $("#k_mail2").value.trim(),
