@@ -145,6 +145,18 @@ button.link:hover{text-decoration:underline}
 .field .opt{font-weight:400}
 .field .f-hint{font-size:12px;color:var(--muted)} .field .f-hint.warn{color:var(--bad, #a3202b)}
 .kt-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap} .kt-sort select{font-size:13px;padding:6px 8px;min-height:34px;width:auto}
+.vh{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.hotel-info{font-size:13px;color:var(--muted);display:flex!important;flex-direction:row!important;align-items:baseline;flex-wrap:wrap;gap:4px 16px!important;column-gap:16px!important;line-height:1.5} .hotel-info[hidden]{display:none!important} .hotel-info a{color:var(--fg);text-decoration:underline}
+.f-quelle{font-weight:400;color:var(--muted);font-size:12px}
+@media (min-width:700px){.modal .grid > .hw-h{grid-column:span 2} #hotel_box .grid > .hw-w{grid-column:span 2}}
+.hotel-neu{border:1px dashed var(--line);border-radius:10px;padding:10px 12px;background:var(--surface)} .hotel-neu-h{font-weight:600;font-size:13px;margin-bottom:6px}
+#hotel_box > .grid{margin-bottom:10px}
+.hdok{margin-top:12px} .hdok-h{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin-bottom:6px} .hdok-h .opt{font-size:12px;color:var(--muted)}
+.hdok-list .hdok-ic{font-size:22px;text-align:center} .hdok-row{cursor:pointer} .hdok-row .what b{word-break:break-word}
+.hdok-row .tn-del{min-height:34px;min-width:34px;padding:0 8px} .tn-del.armed{font-size:13px;background:var(--bad);color:#fff;border-color:var(--bad)}
+.hdok-drop{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px;padding:10px 12px;border:1px dashed var(--line);border-radius:10px}
+.hdok-drop.ueber{border-color:var(--accent);background:var(--surface)} .hdok-drop.laedt{opacity:.6;pointer-events:none}
+.hdok-tipp{font-size:12px;color:var(--muted)} @media (hover:none){.hdok-tipp{display:none}}
 .field.b2-kopf{align-self:stretch;border-top:1px solid var(--line, #ddd);padding-top:10px;margin-top:4px} .b2-titel{font-weight:600;font-size:14px}
 /* iPhone/iPad: Datums- und Zeitfelder nicht breiter als die Spalte (sonst überlappen sie das Nachbarfeld) */
 input[type=date],input[type=time]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%}

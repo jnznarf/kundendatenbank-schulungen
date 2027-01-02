@@ -236,7 +236,7 @@ td,th{padding:1.6mm 2.5mm;border-bottom:1px solid var(--line);vertical-align:top
 <tr><td><b class="ui">Hilfe</b></td><td>Öffnet die Hilfe mit Suchfeld (<a class="ref" href="#k12">Kapitel 12</a>).</td></tr>
 <tr><td><b class="ui">Sicherheit</b></td><td>Zeigt den Stand der automatischen Datensicherung (<a class="ref" href="#k11">Kapitel 11</a>).</td></tr>
 <tr><td><b class="ui">Abmelden</b></td><td>Meldet Sie auf diesem Gerät ab.</td></tr>
-<tr><td><b>Version 26.12.29</b></td><td>Stand der App. Neue Versionen lädt die App von selbst.</td></tr>
+<tr><td><b>Version 26.12.30</b></td><td>Stand der App. Neue Versionen lädt die App von selbst.</td></tr>
 <tr><td><b class="ui">CSV-Export</b></td><td>Speichert alle Termine als Tabelle für Excel oder Numbers.</td></tr>
 <tr><td><b class="ui">+ Kunde</b> / <b class="ui">+ Termin</b></td><td>Legt einen neuen Kunden bzw. Termin an – aus jedem Reiter heraus.</td></tr>
 </table>
@@ -342,7 +342,8 @@ td,th{padding:1.6mm 2.5mm;border-bottom:1px solid var(--line);vertical-align:top
 
 <h3 id="k4f">Hotel, Rechnung, UNIVELOP</h3>
 <ul>
-  <li><b>Hotelbuchung:</b> <b class="ui">+ Hotelbuchung</b> → Hotel, Zeitraum, Buchungs-Nr., Preis, Status (angefragt, gebucht, storniert). Mehr in <a class="ref" href="#k9">Kapitel 9</a>.</li>
+  <li><b>Hotelbuchung:</b> <b>Hotel</b> und <b>Buchungsweg</b> sind aus den Kundenstammdaten vorbelegt („· aus Kundenstammdaten“) und für diesen Termin änderbar. <b class="ui">+ Hotelbuchung</b> übernimmt das Hotel → Zeitraum, Buchungs-Nr., Preis, Status (angefragt, gebucht, storniert) ergänzen.</li>
+  <li><b>Hotelreservierungen:</b> <b class="ui">📎 Reservierung ablegen</b> speichert Buchungsbestätigungen als PDF, E-Mail (.eml, .msg), Word (.docx) oder Kalenderdatei (.ics) beim Termin – am Mac auch per Ziehen. Antippen öffnet die Datei, <b class="ui">×</b> (zweimal) löscht sie. Möglich, sobald der Termin gespeichert ist. Mehr in <a class="ref" href="#k9">Kapitel 9</a>.</li>
   <li><b>Rechnungslegung:</b> Rechnungsdatum, Rechnungs-Nr., Betrag netto und – wenn das Geld da ist – <b>Bezahlt am</b>. Erst mit Rechnungsdatum erscheint „Zahlung offen“ in den ToDos.</li>
   <li><b>UNIVELOP</b> (nur Strober und Partner): Datum „In UNIVELOP abgeschlossen am“.</li>
   <li><b>Onlineschulung IHK:</b> Abrechnung nach Stunden (Dauer × Stundensatz), Halbtages- oder Tagespauschale. Das Honorar wird automatisch als Rechnungsbetrag übernommen – außer Sie haben den Betrag von Hand geändert.</li>
@@ -372,6 +373,7 @@ td,th{padding:1.6mm 2.5mm;border-bottom:1px solid var(--line);vertical-align:top
   <li><b>Auftraggeber</b> wählen: <b>Strober und Partner</b> oder <b>Eigene Kunden</b>.</li>
   <li><b>Kundenart</b> anhaken – bei eigenen Kunden mehrere möglich: Schulungskunde, Gb-Kunde, Beratungskunde, IHK-Kunde. Bei Strober und Partner: Gb-Kunde, Schulungskunde oder Onlineschulung IHK.</li>
   <li><b>Firma/Name</b>, darunter <b>Kundennummer</b>, <b>Lieferantennummer</b>, Straße, PLZ/Ort und die <b>Entfernung Koblenz – Kunde</b> (einfach, in km).</li>
+  <li><b>Hotelpräferenz</b> aus der Hotelliste wählen und den <b>Buchungsweg</b> (Direktbuchung beim Hotel, Booking.com, HRS, Expedia, hotel.de, anderes Portal). Fehlt das Hotel: <b class="ui">+ Neues Hotel anlegen …</b> in der Auswahl.</li>
   <li><b>1. Ansprechpartner</b>: Name, Telefon, Telefon mobil, E-Mail. Optional einen <b>2. Ansprechpartner</b> mit denselben Feldern.</li>
   <li><b class="ui">Speichern</b>.</li>
 </ol>
@@ -495,7 +497,7 @@ td,th{padding:1.6mm 2.5mm;border-bottom:1px solid var(--line);vertical-align:top
 <!-- 9 -->
 <section id="k9" class="page-break">
 <h2><span class="num">9</span>Hotels</h2>
-<p class="kw"><b>Stichwörter:</b> Hotel, Hotelbuchung, Übernachtung, jetzt buchen, Erinnerung, 6 Wochen, gebucht, angefragt, storniert</p>
+<p class="kw"><b>Stichwörter:</b> Hotel, Hotelbuchung, Übernachtung, jetzt buchen, Erinnerung, 6 Wochen, gebucht, angefragt, storniert, Hotelliste, Hotelpräferenz, Buchungsweg, Buchungsportal, Direktbuchung, Reservierung, PDF, iCal</p>
 <figure><img src="bilder/tab-hotels-c.png" alt=""><figcaption>Reiter Hotels</figcaption></figure>
 <ol>
   <li>Im Termin <b>Hotelübernachtung erforderlich</b> anhaken.</li>
@@ -504,6 +506,16 @@ td,th{padding:1.6mm 2.5mm;border-bottom:1px solid var(--line);vertical-align:top
 </ol>
 <p><b class="ui">✉ E-Mail</b> öffnet eine vorbereitete Erinnerungs-E-Mail. Der Hinweis „✉ versandt“ mit Datum zeigt, dass die automatische Erinnerung schon verschickt wurde. Wird ein Termin verschoben, kommt zum neuen Datum wieder eine Erinnerung.</p>
 <p>Die Tabelle <b>Hotelbuchungen</b> zeigt alle Buchungen; oben zwischen <b>Kommende Termine</b> und <b>Alle</b> umschalten. Auf eine Buchung tippen, um sie zu ändern oder zu stornieren.</p>
+<h3 id="k9a">Hotelliste und Hotelpräferenz</h3>
+<p>Unten im Reiter steht die <b>Hotelliste</b>: Hotels mit Adresse, Telefon, E-Mail, üblichem <b>Buchungsweg</b> (Direktbuchung oder Buchungsportal) und Buchungslink. <b class="ui">+ Hotel</b> legt ein Hotel an, Antippen ändert es. Die Spalte „Kunden“ zeigt, bei wie vielen Kunden das Hotel als Präferenz hinterlegt ist.</p>
+<ul>
+  <li><b>Im Kunden</b> wählen Sie die <b>Hotelpräferenz</b> und den Buchungsweg.</li>
+  <li><b>Im Termin</b> unter „Hotelbuchung“ sind beide vorbelegt und änderbar. Darunter stehen Adresse, Telefon und <b class="ui">Buchungsseite öffnen ↗</b>.</li>
+  <li><b class="ui">+ Hotelbuchung</b> übernimmt Hotel, Adresse, Telefon und Buchungsweg in die Buchung.</li>
+</ul>
+<h3 id="k9b">Hotelreservierungen ablegen</h3>
+<p>Im Termin unter „Hotelbuchung“ → <b class="ui">📎 Reservierung ablegen</b>. Erlaubt sind PDF, E-Mail (.eml, .msg), Word (.docx, .doc) und Kalenderdateien (.ics), je bis 20 MB. Die Dateien liegen geschützt in der Datenbank und sind auf allen Geräten sichtbar.</p>
+<div class="box tip"><b>Auf dem iPad:</b> Eine Buchungsbestätigung aus Apple Mail am einfachsten als PDF sichern (Teilen → <b>Drucken</b> → nochmals Teilen → <b>In Dateien sichern</b>) und dann über „Reservierung ablegen“ aus der Dateien-App wählen. Antippen einer abgelegten Datei öffnet das Teilen-Menü mit Vorschau; eine .ics-Datei lässt sich so in den Kalender übernehmen.</div>
 </section>
 
 <!-- 10 -->
@@ -580,6 +592,7 @@ td,th{padding:1.6mm 2.5mm;border-bottom:1px solid var(--line);vertical-align:top
 <div class="faq" id="f16"><h3><span class="q">F16</span>Warum erscheint eine E-Mail nicht in der App?</h3><p>Der Abruf läuft alle 10 Minuten; „↻ Jetzt abrufen“ holt sofort. Es erscheinen nur E-Mails, die zu den Kriterien passen. Auch unter „Nicht zugeordnet“ nachsehen. <a class="ref" href="#k6a">→ <span class="seite">Seite </span><span data-ziel="k6a"></span></a></p><p class="kw"><b>Stichwörter:</b> Abruf, fehlt</p></div>
 <div class="faq" id="f17"><h3><span class="q">F17</span>Die E-Mail ist dem falschen Kunden zugeordnet.</h3><p>Neben dem Kundennamen auf „ändern“ tippen und den richtigen Kunden wählen. <a class="ref" href="#k6c">→ <span class="seite">Seite </span><span data-ziel="k6c"></span></a></p><p class="kw"><b>Stichwörter:</b> zuordnen</p></div>
 <div class="faq" id="f18"><h3><span class="q">F18</span>Was passiert beim Archivieren oder Löschen im Postfach?</h3><p>Die E-Mail verschwindet sofort aus der App. Beim nächsten Abruf wird sie im Postfach in den Ordner „Archiv“ bzw. in den Papierkorb verschoben – nicht endgültig gelöscht. Umgekehrt übernimmt die App beim nächsten Abruf, was Sie in Apple Mail löschen oder verschieben. <a class="ref" href="#k6c">→ <span class="seite">Seite </span><span data-ziel="k6c"></span></a></p><p class="kw"><b>Stichwörter:</b> Archiv, Papierkorb</p></div>
+<div class="faq" id="f20"><h3><span class="q">F20</span>Wo lege ich die Hotelreservierung ab?</h3><p>Im Termin unter „Hotelbuchung“ auf „📎 Reservierung ablegen“ tippen und die PDF-, E-Mail-, Word- oder Kalenderdatei wählen. Der Termin muss dafür schon gespeichert sein. <a class="ref" href="#k9b">→ <span class="seite">Seite </span><span data-ziel="k9b"></span></a></p><p class="kw"><b>Stichwörter:</b> Reservierung, Buchungsbestätigung, PDF, Anhang</p></div>
 <div class="faq" id="f19"><h3><span class="q">F19</span>Das Fähnchen erscheint nicht in Apple Mail.</h3><p>Bis zu 10 Minuten warten (nächster Abruf). Wurde die E-Mail in Apple Mail in einen anderen Ordner verschoben, kann sie nicht markiert werden. <a class="ref" href="#k6d">→ <span class="seite">Seite </span><span data-ziel="k6d"></span></a></p><p class="kw"><b>Stichwörter:</b> Fähnchen, Markierung</p></div>
 <div class="faq" id="f20"><h3><span class="q">F20</span>Am Mac kommt beim PDF keine Ordnerauswahl.</h3><p>Safari → Einstellungen → Allgemein → Speicherort für Downloads: „Für jeden Download fragen“. Oder das PDF aus „Downloads“ in den Kundenordner ziehen. <a class="ref" href="#k6e">→ <span class="seite">Seite </span><span data-ziel="k6e"></span></a></p><p class="kw"><b>Stichwörter:</b> PDF, Safari, Downloads</p></div>
 <div class="faq" id="f21"><h3><span class="q">F21</span>Was bedeutet die Ampel?</h3><p>Grün: Tag frei. Gelb: eingeschränkt, z. B. Wochenende oder regionaler Feiertag. Rot: belegt oder Feiertag – mit Ausweichterminen. Grau: Termin liegt in der Vergangenheit. <a class="ref" href="#k6b">→ <span class="seite">Seite </span><span data-ziel="k6b"></span></a></p><p class="kw"><b>Stichwörter:</b> Ampel, Wunschtermin</p></div>
@@ -635,6 +648,7 @@ td,th{padding:1.6mm 2.5mm;border-bottom:1px solid var(--line);vertical-align:top
 <div class="e"><span class="w">Hilfe</span><span class="pg"><a href="#k12"><span data-ziel="k12"></span></a></span></div>
 <div class="e"><span class="w">Honorarsätze</span><span class="pg"><a href="#k5b"><span data-ziel="k5b"></span></a></span></div>
 <div class="e"><span class="w">Hotel</span><span class="pg"><a href="#k9"><span data-ziel="k9"></span></a>, <a href="#k4f"><span data-ziel="k4f"></span></a></span></div>
+<div class="e"><span class="w">Hotelliste, Hotelpräferenz</span><span class="pg"><a href="#k9a"><span data-ziel="k9a"></span></a></span></div>
 <div class="bu">I</div>
 <div class="e"><span class="w">iCloud / PDF</span><span class="pg"><a href="#k6e"><span data-ziel="k6e"></span></a>, <a href="#f20">F20</a></span></div>
 <div class="e"><span class="w">Ignorieren</span><span class="pg"><a href="#k6c"><span data-ziel="k6c"></span></a></span></div>
@@ -665,6 +679,7 @@ td,th{padding:1.6mm 2.5mm;border-bottom:1px solid var(--line);vertical-align:top
 <div class="bu">Q</div>
 <div class="e"><span class="w">QR-Code</span><span class="pg"><a href="#k1c"><span data-ziel="k1c"></span></a></span></div>
 <div class="bu">R</div>
+<div class="e"><span class="w">Reservierung (Hotel) ablegen</span><span class="pg"><a href="#k9b"><span data-ziel="k9b"></span></a>, <a href="#f20">F20</a></span></div>
 <div class="e"><span class="w">Rechnung</span><span class="pg"><a href="#k4f"><span data-ziel="k4f"></span></a>, <a href="#f8">F8</a></span></div>
 <div class="bu">S</div>
 <div class="e"><span class="w">Sicherheit (Fenster)</span><span class="pg"><a href="#k11"><span data-ziel="k11"></span></a></span></div>
@@ -688,7 +703,7 @@ td,th{padding:1.6mm 2.5mm;border-bottom:1px solid var(--line);vertical-align:top
 <div class="e"><span class="w">Zahlung</span><span class="pg"><a href="#k4f"><span data-ziel="k4f"></span></a>, <a href="#f8">F8</a></span></div>
 <div class="e"><span class="w">Zwei-Faktor-Anmeldung</span><span class="pg"><a href="#k1c"><span data-ziel="k1c"></span></a></span></div>
 </div>
-<p class="foot-note">Stand: Dezember 2026, App-Version 26.12.29. Heißt eine Schaltfläche in Ihrer App anders als hier beschrieben, ist die App inzwischen aktualisiert worden – die Hilfe in der App ist immer auf dem neuesten Stand.</p>
+<p class="foot-note">Stand: Dezember 2026, App-Version 26.12.30. Heißt eine Schaltfläche in Ihrer App anders als hier beschrieben, ist die App inzwischen aktualisiert worden – die Hilfe in der App ist immer auf dem neuesten Stand.</p>
 </section>
 
 <script src="hilfe.js"></script>

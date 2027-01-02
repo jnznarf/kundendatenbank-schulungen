@@ -7,7 +7,7 @@
 
 // Versionsnummer der App: Jahr.Version.Update (z. B. 26.12.01) – bei jeder Veröffentlichung
 // zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "26.12.29";
+const APP_VERSION = "26.12.30";
 // Aus dem GCF-Portal geöffnet (Adresse mit ?von=portal)? Dann führt „Abmelden“ zurück zur Portalansicht.
 // Der Merker gilt nur für diese Registerkarte; Aufrufe ohne Portal melden sich wie bisher ab.
 const PORTAL = "https://jnznarf.github.io/portal/", VON_PORTAL_KEY = "kdb_von_portal";
@@ -181,7 +181,8 @@ function ktListe(ts){
           <div class="what"><b>${esc(t.schulungsart||"Termin")}</b><br><span>${esc([t.ort, berichtKurz(t)].filter(Boolean).join(" · "))}</span></div>
           <div class="todos">${td.length ? td.map(x=>`<span class="chip ${isOver(t)?"c-over":"c-offen"}">${ITEMS[x]}</span>`).join("") : terminStatusChip(t)}</div></div>`; }).join("");
 }
-function rowToKunde(r){ if(r && "mobil2" in r) kunde18Da = true; return {
+function rowToKunde(r){ if(r && "mobil2" in r) kunde18Da = true; if(r && "hotel_id" in r) hotel19Da = true; return {
+  hotelId:r.hotel_id||"", hotelWeg:r.hotel_buchungsweg||"",
   lieferantennr:r.lieferantennr||"", entfernungKm:r.entfernung_km ?? "",id:r.id, name:r.name, ansprechpartner:r.ansprechpartner||"", telefon:r.telefon||"", mobil:r.mobil||"", email:r.email||"",
   ansprechpartner2:r.ansprechpartner2||"", telefon2:r.telefon2||"", mobil2:r.mobil2||"", email2:r.email2||"",
   kundennr:r.kundennr||"", strasse:r.strasse||"", ort:r.ort||"", notizen:r.notizen||"",
@@ -197,6 +198,7 @@ function kundeToRow(k){
   const r = {name:k.name, ansprechpartner:k.ansprechpartner||"", telefon:k.telefon||"", mobil:k.mobil||"", email:k.email||"",
     ansprechpartner2:k.ansprechpartner2||"", telefon2:k.telefon2||"", email2:k.email2||"",
     ...((kunde18Da || k.mobil2 || k.lieferantennr || nnum(k.entfernungKm) !== null) ? {mobil2:k.mobil2||"", lieferantennr:k.lieferantennr||"", entfernung_km:nnum(k.entfernungKm)} : {}),
+    ...hotelSpalten(k.hotelId, k.hotelWeg, "hotel_buchungsweg"),
     kundennr:k.kundennr||"", strasse:k.strasse||"", ort:k.ort||"", notizen:k.notizen||"", auftraggeber:ag, strober_art:art, gb_kunde: ag === "eigen" && !!k.gbKunde,
     kundenarten: ag === "eigen" ? (k.kundenarten || []).filter(a => EIGEN_ART[a]) : [],
     hon_individuell_betrag:nnum(k.honInd?.betrag), hon_individuell_art:k.honInd?.art||"", hon_individuell_text:k.honInd?.text||""};
@@ -206,7 +208,8 @@ function kundeToRow(k){
 // Zweiter Bericht (SQL-Erweiterung 17): Spalten nur senden, wenn die Datenbank sie kennt oder ein Wert eingetragen ist
 let bericht2Da = false;
 const hatBericht2 = b => !!(b && (b.art || b.nr || b.datum || b.entwurf));
-function rowToTermin(r){ if(r && "bericht2_art" in r) bericht2Da = true; return {
+function rowToTermin(r){ if(r && "bericht2_art" in r) bericht2Da = true; if(r && "hotel_id" in r) hotel19Da = true; return {
+  hotelId:r.hotel_id||"", hotelWeg:r.hotel_buchungsweg||"",
   id:r.id, kundeId:r.kunde_id, datum:r.datum||"", uhrzeit:r.uhrzeit||"", ort:r.ort||"", teilnehmer:r.teilnehmer ?? "",
   schulungsart:r.schulungsart||"", status:r.status||"geplant", notizen:r.notizen||"",
   bericht:{st:r.bericht_status||"offen", datum:r.bericht_datum||"", info:r.bericht_info||"", art:r.bericht_art||"", nr:r.bericht_nr||"", entwurf:r.bericht_entwurf_datum||""},
@@ -228,12 +231,106 @@ function terminToRow(t){ return {
   schulungsinhalte:t.schulungsinhalte||"", hotel_noetig:!!t.hotelNoetig,
   trainer:t.trainer||"", online_art:t.online?.art||"", online_stunden:t.online?.art === "stunden" ? nnum(t.online?.stunden) : null, online_satz:t.online?.art ? nnum(t.online?.satz) : null,
   teilnehmer_liste:(t.teilnehmerListe||[]).map(p => ({anrede:p.anrede||"", vorname:(p.vorname||"").trim(), name:(p.name||"").trim()})).filter(p => p.vorname || p.name),
+  ...hotelSpalten(t.hotelId, t.hotelWeg, "hotel_buchungsweg"),
   ...((bericht2Da || hatBericht2(t.bericht2)) ? {bericht2_art:t.bericht2?.art||"", bericht2_nr:t.bericht2?.nr||"", bericht2_datum:nz(t.bericht2?.datum), bericht2_entwurf_datum:nz(t.bericht2?.entwurf)} : {}) }; }
 
-function rowToHotel(r){ return {id:r.id, terminId:r.termin_id, hotel:r.hotel||"", adresse:r.adresse||"", telefon:r.telefon||"",
+/* ---------- Hotelliste, Hotelpräferenz und Buchungsweg (SQL-Erweiterung 19) ---------- */
+const BUCHUNGSWEGE = ["Direktbuchung beim Hotel", "Booking.com", "HRS", "Expedia", "hotel.de", "Anderes Buchungsportal"];
+let hotelliste = new Map(), hotellisteDa = false, hotel19Da = false;
+// Spalten nur senden, wenn die Datenbank sie kennt oder etwas gewählt ist
+const hotelSpalten = (hid, weg, wegSpalte) => (hotel19Da || hid || weg) ? {hotel_id: hid || null, [wegSpalte]: weg || ""} : {};
+function rowToHotelStamm(r){ return {id:r.id, name:r.name||"", ort:r.ort||"", adresse:r.adresse||"", telefon:r.telefon||"", email:r.email||"",
+  buchungsweg:r.buchungsweg||"", link:r.link||"", notizen:r.notizen||"", stamp:r.geaendert_am}; }
+function hotelStammToRow(h){ return {name:h.name||"", ort:h.ort||"", adresse:h.adresse||"", telefon:h.telefon||"", email:h.email||"",
+  buchungsweg:h.buchungsweg||"", link:h.link||"", notizen:h.notizen||""}; }
+const hotelStammName = h => h ? [h.name, h.ort].filter(Boolean).join(", ") : "";
+const hotelListeSortiert = () => [...hotelliste.values()].sort((a,b) => (a.name||"").localeCompare(b.name||"", "de") || (a.ort||"").localeCompare(b.ort||"", "de"));
+const sicherLink = u => /^https?:\/\//i.test(u || "") ? u : (/^[\w.-]+\.[a-z]{2,}(\/|$)/i.test(u || "") ? "https://" + u : "");
+const SQL19_TEXT = "Für Hotelliste, Hotelpräferenz und Reservierungen fehlt noch die Datenbank-Erweiterung (SQL-Schritt 19).";
+const istSql19Fehler = e => /hotel_id|hotel_buchungsweg|buchungsweg|hotelliste|bucket not found|row-level security/i.test(e?.message || "");
+function hotelOptionen(hid){
+  return `<option value="">– kein Hotel gewählt –</option>${hotelListeSortiert().map(h => `<option value="${esc(h.id)}" ${h.id===hid?"selected":""}>${esc(hotelStammName(h))}</option>`).join("")}
+    ${hid && !hotelliste.has(hid) ? `<option value="${esc(hid)}" selected>(Hotel nicht mehr in der Liste)</option>` : ""}
+    ${canWrite() && hotellisteDa ? `<option value="__neu">+ Neues Hotel anlegen …</option>` : ""}`;
+}
+function wegOptionen(weg){
+  return `<option value="">– wählen –</option>${BUCHUNGSWEGE.map(w => `<option ${w===weg?"selected":""}>${esc(w)}</option>`).join("")}${weg && !BUCHUNGSWEGE.includes(weg) ? `<option selected>${esc(weg)}</option>` : ""}`;
+}
+// Auswahlfelder Hotel + Buchungsweg (in einem .grid), p = Präfix der Feld-IDs
+function hotelWahlHtml(p, hid, weg, dis, opts = {}){
+  return `<div class="field hw-h"><label for="${p}_hsel">${esc(opts.label || "Hotelpräferenz")} <span class="f-quelle" id="${p}_hquelle" ${opts.hinweis ? "" : "hidden"}>${esc(opts.hinweis || "")}</span></label><select id="${p}_hsel" ${dis} ${hotellisteDa ? "" : "disabled"}>${hotelOptionen(hid)}</select></div>
+    <div class="field hw-w"><label for="${p}_hweg">Buchungsweg</label><select id="${p}_hweg" ${dis}>${wegOptionen(weg)}</select></div>
+    <div class="field wide hotel-info" id="${p}_hinfo" hidden></div>
+    ${hotellisteDa ? "" : `<div class="field wide hint">${esc(SQL19_TEXT)}</div>`}
+    ${canWrite() ? `<div class="field wide hotel-neu" id="${p}_hneu" hidden>
+      <div class="hotel-neu-h">Neues Hotel für die Hotelliste</div>
+      <div class="grid">
+        ${field(p+"_hn_name","Hotel","","text","",false)}
+        ${field(p+"_hn_ort","PLZ / Ort","")}
+        ${field(p+"_hn_adr","Straße","")}
+        ${field(p+"_hn_tel","Telefon","","tel")}
+        ${field(p+"_hn_mail","E-Mail","","email")}
+        <div class="field"><label for="${p}_hn_weg">Üblicher Buchungsweg</label><select id="${p}_hn_weg">${wegOptionen("")}</select></div>
+        ${field(p+"_hn_link","Internetseite / Buchungslink","","url",'placeholder="https://…"',true)}
+      </div>
+      <div class="tn-actions"><button class="btn small primary" type="button" id="${p}_hn_ok">Hotel speichern und auswählen</button><button class="btn small" type="button" id="${p}_hn_cancel">Abbrechen</button></div>
+    </div>` : ""}`;
+}
+function hotelInfoHtml(h){
+  if(!h) return "";
+  const link = sicherLink(h.link);
+  return [h.adresse || h.ort ? `<span>📍 ${esc([h.adresse, h.ort].filter(Boolean).join(", "))}</span>` : "",
+    h.telefon ? `<a href="tel:${esc(h.telefon.replace(/[^\d+]/g, ""))}">☎ ${esc(h.telefon)}</a>` : "",
+    h.email ? `<a href="mailto:${esc(h.email)}">✉ ${esc(h.email)}</a>` : "",
+    link ? `<a href="${esc(link)}" target="_blank" rel="noopener">Buchungsseite öffnen ↗</a>` : ""].filter(Boolean).join("");
+}
+// Verhalten der Auswahl; onWahl(hotel) nach jeder Änderung des Hotels
+function hotelWahlBinden(p, {onWahl} = {}){
+  const sel = $("#"+p+"_hsel"), weg = $("#"+p+"_hweg"), info = $("#"+p+"_hinfo"), neu = $("#"+p+"_hneu");
+  if(!sel) return {};
+  let bisher = sel.value, wegAuto = !weg.value;
+  const infoZeigen = () => { const h = hotelliste.get(sel.value); info.innerHTML = hotelInfoHtml(h); info.hidden = !info.innerHTML; };
+  const waehlen = (hid, {vonHand = true} = {}) => {
+    sel.value = hid; bisher = hid; infoZeigen();
+    const h = hotelliste.get(hid);
+    if(h?.buchungsweg && (wegAuto || !weg.value)){ weg.value = h.buchungsweg; wegAuto = true; }
+    if(vonHand){ const q = $("#"+p+"_hquelle"); if(q) q.hidden = true; }
+    onWahl?.(h || null, vonHand);
+  };
+  weg.addEventListener("change", () => { wegAuto = !weg.value; const q = $("#"+p+"_hquelle"); if(q) q.hidden = true; });
+  sel.addEventListener("change", () => {
+    if(sel.value === "__neu"){ sel.value = bisher; if(neu){ neu.hidden = false; $("#"+p+"_hn_name").focus(); } return; }
+    waehlen(sel.value);
+  });
+  if(neu){
+    $("#"+p+"_hn_cancel").onclick = () => { neu.hidden = true; };
+    $("#"+p+"_hn_ok").onclick = async () => {
+      const m = {name: $("#"+p+"_hn_name").value.trim(), ort: $("#"+p+"_hn_ort").value.trim(), adresse: $("#"+p+"_hn_adr").value.trim(),
+        telefon: $("#"+p+"_hn_tel").value.trim(), email: $("#"+p+"_hn_mail").value.trim(), buchungsweg: $("#"+p+"_hn_weg").value, link: $("#"+p+"_hn_link").value.trim()};
+      if(!m.name){ toast("Bitte den Namen des Hotels eingeben"); $("#"+p+"_hn_name").focus(); return; }
+      const b = $("#"+p+"_hn_ok"); b.disabled = true;
+      const {data, error} = await sb.from("hotelliste").insert(hotelStammToRow(m)).select();
+      b.disabled = false;
+      if(error){ toast(istSql19Fehler(error) ? SQL19_TEXT : errText(error)); return; }
+      const h = rowToHotelStamm(data[0]); hotelliste.set(h.id, h); saveSnapshot();
+      sel.innerHTML = hotelOptionen(h.id); neu.hidden = true;
+      if(m.buchungsweg){ weg.value = m.buchungsweg; wegAuto = true; }
+      waehlen(h.id); toast(`„${h.name}“ in die Hotelliste aufgenommen`);
+    };
+  }
+  infoZeigen();
+  return {
+    wert: () => ({hotelId: sel.value === "__neu" ? "" : sel.value, weg: weg.value}),
+    // Vorgabe (z. B. aus dem Kunden) setzen, ohne dass es als Handänderung gilt
+    vorgabe: (hid, w, hinweis) => { sel.innerHTML = hotelOptionen(hid || ""); sel.value = hid || ""; bisher = sel.value; weg.innerHTML = wegOptionen(w || ""); wegAuto = !w; infoZeigen();
+      if(!w && hotelliste.get(hid)?.buchungsweg){ weg.value = hotelliste.get(hid).buchungsweg; wegAuto = true; }
+      const q = $("#"+p+"_hquelle"); if(q){ q.textContent = hinweis || ""; q.hidden = !hinweis; } }
+  };
+}
+function rowToHotel(r){ if(r && "hotel_id" in r) hotel19Da = true; return {id:r.id, terminId:r.termin_id, hotelId:r.hotel_id||"", buchungsweg:r.buchungsweg||"", hotel:r.hotel||"", adresse:r.adresse||"", telefon:r.telefon||"",
   anreise:r.anreise||"", abreise:r.abreise||"", buchungsnr:r.buchungsnr||"", preis:r.preis ?? "", status:r.status||"offen", notizen:r.notizen||"", stamp:r.geaendert_am}; }
 function hotelToRow(h){ return {termin_id:h.terminId, hotel:h.hotel||"", adresse:h.adresse||"", telefon:h.telefon||"", anreise:nz(h.anreise), abreise:nz(h.abreise),
-  buchungsnr:h.buchungsnr||"", preis:nnum(h.preis), status:h.status||"offen", notizen:h.notizen||""}; }
+  buchungsnr:h.buchungsnr||"", preis:nnum(h.preis), status:h.status||"offen", notizen:h.notizen||"", ...hotelSpalten(h.hotelId, h.buchungsweg, "buchungsweg")}; }
 const hotelsFor = terminId => [...hotels.values()].filter(h => h.terminId === terminId);
 const tageBis = iso => iso ? Math.round((new Date(String(iso).slice(0,10)) - new Date(todayISO())) / 864e5) : null;
 // Hotel muss noch gebucht werden (Übernachtung nötig, keine gültige Buchung, Termin in der Zukunft)
@@ -302,13 +399,13 @@ function errText(e){
   return "Speichern fehlgeschlagen: " + (e?.message || "unbekannter Fehler");
 }
 function saveSnapshot(){
-  try { localStorage.setItem(SNAP_KEY, JSON.stringify({at:new Date().toISOString(), kunden:[...kunden.values()], termine:[...termine.values()], hotels:[...hotels.values()], einstellungen:[...einstellungen.entries()], jahresberichte:[...jahresberichte.values()],
+  try { localStorage.setItem(SNAP_KEY, JSON.stringify({at:new Date().toISOString(), kunden:[...kunden.values()], termine:[...termine.values()], hotels:[...hotels.values()], hotelliste:[...hotelliste.values()], einstellungen:[...einstellungen.entries()], jahresberichte:[...jahresberichte.values()],
     emails: emailsDa ? offeneEmails().map(e => ({...e, auszug: e.auszug.slice(0, 1500)})) : null})); } catch(e){}
 }
 function loadSnapshot(){
   try { const s = JSON.parse(localStorage.getItem(SNAP_KEY) || "null"); if(!s) return null;
     kunden = new Map(s.kunden.map(k => [k.id,k])); termine = new Map(s.termine.map(t => [t.id,t]));
-    hotels = new Map((s.hotels||[]).map(h => [h.id,h])); einstellungen = new Map(s.einstellungen||[]); jahresberichte = new Map((s.jahresberichte||[]).map(j => [j.id,j]));
+    hotels = new Map((s.hotels||[]).map(h => [h.id,h])); hotelliste = new Map((s.hotelliste||[]).map(h => [h.id,h])); hotellisteDa = hotelliste.size > 0; einstellungen = new Map(s.einstellungen||[]); jahresberichte = new Map((s.jahresberichte||[]).map(j => [j.id,j]));
     emailsDa = Array.isArray(s.emails); emails = new Map((s.emails||[]).map(e => [e.id,e])); return s.at; } catch(e){ return null; }
 }
 
@@ -496,7 +593,7 @@ function renderTermine(tList){
 
 function renderKunden(tList){
   const q = ui.kq.trim().toLowerCase();
-  const list = [...kunden.values()].filter(k => (!ui.kag || (k.auftraggeber||"eigen") === ui.kag) && (!q || [k.name,k.ansprechpartner,k.ort,k.email,k.kundennr,k.telefon,k.mobil,k.ansprechpartner2,k.telefon2,k.mobil2,k.email2,k.lieferantennr].join(" ").toLowerCase().includes(q))).sort((a,b)=>a.name.localeCompare(b.name,"de"));
+  const list = [...kunden.values()].filter(k => (!ui.kag || (k.auftraggeber||"eigen") === ui.kag) && (!q || [k.name,k.ansprechpartner,k.ort,k.email,k.kundennr,k.telefon,k.mobil,k.ansprechpartner2,k.telefon2,k.mobil2,k.email2,k.lieferantennr,hotelliste.get(k.hotelId)?.name].join(" ").toLowerCase().includes(q))).sort((a,b)=>a.name.localeCompare(b.name,"de"));
   const cnt = ag => [...kunden.values()].filter(k => !ag || (k.auftraggeber||"eigen") === ag).length;
   const filters = `<div class="filters">
     <span class="seg segf" role="group" aria-label="Auftraggeber">${[["","Alle"],["strober","Strober und Partner"],["eigen","Eigene Kunden"]].map(([v,l]) => `<button type="button" data-kag="${v}" aria-pressed="${ui.kag===v}">${l} <span class="num">${cnt(v)}</span></button>`).join("")}</span>
@@ -510,7 +607,7 @@ function renderKunden(tList){
     const next = ts.filter(t => t.datum > today && t.status !== "abgesagt").sort((a,b)=>a.datum.localeCompare(b.datum))[0];
     return `<div class="kcard" role="button" tabindex="0" data-kunde="${esc(k.id)}">
       <div class="kc-h"><h3>${esc(k.name)}</h3>${kChipK(k)}</div>
-      <div class="meta">${k.ansprechpartner?`<span>${esc(k.ansprechpartner)}</span>`:""}${k.telefon?`<span class="tel">${esc(k.telefon)}</span>`:""}${k.mobil?`<span class="tel">${esc(k.mobil)} <small>(mobil)</small></span>`:""}${k.email?`<span>${esc(k.email)}</span>`:""}${(k.ansprechpartner2||k.telefon2||k.mobil2||k.email2)?`<span class="ap2">2. Ansprechpartner: ${esc([k.ansprechpartner2, k.telefon2, k.mobil2 && k.mobil2 + " (mobil)", k.email2].filter(Boolean).join(" · "))}</span>`:""}${k.ort?`<span>${esc(k.ort)}</span>`:""}${nnum(k.entfernungKm)!==null?`<span>${esc(fmtEdit(k.entfernungKm))} km ab Koblenz</span>`:""}</div>
+      <div class="meta">${k.ansprechpartner?`<span>${esc(k.ansprechpartner)}</span>`:""}${k.telefon?`<span class="tel">${esc(k.telefon)}</span>`:""}${k.mobil?`<span class="tel">${esc(k.mobil)} <small>(mobil)</small></span>`:""}${k.email?`<span>${esc(k.email)}</span>`:""}${(k.ansprechpartner2||k.telefon2||k.mobil2||k.email2)?`<span class="ap2">2. Ansprechpartner: ${esc([k.ansprechpartner2, k.telefon2, k.mobil2 && k.mobil2 + " (mobil)", k.email2].filter(Boolean).join(" · "))}</span>`:""}${k.ort?`<span>${esc(k.ort)}</span>`:""}${nnum(k.entfernungKm)!==null?`<span>${esc(fmtEdit(k.entfernungKm))} km ab Koblenz</span>`:""}${k.hotelId && hotelliste.get(k.hotelId) ? `<span>🏨 ${esc(hotelliste.get(k.hotelId).name)}${k.hotelWeg ? " · " + esc(k.hotelWeg) : ""}</span>` : ""}</div>
       ${honSummary(k) ? `<div class="hon">${esc(honSummary(k))}</div>` : ""}
       <div class="foot"><span class="chip c-geplant">${ts.length} Termin${ts.length===1?"":"e"}</span>${open?`<span class="chip c-offen">${open} ToDo${open===1?"":"s"} offen</span>`:`<span class="chip c-erledigt">nichts offen</span>`}${next?`<span class="chip c-geplant">nächster: ${fmtDate(next.datum)}</span>`:""}${emailsVon(k.id).length?`<span class="chip c-sp">✉️ ${emailsVon(k.id).length} offen</span>`:""}</div>
     </div>`;}).join("")}</div>`;
@@ -541,7 +638,8 @@ function bindView(){
   if(view === "jahresberichte") bindJahresberichte();
   if(view === "emails") bindEmailView();
   v.querySelectorAll("[data-goto]").forEach(b => b.onclick = () => setView(b.dataset.goto));
-  if(view === "hotels"){ const nb = $("#hotelNeu"); if(nb) nb.onclick = () => openHotel(null, null); v.querySelectorAll("[data-hfilter]").forEach(b => b.onclick = () => { ui.hfilter = b.dataset.hfilter; render(); }); }
+  if(view === "hotels"){ const nb = $("#hotelNeu"); if(nb) nb.onclick = () => openHotel(null, null);
+    const ns = $("#hotelStammNeu"); if(ns) ns.onclick = () => openHotelStamm(null); v.querySelectorAll("[data-hstamm]").forEach(el => { el.onclick = () => openHotelStamm(el.dataset.hstamm); el.onkeydown = e => { if(e.key === "Enter") openHotelStamm(el.dataset.hstamm); }; }); v.querySelectorAll("[data-hfilter]").forEach(b => b.onclick = () => { ui.hfilter = b.dataset.hfilter; render(); }); }
 }
 
 /* ---------- Schreiben ---------- */
@@ -701,6 +799,8 @@ function openTermin(id, presetKunde, entwurf, nachSpeichern){
         </div>` : ""}
       </fieldset>
       <fieldset id="hotel_box" ${t.hotelNoetig || (id && hotelsFor(id).length) ? "" : "hidden"}><legend>Hotelbuchung</legend>
+        <div class="grid">${(() => { const kd = kunden.get(t.kundeId); const vonKunde = !t.hotelId && !t.hotelWeg && !!(kd?.hotelId || kd?.hotelWeg);
+          return hotelWahlHtml("t", t.hotelId || kd?.hotelId || "", t.hotelWeg || kd?.hotelWeg || "", dis, {label: "Hotel", hinweis: vonKunde ? "· aus Kundenstammdaten" : ""}); })()}</div>
         <div id="hotel_list" class="klist">${id && hotelsFor(id).length ? hotelsFor(id).map(h => `<div class="trow" data-th="${esc(h.id)}">
           <div class="when">${h.anreise ? fmtDate(h.anreise) : "–"}<small>${h.abreise ? "bis " + fmtDate(h.abreise) : ""}</small></div>
           <div class="what"><b>${esc(h.hotel || "Hotel")}</b><br><span>${esc([h.adresse, h.buchungsnr && "Nr. " + h.buchungsnr].filter(Boolean).join(" · "))}</span></div>
@@ -708,6 +808,11 @@ function openTermin(id, presetKunde, entwurf, nachSpeichern){
         <div class="tn-actions">
           ${canWrite() ? `<button class="btn small" type="button" id="h_neu">+ Hotelbuchung</button>` : ""}
           <button class="btn small" type="button" id="h_mail" title="Erinnerung per E-Mail versenden">✉️ Erinnerung Hotel per E-Mail</button>
+        </div>
+        <div class="hdok">
+          <div class="hdok-h"><span class="b2-titel">Hotelreservierungen</span><span class="opt">PDF, E-Mail (.eml, .msg), Word (.docx), Kalender (.ics)</span></div>
+          <div id="hdok_list" class="klist hdok-list">${id ? `<div class="tn-empty">Wird geladen …</div>` : `<div class="tn-empty">Dateien können abgelegt werden, sobald der Termin gespeichert ist.</div>`}</div>
+          ${canWrite() && id ? `<div class="hdok-drop" id="hdok_drop"><input type="file" id="hdok_file" class="vh" multiple accept="${DOK_ACCEPT}"><label for="hdok_file" class="btn small">📎 Reservierung ablegen</label><span class="hdok-tipp">oder Datei hierher ziehen</span></div>` : ""}
         </div>
         <p class="er-hint">Ist eine Übernachtung nötig und noch nichts gebucht, erscheint ab 6 Wochen vor dem Termin ein Hinweis unter „Offene ToDos“ und im Reiter „Hotels“.</p>
       </fieldset>
@@ -896,6 +1001,14 @@ function openTermin(id, presetKunde, entwurf, nachSpeichern){
     if(!tt.kundeId || !tt.datum){ toast("Bitte zuerst Kunde und Datum eintragen"); return; }
     hotelMail(tt);
   };
+  // Hotel und Buchungsweg: Vorgabe aus dem Kunden, solange im Termin nichts von Hand gewählt wurde
+  let tHotelVonHand = !!(t.hotelId || t.hotelWeg);
+  const tHotel = hotelWahlBinden("t", {onWahl: (h, vonHand) => { if(vonHand) tHotelVonHand = true; }});
+  $("#t_hweg")?.addEventListener("change", () => { tHotelVonHand = true; });
+  $("#t_kunde").addEventListener("change", () => { if(tHotelVonHand || !tHotel.vorgabe || !$("#t_kunde") || !$("#t_hsel")) return; const kd = kunden.get($("#t_kunde").value);
+    tHotel.vorgabe(kd?.hotelId || "", kd?.hotelWeg || "", kd?.hotelId || kd?.hotelWeg ? "· aus Kundenstammdaten" : ""); });
+  // Hotelreservierungen (Dateien)
+  if(id) dokBinden(id);
   // Hotelbuchung anlegen/öffnen: Termin vorher speichern, danach zurück zum Termin
   const zumHotel = hid => { if(!canWrite()){ if(hid) openHotel(hid, id, () => openTermin(id)); return; } $("#t_save").onclick(null, false, row => openHotel(hid, row.id, () => openTermin(row.id))); };
   if($("#h_neu")) $("#h_neu").onclick = () => zumHotel(null);
@@ -915,6 +1028,7 @@ function openTermin(id, presetKunde, entwurf, nachSpeichern){
     if(!del.dataset.armed){ del.dataset.armed = "1"; del.textContent = "Wirklich löschen?"; return; }
     const {error} = await sb.from("termine").delete().eq("id", id);
     if(error){ toast(errText(error)); return; }
+    dokeLoeschenAlle(id);
     termine.delete(id); saveSnapshot(); render(); closeModal(); toast("Termin gelöscht");
   };
   const sv = $("#t_save");
@@ -948,11 +1062,13 @@ function openTermin(id, presetKunde, entwurf, nachSpeichern){
       schulungsinhalte: inhaltListe($("#s_inhalte").value),
       teilnehmerListe: (tnLesen(), tnListe),
       univelop: {st: segState.univelop, datum: $("#u_datum").value},
-      hotelNoetig: $("#t_hotel").checked
+      hotelNoetig: $("#t_hotel").checked,
+      hotelId: tHotel.wert?.().hotelId || "", hotelWeg: tHotel.wert?.().weg || ""
     };
     sv.disabled = true;
     const res = await saveRow("termine", id, terminToRow(model), openDialog?.stamp, force);
     sv.disabled = false;
+    if(res.error && /hotel_id|hotel_buchungsweg/.test(res.error.message||"")){ toast(SQL19_TEXT); return; }
     if(res.error){ toast(/bericht2/.test(res.error.message||"") ? "Für den 2. Bericht fehlt noch die Datenbank-Erweiterung (SQL-Schritt 17)." : errText(res.error)); return; }
     if(res.conflict){ showConflict(() => sv.onclick(null, true, danach), () => { closeModal(); openTermin(id); }); return; }
     applyTermin(res.row);
@@ -1020,6 +1136,7 @@ function openKunde(id, opts){
         ${field("k_str","Straße",k.strasse)}
         ${field("k_ort","PLZ / Ort",k.ort)}
         ${field("k_entf","Entfernung Koblenz – Kunde (einfach, km)",fmtEdit(k.entfernungKm),"text",'inputmode="decimal" placeholder="z. B. 85"')}
+        ${hotelWahlHtml("k", k.hotelId, k.hotelWeg, dis)}
         <div class="field wide b2-kopf"><span class="b2-titel">1. Ansprechpartner</span></div>
         ${field("k_ap","Ansprechpartner",k.ansprechpartner)}
         ${field("k_tel","Telefon",k.telefon,"tel")}
@@ -1094,6 +1211,7 @@ function openKunde(id, opts){
   });
   redrawHon();
 
+  const kHotel = hotelWahlBinden("k");
   const ktBinden = () => document.querySelectorAll("[data-kt]").forEach(el => el.onclick = () => openTermin(el.dataset.kt));
   ktBinden();
   $("#k_tsort")?.addEventListener("change", e => { ktSort(e.target.value); $("#k_tlist").innerHTML = ktListe(ts); ktBinden(); });
@@ -1127,12 +1245,14 @@ function openKunde(id, opts){
     if(hiBetrag && nnum(hiBetrag) === null){ toast("Bitte beim individuellen Honorar eine Zahl eingeben"); $("#hi_betrag").focus(); return; }
     const model = {name, ansprechpartner: $("#k_ap").value.trim(), telefon: $("#k_tel").value.trim(), mobil: $("#k_mobil").value.trim(), email: $("#k_mail").value.trim(),
       ansprechpartner2: $("#k_ap2").value.trim(), telefon2: $("#k_tel2").value.trim(), mobil2: $("#k_mobil2").value.trim(), lieferantennr: $("#k_lfnr").value.trim(), entfernungKm: $("#k_entf").value.trim(), email2: $("#k_mail2").value.trim(),
+      hotelId: kHotel.wert?.().hotelId || "", hotelWeg: kHotel.wert?.().weg || "",
       kundennr: $("#k_kdnr").value.trim(), strasse: $("#k_str").value.trim(), ort: $("#k_ort").value.trim(), notizen: $("#k_notiz").value.trim(),
       auftraggeber: ag, stroberArt: art, gbKunde: ag === "eigen" && $("#k_gb").checked,
       kundenarten: ag === "eigen" ? [...document.querySelectorAll("#k_gb_box [data-eigenart]:checked")].map(c => c.dataset.eigenart) : [], hon, honInd: {betrag: hiBetrag, art: $("#hi_art").value, text: $("#hi_text").value.trim()}};
     sv.disabled = true;
     const res = await saveRow("kunden", id, kundeToRow(model), openDialog?.stamp, force);
     sv.disabled = false;
+    if(res.error && /hotel_id|hotel_buchungsweg/.test(res.error.message||"")){ toast(SQL19_TEXT); return; }
     if(res.error){ toast(/mobil2|lieferantennr|entfernung_km/.test(res.error.message||"") ? "Für Lieferantennummer, Entfernung und Mobilnummer des 2. Ansprechpartners fehlt noch die Datenbank-Erweiterung (SQL-Schritt 18)." : errText(res.error)); return; }
     if(res.conflict){ showConflict(() => sv.onclick(null, true), () => { closeModal(); openKunde(id); }); return; }
     applyKunde(res.row); saveSnapshot(); render(); closeModal();
@@ -1330,6 +1450,102 @@ function bindJahresberichte(){
   };
 }
 
+/* ---------- Hotelreservierungen als Dateien (Speicher „hotel-dokumente“, SQL-Erweiterung 19) ----------
+ * Ablage je Termin im Ordner <Termin-ID>/, Dateiname „<Zeitstempel>-<Name>“.
+ */
+const DOK_BUCKET = "hotel-dokumente", DOK_MAX = 20 * 1024 * 1024;
+const DOK_TYPEN = {pdf:["📄","application/pdf"], eml:["✉️","message/rfc822"], msg:["✉️","application/vnd.ms-outlook"],
+  docx:["📝","application/vnd.openxmlformats-officedocument.wordprocessingml.document"], doc:["📝","application/msword"],
+  ics:["📅","text/calendar"], ical:["📅","text/calendar"], ifb:["📅","text/calendar"], vcs:["📅","text/calendar"]};
+const DOK_ACCEPT = Object.keys(DOK_TYPEN).map(e => "." + e).join(",") + ",application/pdf,message/rfc822,text/calendar";
+const dokEndung = n => (String(n).match(/\.([a-z0-9]+)$/i)?.[1] || "").toLowerCase();
+const dokAnzeige = n => String(n).replace(/^\d{10,}-/, "");
+const dokPfad = (tid, name) => `${tid}/${name}`;
+function dokSicherName(name){
+  const end = dokEndung(name), basis = end ? name.slice(0, -(end.length + 1)) : name;
+  return `${Date.now()}-${dateiName(basis).slice(0, 80) || "Reservierung"}.${end}`;
+}
+async function dokeLaden(tid){
+  const {data, error} = await sb.storage.from(DOK_BUCKET).list(tid, {limit: 100, sortBy: {column: "name", order: "asc"}});
+  if(error) throw error;
+  return (data || []).filter(o => o.name && !o.name.startsWith(".") && o.id !== null);
+}
+async function dokeLoeschenAlle(tid){
+  try { const l = await dokeLaden(tid); if(l.length) await sb.storage.from(DOK_BUCKET).remove(l.map(o => dokPfad(tid, o.name))); } catch(e){}
+}
+// Datei auf dem Gerät öffnen / teilen (iPad: Teilen-Menü mit Vorschau, Mail, Kalender, Dateien)
+async function dokAusgeben(name, blob){
+  const typ = DOK_TYPEN[dokEndung(name)]?.[1] || blob.type || "application/octet-stream";
+  if(nativ) return nativ.dateiTeilen(name, new Uint8Array(await blob.arrayBuffer()), name);
+  const file = new File([blob], name, {type: typ});
+  if(navigator.canShare && navigator.canShare({files:[file]}) && /iPhone|iPad|Macintosh/.test(navigator.userAgent) && "ontouchend" in document){
+    try { await navigator.share({files:[file], title:name}); return; } catch(e){ if(e.name === "AbortError") return; }
+  }
+  const url = URL.createObjectURL(file);
+  if(typ === "application/pdf"){ const w = window.open(url, "_blank"); if(w){ setTimeout(() => URL.revokeObjectURL(url), 60000); return; } }
+  const a = document.createElement("a"); a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1000);
+}
+function dokBinden(tid){
+  const liste = $("#hdok_list"); if(!liste) return;
+  const zeichnen = async () => {
+    let l;
+    try { l = await dokeLaden(tid); }
+    catch(e){ if(!$("#hdok_list")) return; liste.innerHTML = `<div class="tn-empty">${esc(istSql19Fehler(e) ? SQL19_TEXT : "Reservierungen konnten nicht geladen werden: " + (e?.message || e))}</div>`; return; }
+    if(!$("#hdok_list")) return;
+    liste.innerHTML = l.length ? l.map(o => { const n = dokAnzeige(o.name), typ = DOK_TYPEN[dokEndung(n)]; const kb = o.metadata?.size ? Math.max(1, Math.round(o.metadata.size / 1024)) : null;
+      return `<div class="trow hdok-row" data-dok="${esc(o.name)}" tabindex="0" role="button" title="Öffnen">
+        <div class="when hdok-ic" aria-hidden="true">${typ ? typ[0] : "📎"}</div>
+        <div class="what"><b>${esc(n)}</b><br><span>${esc([o.created_at ? fmtDate(o.created_at.slice(0,10)) : "", kb ? (kb >= 1024 ? fmtEdit((kb / 1024).toFixed(1)) + " MB" : kb + " KB") : ""].filter(Boolean).join(" · "))}</span></div>
+        <div class="todos">${canWrite() ? `<button class="tn-del" type="button" data-dokdel="${esc(o.name)}" title="Datei löschen" aria-label="Datei löschen">×</button>` : ""}</div></div>`; }).join("")
+      : `<div class="tn-empty">Noch keine Reservierung abgelegt.</div>`;
+    liste.querySelectorAll("[data-dok]").forEach(el => {
+      const oeffnen = async () => { const name = el.dataset.dok;
+        const {data, error} = await sb.storage.from(DOK_BUCKET).download(dokPfad(tid, name));
+        if(error){ toast("Datei konnte nicht geöffnet werden: " + (error.message || error)); return; }
+        await dokAusgeben(dokAnzeige(name), data); };
+      el.onclick = e => { if(e.target.closest("[data-dokdel]")) return; oeffnen(); };
+      el.onkeydown = e => { if(e.key === "Enter"){ e.preventDefault(); oeffnen(); } };
+    });
+    liste.querySelectorAll("[data-dokdel]").forEach(b => b.onclick = async e => {
+      e.stopPropagation();
+      if(!b.dataset.armed){ b.dataset.armed = "1"; b.textContent = "Löschen?"; b.classList.add("armed"); setTimeout(() => { if(b.isConnected){ delete b.dataset.armed; b.textContent = "×"; b.classList.remove("armed"); } }, 4000); return; }
+      const {error} = await sb.storage.from(DOK_BUCKET).remove([dokPfad(tid, b.dataset.dokdel)]);
+      if(error){ toast("Löschen fehlgeschlagen: " + (error.message || error)); return; }
+      toast("Datei gelöscht"); zeichnen();
+    });
+  };
+  const hochladen = async files => {
+    const ok = [], abgelehnt = [];
+    for(const f of files){
+      if(!DOK_TYPEN[dokEndung(f.name)]){ abgelehnt.push(`${f.name} (Dateityp nicht erlaubt)`); continue; }
+      if(f.size > DOK_MAX){ abgelehnt.push(`${f.name} (größer als 20 MB)`); continue; }
+      ok.push(f);
+    }
+    if(abgelehnt.length) toast("Nicht abgelegt: " + abgelehnt.join(", ") + ". Erlaubt sind PDF, E-Mail (.eml, .msg), Word (.docx, .doc) und Kalender (.ics).");
+    if(!ok.length) return;
+    const drop = $("#hdok_drop"); drop?.classList.add("laedt");
+    let n = 0;
+    for(const f of ok){
+      const {error} = await sb.storage.from(DOK_BUCKET).upload(dokPfad(tid, dokSicherName(f.name)), f, {contentType: DOK_TYPEN[dokEndung(f.name)][1], upsert: false});
+      if(error){ toast(istSql19Fehler(error) ? SQL19_TEXT : "Hochladen fehlgeschlagen: " + (error.message || error)); break; }
+      n++;
+    }
+    drop?.classList.remove("laedt");
+    if(n) toast(n === 1 ? "Reservierung abgelegt" : `${n} Dateien abgelegt`);
+    zeichnen();
+  };
+  const inp = $("#hdok_file");
+  if(inp) inp.onchange = () => { const f = [...inp.files]; inp.value = ""; hochladen(f); };
+  const drop = $("#hdok_drop");
+  if(drop){
+    drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("ueber"); });
+    drop.addEventListener("dragleave", () => drop.classList.remove("ueber"));
+    drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("ueber"); hochladen([...(e.dataTransfer?.files || [])]); });
+  }
+  zeichnen();
+}
+
 /* ---------- Hotelbuchungen ---------- */
 function hotelChip(st){
   const cls = {offen:"c-offen", angefragt:"c-geplant", gebucht:"c-erledigt", storniert:"c-abgesagt"}[st] || "c-geplant";
@@ -1342,6 +1558,11 @@ function openHotel(hid, terminId, zurueck, kundeFilter){
   const h = isNew ? {terminId: terminId || "", status:"offen"} : hotels.get(hid);
   if(!h) return;
   const t0 = termine.get(h.terminId);
+  // Hotel und Buchungsweg: aus der Buchung, sonst aus dem Termin, sonst aus dem Kunden
+  const k0 = kunden.get(t0?.kundeId || kundeFilter);
+  const hbHid = h.hotelId || (isNew ? (t0?.hotelId || k0?.hotelId || "") : ""), hbWeg = h.buchungsweg || (isNew ? (t0?.hotelWeg || k0?.hotelWeg || "") : "");
+  const hbStamm = hotelliste.get(hbHid);
+  if(isNew && hbStamm && !h.hotel){ h.hotel = hbStamm.name; h.adresse = [hbStamm.adresse, hbStamm.ort].filter(Boolean).join(", "); h.telefon = hbStamm.telefon; }
   if(isNew && t0 && !h.anreise){ const d = new Date(t0.datum + "T12:00:00"); d.setDate(d.getDate() - 1); h.anreise = d.toISOString().slice(0,10); h.abreise = t0.datum; }
   // Auswahl: künftige, nicht abgesagte Termine (optional nur eines Kunden) plus der aktuell zugeordnete
   const auswahl = [...termine.values()].filter(t => (t.id === h.terminId) || (t.status !== "abgesagt" && t.datum >= todayISO() && (!kundeFilter || t.kundeId === kundeFilter)))
@@ -1355,7 +1576,8 @@ function openHotel(hid, terminId, zurueck, kundeFilter){
       <div id="conflictBox" hidden></div>
       <div class="grid">
         <div class="field wide"><label for="hb_termin">Termin</label><select id="hb_termin" ${dis}><option value="">Termin wählen …</option>${auswahl.map(t => `<option value="${esc(t.id)}" ${t.id===h.terminId?"selected":""}>${esc(terminLabel(t))}</option>`).join("")}</select></div>
-        ${field("hb_hotel","Hotel",h.hotel,"text","",true)}
+        ${hotelWahlHtml("hb", hbHid, hbWeg, dis, {label: "Hotel aus der Hotelliste", hinweis: isNew && (t0?.hotelId || k0?.hotelId) ? (t0?.hotelId ? "· aus dem Termin" : "· aus Kundenstammdaten") : ""})}
+        ${field("hb_hotel","Hotel (Name)",h.hotel,"text","",true)}
         ${field("hb_adresse","Adresse",h.adresse,"text","",true)}
         ${field("hb_tel","Telefon",h.telefon,"tel")}
         ${field("hb_nr","Buchungsnummer",h.buchungsnr)}
@@ -1371,6 +1593,13 @@ function openHotel(hid, terminId, zurueck, kundeFilter){
       <div class="r"><button class="btn" type="button" id="hb_cancel">${canWrite()?"Abbrechen":"Schließen"}</button>${canWrite()?`<button class="btn primary" type="button" id="hb_save">Speichern</button>`:""}</div>
     </div>`);
   const zu = () => { closeModal(); if(zurueck) zurueck(); };
+  // Hotel aus der Liste gewählt: Name, Adresse und Telefon übernehmen
+  const hbHotel = hotelWahlBinden("hb", {onWahl: hs => { if(!hs) return; $("#hb_hotel").value = hs.name; $("#hb_adresse").value = [hs.adresse, hs.ort].filter(Boolean).join(", "); if(hs.telefon) $("#hb_tel").value = hs.telefon; }});
+  // Wechsel des Termins: Vorgabe aus Termin bzw. Kunde, solange nichts gewählt ist
+  $("#hb_termin").addEventListener("change", () => { const w = hbHotel.wert?.(); if(!w || w.hotelId || w.weg) return; const tt = termine.get($("#hb_termin").value), kk = kunden.get(tt?.kundeId);
+    const hid = tt?.hotelId || kk?.hotelId || "", weg = tt?.hotelWeg || kk?.hotelWeg || ""; if(!hid && !weg) return;
+    hbHotel.vorgabe(hid, weg, tt?.hotelId ? "· aus dem Termin" : "· aus Kundenstammdaten");
+    const hs = hotelliste.get(hid); if(hs && !$("#hb_hotel").value.trim()){ $("#hb_hotel").value = hs.name; $("#hb_adresse").value = [hs.adresse, hs.ort].filter(Boolean).join(", "); $("#hb_tel").value = hs.telefon || ""; } });
   $("#hb_cancel").onclick = zu;
   $("#modalRoot").querySelector(".x").onclick = zu;
   const del = $("#hb_del");
@@ -1388,17 +1617,83 @@ function openHotel(hid, terminId, zurueck, kundeFilter){
     if(preis && nnum(preis) === null){ toast("Bitte den Preis als Zahl eingeben, z. B. 129,00"); $("#hb_preis").focus(); return; }
     if($("#hb_an").value && $("#hb_ab").value && $("#hb_ab").value < $("#hb_an").value){ toast("Die Abreise liegt vor der Anreise"); $("#hb_ab").focus(); return; }
     const model = {terminId: tid, hotel: $("#hb_hotel").value.trim(), adresse: $("#hb_adresse").value.trim(), telefon: $("#hb_tel").value.trim(),
-      anreise: $("#hb_an").value, abreise: $("#hb_ab").value, buchungsnr: $("#hb_nr").value.trim(), preis, status: $("#hb_status").value, notizen: $("#hb_notiz").value.trim()};
+      anreise: $("#hb_an").value, abreise: $("#hb_ab").value, buchungsnr: $("#hb_nr").value.trim(), preis, status: $("#hb_status").value, notizen: $("#hb_notiz").value.trim(),
+      hotelId: hbHotel.wert?.().hotelId || "", buchungsweg: hbHotel.wert?.().weg || ""};
+    if(!model.hotel && hotelliste.get(model.hotelId)) model.hotel = hotelliste.get(model.hotelId).name;
     sv.disabled = true;
     const res = await saveRow("hotelbuchungen", hid, hotelToRow(model), openDialog?.stamp, force);
     sv.disabled = false;
-    if(res.error){ toast(errText(res.error)); return; }
+    if(res.error){ toast(istSql19Fehler(res.error) ? SQL19_TEXT : errText(res.error)); return; }
     if(res.conflict){ showConflict(() => sv.onclick(null, true), () => { closeModal(); openHotel(hid, terminId, zurueck, kundeFilter); }); return; }
     hotels.set(res.row.id, rowToHotel(res.row));
     // Eine Buchung bedeutet: Übernachtung ist nötig
     const t = termine.get(tid);
     if(t && !t.hotelNoetig){ const r2 = await sb.from("termine").update({hotel_noetig: true}).eq("id", tid).select(); if(r2.data?.[0]) applyTermin(r2.data[0]); }
     saveSnapshot(); render(); toast(isNew ? "Hotelbuchung angelegt" : "Hotelbuchung gespeichert"); zu();
+  };
+}
+
+/* ---------- Hotelliste (Reiter „Hotels“) ---------- */
+function hotellisteHtml(){
+  const kopf = `<div class="sec-h"><h2>Hotelliste</h2><p>Hotels mit Buchungsweg – Auswahl als Hotelpräferenz beim Kunden und im Termin</p>${canWrite() && hotellisteDa ? `<button class="btn small" type="button" id="hotelStammNeu" style="margin-left:auto">+ Hotel</button>` : ""}</div>`;
+  if(!hotellisteDa) return kopf + `<div class="empty">${esc(SQL19_TEXT)}</div>`;
+  const l = hotelListeSortiert();
+  if(!l.length) return kopf + `<div class="empty">Noch keine Hotels eingetragen. Legen Sie Hotels hier an oder direkt im Kundenfenster unter „Hotelpräferenz“ → „+ Neues Hotel anlegen …“.</div>`;
+  const kundenJe = id => [...kunden.values()].filter(k => k.hotelId === id).length;
+  return kopf + `<div class="tablebox"><table class="t-hotel"><thead><tr><th>Hotel</th><th>Ort</th><th>Buchungsweg</th><th>Telefon</th><th class="num">Kunden</th></tr></thead><tbody>
+    ${l.map(h => `<tr data-hstamm="${esc(h.id)}" tabindex="0"><td>${esc(h.name)}<span class="sub">${esc(h.adresse || "")}</span></td><td>${esc(h.ort || "–")}</td><td>${esc(h.buchungsweg || "–")}</td><td>${esc(h.telefon || "–")}</td><td class="num">${kundenJe(h.id) || "–"}</td></tr>`).join("")}
+  </tbody></table></div>`;
+}
+function openHotelStamm(hid){
+  const isNew = !hid;
+  const h = isNew ? {} : hotelliste.get(hid);
+  if(!h) return;
+  const dis = canWrite() ? "" : "disabled";
+  const kundenMit = isNew ? [] : [...kunden.values()].filter(k => k.hotelId === hid).sort((a,b) => a.name.localeCompare(b.name, "de"));
+  openDialog = {type:"hotelstamm", id: hid, stamp: h.stamp};
+  showModal(`
+    <div class="modal-h"><h2>${isNew ? "Neues Hotel" : esc(h.name)}</h2><button class="x" type="button" data-close aria-label="Schließen">×</button></div>
+    <div class="modal-b">
+      <div class="note" id="remoteNote" hidden>Dieses Hotel wurde gerade auf einem anderen Gerät geändert.</div>
+      <div id="conflictBox" hidden></div>
+      <div class="grid">
+        ${field("hs_name","Hotel",h.name,"text","required",true)}
+        ${field("hs_adr","Straße",h.adresse)}
+        ${field("hs_ort","PLZ / Ort",h.ort)}
+        ${field("hs_tel","Telefon",h.telefon,"tel")}
+        ${field("hs_mail","E-Mail",h.email,"email")}
+        <div class="field"><label for="hs_weg">Üblicher Buchungsweg</label><select id="hs_weg" ${dis}>${wegOptionen(h.buchungsweg || "")}</select></div>
+        ${field("hs_link","Internetseite / Buchungslink",h.link,"url",'placeholder="https://…"',true)}
+        <div class="field wide"><label for="hs_notiz">Notizen (z. B. Firmenrate, Parken, Ansprechpartner)</label><textarea id="hs_notiz" ${dis}>${esc(h.notizen||"")}</textarea></div>
+        ${kundenMit.length ? `<div class="field wide hint">Hotelpräferenz von: ${esc(kundenMit.map(k => k.name).join(", "))}</div>` : ""}
+      </div>
+    </div>
+    <div class="modal-f">
+      ${!isNew && canWrite() ? `<button class="btn danger" type="button" id="hs_del">Hotel löschen</button>` : ""}
+      <div class="r"><button class="btn" type="button" data-close>${canWrite()?"Abbrechen":"Schließen"}</button>${canWrite()?`<button class="btn primary" type="button" id="hs_save">Speichern</button>`:""}</div>
+    </div>`);
+  const del = $("#hs_del");
+  if(del) del.onclick = async () => {
+    if(!del.dataset.armed){ del.dataset.armed = "1"; del.textContent = kundenMit.length ? `Wirklich löschen? (bei ${kundenMit.length} Kunde${kundenMit.length === 1 ? "" : "n"} hinterlegt)` : "Wirklich löschen?"; return; }
+    const {error} = await sb.from("hotelliste").delete().eq("id", hid);
+    if(error){ toast(errText(error)); return; }
+    hotelliste.delete(hid);
+    for(const k of kunden.values()) if(k.hotelId === hid) k.hotelId = "";
+    for(const t of termine.values()) if(t.hotelId === hid) t.hotelId = "";
+    saveSnapshot(); render(); closeModal(); toast("Hotel gelöscht");
+  };
+  const sv = $("#hs_save");
+  if(sv) sv.onclick = async (ev, force=false) => {
+    const m = {name: $("#hs_name").value.trim(), adresse: $("#hs_adr").value.trim(), ort: $("#hs_ort").value.trim(), telefon: $("#hs_tel").value.trim(),
+      email: $("#hs_mail").value.trim(), buchungsweg: $("#hs_weg").value, link: $("#hs_link").value.trim(), notizen: $("#hs_notiz").value.trim()};
+    if(!m.name){ toast("Bitte den Namen des Hotels eingeben"); $("#hs_name").focus(); return; }
+    sv.disabled = true;
+    const res = await saveRow("hotelliste", hid, hotelStammToRow(m), openDialog?.stamp, force);
+    sv.disabled = false;
+    if(res.error){ toast(istSql19Fehler(res.error) ? SQL19_TEXT : errText(res.error)); return; }
+    if(res.conflict){ showConflict(() => sv.onclick(null, true), () => { closeModal(); openHotelStamm(hid); }); return; }
+    hotelliste.set(res.row.id, rowToHotelStamm(res.row)); saveSnapshot(); render(); closeModal();
+    toast(isNew ? "Hotel angelegt" : "Hotel gespeichert");
   };
 }
 
@@ -1422,12 +1717,13 @@ function renderHotels(tList){
   const tabelle = liste.length ? `<div class="tablebox"><table class="t-hotel"><thead><tr><th>Termin</th><th>Kunde</th><th>Hotel</th><th>Zeitraum</th><th>Status</th><th>Buchungs-Nr.</th><th>Preis</th></tr></thead><tbody>
       ${liste.map(h => { const t = termine.get(h.terminId); return `<tr data-hotel="${esc(h.id)}" tabindex="0">
         <td class="num">${t ? fmtDate(t.datum) : "–"}</td><td>${esc(t ? kName(t.kundeId) : "–")}<span class="sub">${esc(t?.schulungsart || "")}</span></td>
-        <td>${esc(h.hotel || "–")}<span class="sub">${esc(h.adresse || "")}</span></td>
+        <td>${esc(h.hotel || "–")}<span class="sub">${esc([h.adresse, h.buchungsweg].filter(Boolean).join(" · "))}</span></td>
         <td class="num">${h.anreise ? fmtDate(h.anreise) : "–"}${h.abreise ? " – " + fmtDate(h.abreise) : ""}</td>
         <td>${hotelChip(h.status)}</td><td>${esc(h.buchungsnr || "–")}</td><td class="num">${h.preis !== "" && h.preis != null ? esc(fmtEur(h.preis)) : "–"}</td></tr>`; }).join("")}
     </tbody></table></div>` : `<div class="empty">${ui.hfilter === "alle" ? "Noch keine Hotelbuchungen eingetragen." : "Keine Hotelbuchungen für kommende Termine."}</div>`;
   return kopf + `<div class="sec-h"><h2>Hotel noch zu buchen</h2><p>Automatische E-Mail ${HOTEL_VORLAUF_TAGE / 7} Wochen vor dem Termin (täglich morgens)</p></div>${offenHtml}
-    <div class="sec-h"><h2>Hotelbuchungen</h2><p>${liste.length} Buchung${liste.length===1?"":"en"}</p></div>${tabelle}`;
+    <div class="sec-h"><h2>Hotelbuchungen</h2><p>${liste.length} Buchung${liste.length===1?"":"en"}</p></div>${tabelle}
+    ${hotellisteHtml()}`;
 }
 
 /* ---------- Terminplanung (Numbers) ---------- */
@@ -1630,7 +1926,7 @@ function neuerKundeRow(firma, wahl){
   // Standard-Honorarsätze wie beim Anlegen im Kundenfenster
   for(const src of [HON_STANDARD[k.auftraggeber], art ? HON_STANDARD[art] : null]) Object.assign(k.hon, src || {});
   const r = kundeToRow(k);
-  for(const key of ["ansprechpartner2","telefon2","mobil2","email2","gb_kunde","kundenarten","lieferantennr","entfernung_km"]) delete r[key];   // funktioniert auch vor Erweiterung 08
+  for(const key of ["ansprechpartner2","telefon2","mobil2","email2","gb_kunde","kundenarten","lieferantennr","entfernung_km","hotel_id","hotel_buchungsweg"]) delete r[key];   // funktioniert auch vor Erweiterung 08
   return r;
 }
 function planAuswerten(){
@@ -2407,7 +2703,8 @@ async function loadAll(){
     const seit = new Date(Date.now() - MAIL_TAGE * 864e5).toISOString();
     const mailsLaden = sb.from("emails").select("*").or(`status.eq.offen,datum.gte."${seit}",erledigt_am.gte."${seit}"`).order("datum", {ascending:false}).limit(2000)
       .then(({data, error}) => { if(error) throw error; return data; }).catch(e => { console.warn("Tabelle emails nicht geladen:", e?.message || e); return null; });
-    const [ks, ts, hs, es, ms, js] = await Promise.all([fetchAll("kunden"), fetchAll("termine"), optional("hotelbuchungen"), optional("einstellungen", "schluessel"), mailsLaden, optional("jahresberichte")]);
+    const [ks, ts, hs, es, ms, js, hl] = await Promise.all([fetchAll("kunden"), fetchAll("termine"), optional("hotelbuchungen"), optional("einstellungen", "schluessel"), mailsLaden, optional("jahresberichte"), optional("hotelliste")]);
+    if(hl){ hotelliste = new Map(hl.map(r => [r.id, rowToHotelStamm(r)])); hotellisteDa = true; }
     kunden = new Map(ks.map(r => [r.id, rowToKunde(r)]));
     termine = new Map(ts.map(r => [r.id, rowToTermin(r)]));
     // Konnte eine optionale Tabelle nicht geladen werden, bisherigen Stand behalten statt ihn zu leeren
@@ -2445,6 +2742,11 @@ function subscribe(){
       const rid = p.new?.id || p.old?.id;
       if(!(openDialog && openDialog.type === "termin" && openDialog.id === rid && p.new?.geaendert_am === openDialog.stamp)) notifyRemoteChange("termin", rid);
       saveSnapshot(); render();
+    })
+    .on("postgres_changes", {event:"*", schema:"public", table:"hotelliste"}, p => {
+      if(p.eventType === "DELETE") hotelliste.delete(p.old.id); else hotelliste.set(p.new.id, rowToHotelStamm(p.new));
+      notifyRemoteChange("hotelstamm", p.new?.id || p.old?.id);
+      saveSnapshot(); if(!openDialog) render();
     })
     .on("postgres_changes", {event:"*", schema:"public", table:"hotelbuchungen"}, p => {
       if(p.eventType === "DELETE") hotels.delete(p.old.id); else hotels.set(p.new.id, rowToHotel(p.new));
@@ -2741,7 +3043,7 @@ $("#logoutBtn").onclick = async () => {
   if(channel){ sb.removeChannel(channel); channel = null; }
   appFreigegeben = false;
   await sb.auth.signOut();
-  kunden.clear(); termine.clear(); hotels.clear(); einstellungen.clear(); emails.clear(); jahresberichte.clear(); emailsDa = false; plan = null; loaded = false;
+  kunden.clear(); termine.clear(); hotels.clear(); hotelliste.clear(); einstellungen.clear(); emails.clear(); jahresberichte.clear(); emailsDa = false; plan = null; loaded = false;
   let vonPortal = false; try { vonPortal = sessionStorage.getItem(VON_PORTAL_KEY) === "1"; } catch(e){}
   if(vonPortal && !ISTNATIV) location.replace(PORTAL);
 };

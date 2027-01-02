@@ -24,6 +24,7 @@ const TABELLEN: { name: string; id: string; aenderungen: boolean }[] = [
   { name: "kunden", id: "id", aenderungen: true },
   { name: "termine", id: "id", aenderungen: true },
   { name: "hotelbuchungen", id: "id", aenderungen: true },
+  { name: "hotelliste", id: "id", aenderungen: true },
   { name: "jahresberichte", id: "id", aenderungen: true },
   { name: "emails", id: "id", aenderungen: true },
   { name: "einstellungen", id: "schluessel", aenderungen: true },
