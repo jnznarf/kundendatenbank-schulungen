@@ -1192,11 +1192,14 @@ function openKunde(id, opts){
           <div class="hp-h">Pauschalen gemäß Angebot${kunde21Da || isNew ? "" : ` <span class="opt">· ${esc(SQL21_TEXT)}</span>`}</div>
           ${PAUSCH_FELDER.map(([key, label]) => `<div class="grid hp-zeile">${field("hp_"+key, label, fmtEdit(pp[key]?.betrag), "text", num)}${field("hp_"+key+"_nr", "Angebots-Nr.", pp[key]?.angebot || "", "text", 'placeholder="z. B. A-2027-014"')}</div>`).join("")}
           <div class="hp-pap">
-            <div class="hp-pap-t">Pauschale für Beförderungspapiere <span class="opt">(Auswahl, je Dokument)</span></div>
+            ${(() => { const an = PAPIERE.some(([key]) => pp.papiere?.[key]?.aktiv) || !!pp.papiere?.angebot; return `<label class="chk hp-pap-t" for="hpp_an"><input type="checkbox" id="hpp_an" ${an ? "checked" : ""} ${dis}> Pauschale für Beförderungspapiere vereinbart</label>
+            <div id="hpp_felder" ${an ? "" : "hidden"}>
+            <div class="opt hp-pap-hin">Dokumentarten wählen (Betrag je Dokument):</div>`; })()}
             <div class="hp-pap-l">${PAPIERE.map(([key, label, std]) => { const x = pp.papiere?.[key] || {};
               return `<div class="hp-pap-z"><label class="chk" for="hpp_${key}"><input type="checkbox" id="hpp_${key}" data-std="${std}" ${x.aktiv ? "checked" : ""} ${dis}> ${label}</label>
                 <span class="hp-eur"><input id="hpp_${key}_b" aria-label="${label}: Betrag je Dokument" ${num} value="${esc(fmtEdit(x.aktiv ? (x.betrag ?? std) : std))}" ${x.aktiv && !dis ? "" : "disabled"}> € je Dokument</span></div>`; }).join("")}</div>
             <div class="grid hp-zeile">${field("hpp_nr", "Angebots-Nr.", pp.papiere?.angebot || "", "text", 'placeholder="z. B. A-2027-014"')}</div>
+            </div>
           </div></div>`; })()}
       </fieldset>
       <div class="field wide"><label for="k_notiz">Notizen</label><textarea id="k_notiz" ${dis}>${esc(k.notizen||"")}</textarea></div>
@@ -1249,6 +1252,8 @@ function openKunde(id, opts){
   redrawHon();
 
   const kHotel = hotelWahlBinden("k");
+  // Beförderungspapiere: Felder nur mit Haken „vereinbart“
+  $("#hpp_an")?.addEventListener("change", () => { $("#hpp_felder").hidden = !$("#hpp_an").checked; });
   // Beförderungspapiere: Auswahl schaltet den Betrag frei und setzt den Standardpreis
   PAPIERE.forEach(([key]) => { const c = $("#hpp_"+key), b = $("#hpp_"+key+"_b"); if(!c || !b) return;
     c.addEventListener("change", () => { b.disabled = !c.checked || !canWrite(); if(c.checked && !b.value.trim()) b.value = fmtEdit(+c.dataset.std); if(c.checked) b.focus(); }); });
@@ -1287,11 +1292,12 @@ function openKunde(id, opts){
       for(const [key, label] of PAUSCH_FELDER){ const v = $("#hp_"+key).value.trim(), nr = $("#hp_"+key+"_nr").value.trim();
         if(v && nnum(v) === null){ toast(`Bitte bei „${label}“ eine Zahl eingeben, z. B. 1.200,00`); $("#hp_"+key).focus(); return; }
         if(v || nr) pausch[key] = {betrag: v ? nnum(v) : null, angebot: nr}; }
-      const pap = {};
-      for(const [key, label] of PAPIERE){ if(!$("#hpp_"+key).checked) continue; const v = $("#hpp_"+key+"_b").value.trim();
+      const pap = {}, papAn = $("#hpp_an").checked;
+      for(const [key, label] of PAPIERE){ if(!papAn || !$("#hpp_"+key).checked) continue; const v = $("#hpp_"+key+"_b").value.trim();
         if(!v || nnum(v) === null){ toast(`Bitte bei „${label}“ den Betrag je Dokument eingeben, z. B. 80,00`); $("#hpp_"+key+"_b").focus(); return; }
         pap[key] = {aktiv: true, betrag: nnum(v)}; }
-      const papNr = $("#hpp_nr").value.trim(); if(papNr) pap.angebot = papNr;
+      const papNr = $("#hpp_nr").value.trim(); if(papAn && papNr) pap.angebot = papNr;
+      if(papAn && !PAPIERE.some(([key]) => pap[key])){ toast("Bitte bei den Beförderungspapieren mindestens ADR, IATA-DGR oder IMDG-Code wählen – oder den Haken „vereinbart“ entfernen"); $("#hpp_adr").focus(); return; }
       if(Object.keys(pap).length) pausch.papiere = pap;
       if($("#h_jp_anz")?.checked) pausch.jp_anzeigen = true;
     }
