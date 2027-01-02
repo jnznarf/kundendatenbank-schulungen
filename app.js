@@ -7,7 +7,7 @@
 
 // Versionsnummer der App: Jahr.Version.Update (z. B. 26.12.01) – bei jeder Veröffentlichung
 // zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "27.01.4";
+const APP_VERSION = "27.01.5";
 // Aus dem GCF-Portal geöffnet (Adresse mit ?von=portal)? Dann führt „Abmelden“ zurück zur Portalansicht.
 // Der Merker gilt nur für diese Registerkarte; Aufrufe ohne Portal melden sich wie bisher ab.
 const PORTAL = "https://jnznarf.github.io/portal/", VON_PORTAL_KEY = "kdb_von_portal";
@@ -116,16 +116,24 @@ const agChip = (ag, art, gb, arten) => `<span class="chip ${ag==="strober"?"c-sp
 const kChipK = k => agChip(k?.auftraggeber || "eigen", k?.stroberArt, k?.gbKunde, k?.kundenarten);
 const kChip = id => kChipK(kunden.get(id));
 const fmtKm = v => (v === "" || v == null || isNaN(+v)) ? "" : (+v).toLocaleString("de-DE",{minimumFractionDigits:2, maximumFractionDigits:3}) + " €/km";
-function honSummary(k){
+// Jahrespauschale(n) für die Kundenübersicht – nur eigene Kunden mit Haken „in der Übersicht anzeigen“
+function jpAnzeige(k){
+  if(!k || k.auftraggeber === "strober" || !k.pausch?.jp_anzeigen) return null;
+  const p = k.pausch, t = [];
+  if(nnum(k.hon?.jahrespauschale) !== null) t.push(`Jahrespauschale ${fmtEur(k.hon.jahrespauschale)}`);
+  for(const [key,, kurz] of PAUSCH_FELDER) if(p[key]?.betrag !== "" && p[key]?.betrag != null) t.push(`${kurz} ${fmtEur(p[key].betrag)}${key === "gb_monat" ? " je Monat" : ""}${p[key].angebot ? ` (Angebot ${p[key].angebot})` : ""}`);
+  return t.length ? t : ["Jahrespauschale vereinbart"];
+}
+function honSummary(k, ohnePausch){
   if(!k) return "";
   const parts = honFelder(k.auftraggeber, k.stroberArt)
-    .filter(([key]) => k.hon?.[key] !== "" && k.hon?.[key] != null)
+    .filter(([key]) => k.hon?.[key] !== "" && k.hon?.[key] != null && !(ohnePausch && key === "jahrespauschale"))
     .map(([key]) => {
       if(key === "bericht_prozent"){ const g = gesamtTagessatz(k.hon); return g ? `Bericht ${fmtPct(g.prozent)} (${fmtEur(g.bericht)}) · Gesamttagessatz ${fmtEur(g.gesamt)}` : `Bericht ${fmtPct(k.hon[key])}`; }
       const kurz = k.stroberArt === "ihk" && k.auftraggeber === "strober" ? ({tagessatz:"Tagespauschale", halbtag:"Halbtagespauschale"}[key] || HON_KURZ[key]) : HON_KURZ[key];
       return `${kurz} ${key==="km" ? fmtKm(k.hon[key]) : fmtEur(k.hon[key])}`;
     });
-  if(k.auftraggeber !== "strober") parts.push(...pauschSummary(k.pausch));
+  if(k.auftraggeber !== "strober") parts.push(...pauschSummary(k.pausch).filter(x => !ohnePausch || /^Beförderungspapiere/.test(x)));
   const hi = k.honInd || {};
   if(hi.betrag !== "" && hi.betrag != null) parts.push(`Individuell ${fmtEur(hi.betrag)}${hi.art==="stunde"?" je Std.":hi.art==="pauschal"?" pauschal":""}`);
   else if(hi.text) parts.push("Individuell: " + hi.text);
@@ -177,7 +185,7 @@ let kunde18Da = false, kunde21Da = false;
 const PAUSCH_FELDER = [["gb_jahr","Jahrespauschale Gb-Tätigkeit (€)","Gb-Jahrespauschale"],["gb_monat","Monatspauschale Gb-Tätigkeit (€)","Gb-Monatspauschale"],["lasi_jahr","Jahrespauschale Ladungssicherungsschulungen (€)","LaSi-Jahrespauschale"]];
 const PAPIERE = [["adr","ADR",80],["iata","IATA-DGR",100],["imdg","IMDG-Code",80]];
 const SQL21_TEXT = "Für die Pauschalen (Gb-Tätigkeit, Ladungssicherung, Beförderungspapiere) fehlt noch die Datenbank-Erweiterung (SQL-Schritt 21).";
-const pauschLeer = p => !p || (!PAUSCH_FELDER.some(([k]) => p[k]?.betrag !== "" && p[k]?.betrag != null || p[k]?.angebot) && !PAPIERE.some(([k]) => p.papiere?.[k]?.aktiv) && !p.papiere?.angebot);
+const pauschLeer = p => !p || (!p.jp_anzeigen && !PAUSCH_FELDER.some(([k]) => p[k]?.betrag !== "" && p[k]?.betrag != null || p[k]?.angebot) && !PAPIERE.some(([k]) => p.papiere?.[k]?.aktiv) && !p.papiere?.angebot);
 function pauschSummary(p){
   if(!p) return [];
   const t = PAUSCH_FELDER.filter(([k]) => p[k]?.betrag !== "" && p[k]?.betrag != null).map(([k,, kurz]) => `${kurz} ${fmtEur(p[k].betrag)}${p[k].angebot ? ` (Angebot ${p[k].angebot})` : ""}`);
@@ -627,7 +635,8 @@ function renderKunden(tList){
     return `<div class="kcard" role="button" tabindex="0" data-kunde="${esc(k.id)}">
       <div class="kc-h"><h3>${esc(k.name)}</h3>${kChipK(k)}</div>
       <div class="meta">${k.ansprechpartner?`<span>${esc(k.ansprechpartner)}</span>`:""}${k.telefon?`<span class="tel">${esc(k.telefon)}</span>`:""}${k.mobil?`<span class="tel">${esc(k.mobil)} <small>(mobil)</small></span>`:""}${k.email?`<span>${esc(k.email)}</span>`:""}${(k.ansprechpartner2||k.telefon2||k.mobil2||k.email2)?`<span class="ap2">2. Ansprechpartner: ${esc([k.ansprechpartner2, k.telefon2, k.mobil2 && k.mobil2 + " (mobil)", k.email2].filter(Boolean).join(" · "))}</span>`:""}${k.ort?`<span>${esc(k.ort)}</span>`:""}${nnum(k.entfernungKm)!==null?`<span>${esc(fmtEdit(k.entfernungKm))} km ab Koblenz</span>`:""}${k.hotelId && hotelliste.get(k.hotelId) ? `<span>🏨 ${esc(hotelliste.get(k.hotelId).name)}${k.hotelWeg ? " · " + esc(k.hotelWeg) : ""}</span>` : ""}</div>
-      ${honSummary(k) ? `<div class="hon">${esc(honSummary(k))}</div>` : ""}
+      ${(() => { const jp = jpAnzeige(k); return jp ? `<div class="jp-band" title="Jahrespauschale laut Stammdaten">📌 ${jp.map(esc).join(" · ")}</div>` : ""; })()}
+      ${honSummary(k, !!jpAnzeige(k)) ? `<div class="hon">${esc(honSummary(k, !!jpAnzeige(k)))}</div>` : ""}
       <div class="foot"><span class="chip c-geplant">${ts.length} Termin${ts.length===1?"":"e"}</span>${open?`<span class="chip c-offen">${open} ToDo${open===1?"":"s"} offen</span>`:`<span class="chip c-erledigt">nichts offen</span>`}${next?`<span class="chip c-geplant">nächster: ${fmtDate(next.datum)}</span>`:""}${emailsVon(k.id).length?`<span class="chip c-sp">✉️ ${emailsVon(k.id).length} offen</span>`:""}</div>
     </div>`;}).join("")}</div>`;
 }
@@ -1105,9 +1114,13 @@ function openTermin(id, presetKunde, entwurf, nachSpeichern){
   };
 }
 
-function honorFields(ag, art, hon){
-  return honFelder(ag, art).map(([key,label]) =>
-    field("h_"+key, label, fmtEdit(hon?.[key]), "text", 'inputmode="decimal" placeholder="' + (key==="km" ? "0,65" : key==="bericht_prozent" ? "25" : "0,00") + '"')).join("");
+function honorFields(ag, art, hon, jpAnz){
+  return honFelder(ag, art).map(([key,label]) => {
+    const f = field("h_"+key, label, fmtEdit(hon?.[key]), "text", 'inputmode="decimal" placeholder="' + (key==="km" ? "0,65" : key==="bericht_prozent" ? "25" : "0,00") + '"');
+    if(!(ag === "eigen" && key === "jahrespauschale")) return f;
+    // Jahrespauschale: Haken = in der Kundenübersicht anzeigen (orange)
+    return f.replace(/<\/div>\s*$/, `<label class="chk jp-chk" for="h_jp_anz"><input type="checkbox" id="h_jp_anz" ${jpAnz ? "checked" : ""} ${canWrite() ? "" : "disabled"}> in der Kundenübersicht anzeigen</label></div>`).replace('class="field', 'class="field jp-feld');
+  }).join("");
 }
 
 // opts (nur neue Kunden): {ag, art} vorbelegen, danach(kundeId) wird nach dem Speichern aufgerufen
@@ -1121,6 +1134,7 @@ function openKunde(id, opts){
   let ag = k.auftraggeber === "strober" ? "strober" : "eigen";
   let art = STROBER_ART[k.stroberArt] ? k.stroberArt : "";
   const honDraft = {...(k.hon || {})};
+  let jpAnz = !!k.pausch?.jp_anzeigen;
   const vorbelegen = () => { for(const src of [HON_STANDARD[ag], ag === "strober" ? HON_STANDARD[art] : null]) for(const [key, v] of Object.entries(src || {})) if(honDraft[key] === "" || honDraft[key] == null) honDraft[key] = v; };
   // Beim Umschalten: Standardwerte der bisherigen Auswahl entfernen, selbst eingetragene Werte behalten
   const standardEntfernen = (altAg, altArt) => { for(const src of [HON_STANDARD[altAg], altAg === "strober" ? HON_STANDARD[altArt] : null]) for(const [key, v] of Object.entries(src || {})) if(nnum(honDraft[key]) === v) honDraft[key] = ""; };
@@ -1166,7 +1180,7 @@ function openKunde(id, opts){
         ${field("k_mail2","E-Mail",k.email2,"email")}
       </div>
       <fieldset><legend id="hon_legend">Honorarsätze · ${AUFTRAGGEBER[ag]}</legend>
-        <div class="grid" id="hon_grid">${honorFields(ag, art, honDraft)}</div>
+        <div class="grid" id="hon_grid">${honorFields(ag, art, honDraft, jpAnz)}</div>
         <div class="hint" id="hon_gesamt"></div>
         <div class="grid hon-ind">
           ${field("hi_betrag","Individuelles Honorar (€)",fmtEdit(hi.betrag),"text",'inputmode="decimal" placeholder="0,00"')}
@@ -1203,7 +1217,7 @@ function openKunde(id, opts){
     </div>`);
 
   // Auftraggeber wechseln: eingegebene Sätze merken, Felder passend zum Auftraggeber zeigen
-  const readHon = () => honFelder(ag, art).forEach(([key]) => { const el = $("#h_"+key); if(el) honDraft[key] = el.value; });
+  const readHon = () => { honFelder(ag, art).forEach(([key]) => { const el = $("#h_"+key); if(el) honDraft[key] = el.value; }); if($("#h_jp_anz")) jpAnz = $("#h_jp_anz").checked; };
   const showGesamt = () => {
     const box = $("#hon_gesamt"); const tEl = $("#h_tagessatz"), pEl = $("#h_bericht_prozent");
     const g = pEl ? gesamtTagessatz({tagessatz: tEl?.value, bericht_prozent: pEl.value}) : null;
@@ -1211,7 +1225,7 @@ function openKunde(id, opts){
     box.hidden = !g;
   };
   const redrawHon = () => {
-    $("#hon_grid").innerHTML = honorFields(ag, art, honDraft);
+    $("#hon_grid").innerHTML = honorFields(ag, art, honDraft, jpAnz);
     $("#hon_grid").querySelectorAll("input").forEach(el => el.addEventListener("input", showGesamt)); showGesamt();
     $("#hon_legend").textContent = "Honorarsätze · " + (ag === "strober" ? "Strober und Partner" + (STROBER_ART[art] ? " · " + STROBER_ART[art] : "") : AUFTRAGGEBER[ag]);
     $("#k_art_box").hidden = ag !== "strober";
@@ -1279,6 +1293,7 @@ function openKunde(id, opts){
         pap[key] = {aktiv: true, betrag: nnum(v)}; }
       const papNr = $("#hpp_nr").value.trim(); if(papNr) pap.angebot = papNr;
       if(Object.keys(pap).length) pausch.papiere = pap;
+      if($("#h_jp_anz")?.checked) pausch.jp_anzeigen = true;
     }
     const model = {name, ansprechpartner: $("#k_ap").value.trim(), telefon: $("#k_tel").value.trim(), mobil: $("#k_mobil").value.trim(), email: $("#k_mail").value.trim(),
       ansprechpartner2: $("#k_ap2").value.trim(), telefon2: $("#k_tel2").value.trim(), mobil2: $("#k_mobil2").value.trim(), lieferantennr: $("#k_lfnr").value.trim(), entfernungKm: $("#k_entf").value.trim(), email2: $("#k_mail2").value.trim(),

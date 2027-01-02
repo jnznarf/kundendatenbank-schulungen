@@ -444,6 +444,12 @@ a.btn{text-decoration:none;color:inherit}
 .hp-eur{display:inline-flex;align-items:center;gap:6px;font-size:14px;color:var(--muted)}
 .hp-eur input{width:88px;text-align:right}
 @media (max-width:520px){.hp-zeile{grid-template-columns:1fr!important}}
+
+/* Jahrespauschale in der Kundenübersicht (gleicher Farbton wie die Pauschalen) */
+.jp-band{margin:6px 0 2px;padding:6px 10px;border-radius:8px;background:rgba(232,113,10,.09);border:1px solid rgba(232,113,10,.35);font-size:13px;font-weight:600;color:var(--fg)}
+@media (prefers-color-scheme: dark){.jp-band{background:rgba(240,138,44,.12);border-color:rgba(240,138,44,.4)}}
+.jp-feld{background:rgba(232,113,10,.09);border-radius:8px;padding:6px 8px;margin:-6px -8px;outline:1px solid rgba(232,113,10,.35)}
+.jp-chk{margin-top:6px;font-size:13px}
 </style>
 </head>
 <body>
