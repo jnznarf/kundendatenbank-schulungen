@@ -7,7 +7,7 @@
 
 // Versionsnummer der App: Jahr.Version.Update (z. B. 26.12.01) – bei jeder Veröffentlichung
 // zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "26.12.31";
+const APP_VERSION = "27.01.1";
 // Aus dem GCF-Portal geöffnet (Adresse mit ?von=portal)? Dann führt „Abmelden“ zurück zur Portalansicht.
 // Der Merker gilt nur für diese Registerkarte; Aufrufe ohne Portal melden sich wie bisher ab.
 const PORTAL = "https://jnznarf.github.io/portal/", VON_PORTAL_KEY = "kdb_von_portal";
