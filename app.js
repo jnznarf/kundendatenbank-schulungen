@@ -7,7 +7,7 @@
 
 // Versionsnummer der App: Jahr.Version.Update (z. B. 26.12.01) – bei jeder Veröffentlichung
 // zusammen mit VERSION in sw.js erhöhen
-const APP_VERSION = "27.01.3";
+const APP_VERSION = "27.01.4";
 // Aus dem GCF-Portal geöffnet (Adresse mit ?von=portal)? Dann führt „Abmelden“ zurück zur Portalansicht.
 // Der Merker gilt nur für diese Registerkarte; Aufrufe ohne Portal melden sich wie bisher ab.
 const PORTAL = "https://jnznarf.github.io/portal/", VON_PORTAL_KEY = "kdb_von_portal";
@@ -125,6 +125,7 @@ function honSummary(k){
       const kurz = k.stroberArt === "ihk" && k.auftraggeber === "strober" ? ({tagessatz:"Tagespauschale", halbtag:"Halbtagespauschale"}[key] || HON_KURZ[key]) : HON_KURZ[key];
       return `${kurz} ${key==="km" ? fmtKm(k.hon[key]) : fmtEur(k.hon[key])}`;
     });
+  if(k.auftraggeber !== "strober") parts.push(...pauschSummary(k.pausch));
   const hi = k.honInd || {};
   if(hi.betrag !== "" && hi.betrag != null) parts.push(`Individuell ${fmtEur(hi.betrag)}${hi.art==="stunde"?" je Std.":hi.art==="pauschal"?" pauschal":""}`);
   else if(hi.text) parts.push("Individuell: " + hi.text);
@@ -162,7 +163,8 @@ const canWrite = () => !offlineMode && !!session;
 /* ---------- Umwandlung Datenbankzeile <-> App-Modell ---------- */
 const nz = v => (v === "" || v == null) ? null : v;
 const nint = v => (v === "" || v == null || isNaN(parseInt(v,10))) ? null : parseInt(v,10);
-const deNum = v => { let x = String(v).trim().replace(/\s|€/g, ""); if(x.includes(",")) x = x.replace(/\./g, "").replace(",", "."); return /^-?\d+(\.\d+)?$/.test(x) ? parseFloat(x) : NaN; };
+// Deutsche Zahlen: „1.234,56“, „129,00“, „1.200“ (Tausenderpunkt) und „129.50“
+const deNum = v => { let x = String(v).trim().replace(/\s|€/g, ""); if(x.includes(",")) x = x.replace(/\./g, "").replace(",", "."); else if(/^-?[1-9]\d{0,2}(\.\d{3})+$/.test(x)) x = x.replace(/\./g, ""); return /^-?\d+(\.\d+)?$/.test(x) ? parseFloat(x) : NaN; };
 const nnum = v => (v === "" || v == null || isNaN(deNum(v))) ? null : deNum(v);
 const fmtEdit = v => (v === "" || v == null) ? "" : String(v).replace(".", ",");
 
@@ -170,7 +172,19 @@ const fmtEdit = v => (v === "" || v == null) ? "" : String(v).replace(".", ",");
 const EIGEN_ART = {schulung:"Schulungskunde", beratung:"Beratungskunde", ihk:"IHK-Kunde"};
 // SQL-Erweiterung 18 (Mobil 2. Ansprechpartner, Lieferantennummer, Entfernung): Spalten nur senden,
 // wenn die Datenbank sie kennt oder ein Wert eingetragen ist
-let kunde18Da = false;
+let kunde18Da = false, kunde21Da = false;
+// Pauschalen eigener Kunden (SQL-Erweiterung 21), je mit Angebotsnummer
+const PAUSCH_FELDER = [["gb_jahr","Jahrespauschale Gb-Tätigkeit (€)","Gb-Jahrespauschale"],["gb_monat","Monatspauschale Gb-Tätigkeit (€)","Gb-Monatspauschale"],["lasi_jahr","Jahrespauschale Ladungssicherungsschulungen (€)","LaSi-Jahrespauschale"]];
+const PAPIERE = [["adr","ADR",80],["iata","IATA-DGR",100],["imdg","IMDG-Code",80]];
+const SQL21_TEXT = "Für die Pauschalen (Gb-Tätigkeit, Ladungssicherung, Beförderungspapiere) fehlt noch die Datenbank-Erweiterung (SQL-Schritt 21).";
+const pauschLeer = p => !p || (!PAUSCH_FELDER.some(([k]) => p[k]?.betrag !== "" && p[k]?.betrag != null || p[k]?.angebot) && !PAPIERE.some(([k]) => p.papiere?.[k]?.aktiv) && !p.papiere?.angebot);
+function pauschSummary(p){
+  if(!p) return [];
+  const t = PAUSCH_FELDER.filter(([k]) => p[k]?.betrag !== "" && p[k]?.betrag != null).map(([k,, kurz]) => `${kurz} ${fmtEur(p[k].betrag)}${p[k].angebot ? ` (Angebot ${p[k].angebot})` : ""}`);
+  const pap = PAPIERE.filter(([k]) => p.papiere?.[k]?.aktiv).map(([k, l]) => `${l} ${fmtEur(p.papiere[k].betrag)}`);
+  if(pap.length) t.push(`Beförderungspapiere ${pap.join(", ")} je Dokument${p.papiere.angebot ? ` (Angebot ${p.papiere.angebot})` : ""}`);
+  return t;
+}
 // Sortierung der Termine im Kundenfenster (wird gemerkt)
 const KT_SORT_KEY = "kdb_kunde_terminsort";
 function ktSort(v){ try { if(v) localStorage.setItem(KT_SORT_KEY, v); return localStorage.getItem(KT_SORT_KEY) === "asc" ? "asc" : "desc"; } catch(e){ return v === "asc" ? "asc" : "desc"; } }
@@ -181,7 +195,7 @@ function ktListe(ts){
           <div class="what"><b>${esc(t.schulungsart||"Termin")}</b><br><span>${esc([t.ort, berichtKurz(t)].filter(Boolean).join(" · "))}</span></div>
           <div class="todos">${td.length ? td.map(x=>`<span class="chip ${isOver(t)?"c-over":"c-offen"}">${ITEMS[x]}</span>`).join("") : terminStatusChip(t)}</div></div>`; }).join("");
 }
-function rowToKunde(r){ if(r && "mobil2" in r) kunde18Da = true; if(r && "hotel_id" in r) hotel19Da = true; return {
+function rowToKunde(r){ if(r && "mobil2" in r) kunde18Da = true; if(r && "pauschalen" in r) kunde21Da = true; if(r && "hotel_id" in r) hotel19Da = true; return {
   hotelId:r.hotel_id||"", hotelWeg:r.hotel_buchungsweg||"",
   lieferantennr:r.lieferantennr||"", entfernungKm:r.entfernung_km ?? "",id:r.id, name:r.name, ansprechpartner:r.ansprechpartner||"", telefon:r.telefon||"", mobil:r.mobil||"", email:r.email||"",
   ansprechpartner2:r.ansprechpartner2||"", telefon2:r.telefon2||"", mobil2:r.mobil2||"", email2:r.email2||"",
@@ -190,6 +204,7 @@ function rowToKunde(r){ if(r && "mobil2" in r) kunde18Da = true; if(r && "hotel_
   kundenarten:Array.isArray(r.kundenarten) ? r.kundenarten.filter(a => EIGEN_ART[a]) : [],
   hon:Object.fromEntries(HON_ALL.map(key => [key, r["hon_"+key] ?? ""])),
   honInd:{betrag:r.hon_individuell_betrag ?? "", art:r.hon_individuell_art||"", text:r.hon_individuell_text||""},
+  pausch:(r.pauschalen && typeof r.pauschalen === "object") ? r.pauschalen : {},
   stamp:r.geaendert_am}; }
 function kundeToRow(k){
   const ag = k.auftraggeber === "strober" ? "strober" : "eigen";
@@ -203,6 +218,7 @@ function kundeToRow(k){
     kundenarten: ag === "eigen" ? (k.kundenarten || []).filter(a => EIGEN_ART[a]) : [],
     hon_individuell_betrag:nnum(k.honInd?.betrag), hon_individuell_art:k.honInd?.art||"", hon_individuell_text:k.honInd?.text||""};
   for(const key of HON_ALL) r["hon_"+key] = erlaubt.has(key) ? nnum(k.hon?.[key]) : null;
+  if(kunde21Da || !pauschLeer(k.pausch)) r.pauschalen = ag === "eigen" && !pauschLeer(k.pausch) ? k.pausch : {};
   return r;
 }
 // Zweiter Bericht (SQL-Erweiterung 17): Spalten nur senden, wenn die Datenbank sie kennt oder ein Wert eingetragen ist
@@ -1157,6 +1173,17 @@ function openKunde(id, opts){
           <div class="field"><label for="hi_art">Abrechnung</label><select id="hi_art" ${dis}><option value="">–</option><option value="stunde" ${hi.art==="stunde"?"selected":""}>je Stunde</option><option value="pauschal" ${hi.art==="pauschal"?"selected":""}>Pauschale</option></select></div>
           ${field("hi_text","Beschreibung (Leistung, Vereinbarung)",hi.text,"text","",true)}
         </div>
+        ${(() => { const pp = k.pausch || {}; const num = 'inputmode="decimal" placeholder="0,00"';
+          return `<div class="hon-pausch" id="hp_box" ${ag !== "eigen" ? "hidden" : ""}>
+          <div class="hp-h">Pauschalen gemäß Angebot${kunde21Da || isNew ? "" : ` <span class="opt">· ${esc(SQL21_TEXT)}</span>`}</div>
+          ${PAUSCH_FELDER.map(([key, label]) => `<div class="grid hp-zeile">${field("hp_"+key, label, fmtEdit(pp[key]?.betrag), "text", num)}${field("hp_"+key+"_nr", "Angebots-Nr.", pp[key]?.angebot || "", "text", 'placeholder="z. B. A-2027-014"')}</div>`).join("")}
+          <div class="hp-pap">
+            <div class="hp-pap-t">Pauschale für Beförderungspapiere <span class="opt">(Auswahl, je Dokument)</span></div>
+            <div class="hp-pap-l">${PAPIERE.map(([key, label, std]) => { const x = pp.papiere?.[key] || {};
+              return `<div class="hp-pap-z"><label class="chk" for="hpp_${key}"><input type="checkbox" id="hpp_${key}" data-std="${std}" ${x.aktiv ? "checked" : ""} ${dis}> ${label}</label>
+                <span class="hp-eur"><input id="hpp_${key}_b" aria-label="${label}: Betrag je Dokument" ${num} value="${esc(fmtEdit(x.aktiv ? (x.betrag ?? std) : std))}" ${x.aktiv && !dis ? "" : "disabled"}> € je Dokument</span></div>`; }).join("")}</div>
+            <div class="grid hp-zeile">${field("hpp_nr", "Angebots-Nr.", pp.papiere?.angebot || "", "text", 'placeholder="z. B. A-2027-014"')}</div>
+          </div></div>`; })()}
       </fieldset>
       <div class="field wide"><label for="k_notiz">Notizen</label><textarea id="k_notiz" ${dis}>${esc(k.notizen||"")}</textarea></div>
       ${isNew ? "" : `<div><div class="sec-h" style="margin-top:4px"><h3>Termine (${ts.length})</h3><span class="kt-tools">${ts.length > 1 ? `<label class="kt-sort"><select id="k_tsort" aria-label="Sortierung der Termine"><option value="desc" ${ktSort()==="desc"?"selected":""}>Absteigend (neueste zuerst)</option><option value="asc" ${ktSort()==="asc"?"selected":""}>Aufsteigend (älteste zuerst)</option></select></label>` : ""}${canWrite()?`<button class="btn small" type="button" id="k_newt">+ Termin für diesen Kunden</button>`:""}</span></div>
@@ -1189,6 +1216,7 @@ function openKunde(id, opts){
     $("#hon_legend").textContent = "Honorarsätze · " + (ag === "strober" ? "Strober und Partner" + (STROBER_ART[art] ? " · " + STROBER_ART[art] : "") : AUFTRAGGEBER[ag]);
     $("#k_art_box").hidden = ag !== "strober";
     $("#k_gb_box").hidden = ag !== "eigen";
+    if($("#hp_box")) $("#hp_box").hidden = ag !== "eigen";
   };
   document.querySelectorAll("#k_ag button").forEach(b => b.onclick = () => {
     if(b.dataset.v === ag) return;
@@ -1207,6 +1235,9 @@ function openKunde(id, opts){
   redrawHon();
 
   const kHotel = hotelWahlBinden("k");
+  // Beförderungspapiere: Auswahl schaltet den Betrag frei und setzt den Standardpreis
+  PAPIERE.forEach(([key]) => { const c = $("#hpp_"+key), b = $("#hpp_"+key+"_b"); if(!c || !b) return;
+    c.addEventListener("change", () => { b.disabled = !c.checked || !canWrite(); if(c.checked && !b.value.trim()) b.value = fmtEdit(+c.dataset.std); if(c.checked) b.focus(); }); });
   const ktBinden = () => document.querySelectorAll("[data-kt]").forEach(el => el.onclick = () => openTermin(el.dataset.kt));
   ktBinden();
   $("#k_tsort")?.addEventListener("change", e => { ktSort(e.target.value); $("#k_tlist").innerHTML = ktListe(ts); ktBinden(); });
@@ -1236,16 +1267,30 @@ function openKunde(id, opts){
     if(entf && (nnum(entf) === null || nnum(entf) < 0)){ toast("Bitte die Entfernung in km als Zahl eingeben, z. B. 85"); $("#k_entf").focus(); return; }
     const hiBetrag = $("#hi_betrag").value.trim();
     if(hiBetrag && nnum(hiBetrag) === null){ toast("Bitte beim individuellen Honorar eine Zahl eingeben"); $("#hi_betrag").focus(); return; }
+    // Pauschalen gemäß Angebot
+    const pausch = {};
+    if(ag === "eigen"){
+      for(const [key, label] of PAUSCH_FELDER){ const v = $("#hp_"+key).value.trim(), nr = $("#hp_"+key+"_nr").value.trim();
+        if(v && nnum(v) === null){ toast(`Bitte bei „${label}“ eine Zahl eingeben, z. B. 1.200,00`); $("#hp_"+key).focus(); return; }
+        if(v || nr) pausch[key] = {betrag: v ? nnum(v) : null, angebot: nr}; }
+      const pap = {};
+      for(const [key, label] of PAPIERE){ if(!$("#hpp_"+key).checked) continue; const v = $("#hpp_"+key+"_b").value.trim();
+        if(!v || nnum(v) === null){ toast(`Bitte bei „${label}“ den Betrag je Dokument eingeben, z. B. 80,00`); $("#hpp_"+key+"_b").focus(); return; }
+        pap[key] = {aktiv: true, betrag: nnum(v)}; }
+      const papNr = $("#hpp_nr").value.trim(); if(papNr) pap.angebot = papNr;
+      if(Object.keys(pap).length) pausch.papiere = pap;
+    }
     const model = {name, ansprechpartner: $("#k_ap").value.trim(), telefon: $("#k_tel").value.trim(), mobil: $("#k_mobil").value.trim(), email: $("#k_mail").value.trim(),
       ansprechpartner2: $("#k_ap2").value.trim(), telefon2: $("#k_tel2").value.trim(), mobil2: $("#k_mobil2").value.trim(), lieferantennr: $("#k_lfnr").value.trim(), entfernungKm: $("#k_entf").value.trim(), email2: $("#k_mail2").value.trim(),
       hotelId: kHotel.wert?.().hotelId || "", hotelWeg: kHotel.wert?.().weg || "",
       kundennr: $("#k_kdnr").value.trim(), strasse: $("#k_str").value.trim(), ort: $("#k_ort").value.trim(), notizen: $("#k_notiz").value.trim(),
       auftraggeber: ag, stroberArt: art, gbKunde: ag === "eigen" && $("#k_gb").checked,
-      kundenarten: ag === "eigen" ? [...document.querySelectorAll("#k_gb_box [data-eigenart]:checked")].map(c => c.dataset.eigenart) : [], hon, honInd: {betrag: hiBetrag, art: $("#hi_art").value, text: $("#hi_text").value.trim()}};
+      kundenarten: ag === "eigen" ? [...document.querySelectorAll("#k_gb_box [data-eigenart]:checked")].map(c => c.dataset.eigenart) : [], hon, honInd: {betrag: hiBetrag, art: $("#hi_art").value, text: $("#hi_text").value.trim()}, pausch};
     sv.disabled = true;
     const res = await saveRow("kunden", id, kundeToRow(model), openDialog?.stamp, force);
     sv.disabled = false;
     if(res.error && /hotel_id|hotel_buchungsweg/.test(res.error.message||"")){ toast(SQL19_TEXT); return; }
+    if(res.error && /pauschalen/.test(res.error.message||"")){ toast(SQL21_TEXT); return; }
     if(res.error){ toast(/mobil2|lieferantennr|entfernung_km/.test(res.error.message||"") ? "Für Lieferantennummer, Entfernung und Mobilnummer des 2. Ansprechpartners fehlt noch die Datenbank-Erweiterung (SQL-Schritt 18)." : errText(res.error)); return; }
     if(res.conflict){ showConflict(() => sv.onclick(null, true), () => { closeModal(); openKunde(id); }); return; }
     applyKunde(res.row); saveSnapshot(); render(); closeModal();

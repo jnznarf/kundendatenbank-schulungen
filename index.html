@@ -429,6 +429,21 @@ a.btn{text-decoration:none;color:inherit}
   body.druck-ha .ha-liste th,body.druck-ha .ha-liste td{font-size:10px;padding:4px}
   body.druck-ha .tablebox{overflow:visible}
 }
+
+/* Pauschalen gemäß Angebot (eigene Kunden) */
+.hon-pausch{margin-top:14px;padding:12px 14px 6px;border-radius:10px;background:rgba(232,113,10,.09);border:1px solid rgba(232,113,10,.35)}
+@media (prefers-color-scheme: dark){.hon-pausch{background:rgba(240,138,44,.12);border-color:rgba(240,138,44,.4)}}
+.hon-pausch[hidden]{display:none}
+.hp-h{font-weight:650;margin-bottom:8px}
+.hp-zeile{grid-template-columns:minmax(0,2fr) minmax(0,1fr)!important;margin-bottom:4px}
+.hp-pap{border-top:1px dashed rgba(232,113,10,.45);margin-top:6px;padding-top:10px}
+.hp-pap-t{font-size:13px;font-weight:600;margin-bottom:6px}
+.hp-pap-l{display:flex;flex-wrap:wrap;gap:8px 22px;margin-bottom:8px}
+.hp-pap-z{display:flex;align-items:center;gap:10px}
+.hp-pap-z .chk{min-width:96px;margin:0}
+.hp-eur{display:inline-flex;align-items:center;gap:6px;font-size:14px;color:var(--muted)}
+.hp-eur input{width:88px;text-align:right}
+@media (max-width:520px){.hp-zeile{grid-template-columns:1fr!important}}
 </style>
 </head>
 <body>
